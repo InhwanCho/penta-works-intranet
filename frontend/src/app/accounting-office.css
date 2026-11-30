@@ -591,3 +591,98 @@ html[data-theme] .office-frame .card-workspace .accounting-filter-bar :is(.accou
 .bank-flow-badge.withdrawal { background:#fce8e8; color:#963536; }
 html[data-theme="dark"] .bank-flow-badge.deposit { background:#193e33; color:#a4eac9; }
 html[data-theme="dark"] .bank-flow-badge.withdrawal { background:#49282e; color:#ffc0c3; }
+
+.ledger-print-context,
+.ledger-print-party { display:none; }
+
+@page ledger {
+  size:A4 portrait;
+  margin:12mm;
+}
+
+@media print {
+  .office-frame:has(> .office-tab-panel:not([hidden]) .ledger-workspace) {
+    display:block;
+    min-height:0;
+  }
+  .office-frame:has(> .office-tab-panel:not([hidden]) .ledger-workspace) > :not(.office-tab-panel),
+  .ledger-workspace :is(button,.ledger-controls,.cash-panel-heading,.ledger-screen-only,[role="status"]) {
+    display:none!important;
+  }
+  .office-frame .office-tab-panel:not([hidden]):has(.ledger-workspace),
+  .office-frame .office-tab-panel:not([hidden]) :is(.shell,.workspace,.content):has(.ledger-workspace) {
+    display:block;
+    width:100%;
+    max-width:none;
+    height:auto;
+    min-height:0;
+    margin:0;
+    padding:0;
+    overflow:visible;
+    background:white;
+  }
+
+  html[data-theme] .office-frame .ledger-workspace {
+    --panel:#fff;
+    --bg:#f0f2f5;
+    --ink:#111;
+    --muted:#444;
+    --line:#bfc5ce;
+    page:ledger;
+    display:block;
+    padding:0;
+    font-size:9pt;
+    line-height:1.3;
+  }
+  .office-frame .ledger-workspace .cash-page-heading {
+    min-height:0;
+    margin:0 0 4pt;
+    padding:0 0 5pt;
+  }
+  .office-frame .ledger-workspace .cash-page-heading h1 { font-size:16pt; }
+  .ledger-print-context { display:block; margin:0; color:var(--muted); }
+  .ledger-workspace .ledger-toolbar { display:block; margin-bottom:9pt; }
+  .ledger-workspace .ledger-overview {
+    margin-top:5pt;
+    padding:4pt 0;
+    border:0;
+    border-bottom:1px solid var(--line);
+    break-inside:avoid;
+  }
+  .ledger-workspace .ledger-overview dl { gap:6pt 22pt; }
+  .ledger-workspace .ledger-overview dt { font-size:8pt; }
+  .ledger-workspace .ledger-overview dd { margin-top:0; font-size:10pt; }
+
+  .office-frame .ledger-workspace .cash-panel { margin:0 0 8pt; }
+  .office-frame .ledger-workspace .cash-table-scroll { overflow:visible; border:0; }
+  .office-frame .ledger-workspace .ledger-table { width:100%; min-width:0; font-size:8.5pt; }
+  .ledger-workspace .ledger-table .ledger-date { width:14%; }
+  .ledger-workspace .ledger-table .ledger-amount { width:13%; }
+  .ledger-workspace .ledger-table .ledger-invoice { width:16%; }
+  .ledger-workspace .ledger-table .ledger-action { width:0; visibility:collapse; }
+  .ledger-workspace .ledger-manual .ledger-amount { width:11%; }
+  .ledger-workspace .ledger-manual .ledger-invoice { width:13%; }
+  .ledger-workspace .ledger-table thead { display:table-header-group; }
+  .ledger-workspace .ledger-table tr { break-inside:avoid; }
+  .ledger-workspace .ledger-print-party { display:table-row; }
+  .office-frame .accounting-office.ledger-workspace .ledger-table :is(th,td) {
+    padding:2pt 4pt;
+    color:var(--ink);
+    font-size:8.5pt!important;
+    line-height:1.25;
+    overflow-wrap:anywhere;
+  }
+  .office-frame .ledger-workspace .ledger-table th { white-space:normal; }
+  .office-frame .ledger-workspace .ledger-table .number { white-space:normal; }
+  .office-frame .ledger-workspace .ledger-table .ledger-print-party th {
+    padding-top:3pt;
+    padding-bottom:3pt;
+    border-top:1px solid var(--line);
+    color:var(--ink);
+    font-size:10pt!important;
+    font-weight:700;
+    text-align:left;
+  }
+  .ledger-workspace .ledger-table small { margin:1pt 0 0; font-size:7pt; }
+  .ledger-workspace .ledger-table a { color:inherit; text-decoration:none; }
+}

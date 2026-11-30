@@ -60,10 +60,15 @@ export function CounterpartyLedger() {
  },[data.data,party]);
  const recommendations = mode === "sales"
    ? (data.data?.recommendations ?? []).filter(row => !party || row.counterparty === party) : [];
+ const ledgerType=mode==="sales"?"외상매출금":"외상매입금";
+ const ledgerColumns=5+(mode==="sales"?1:0)+(plans?0:3);
  const paymentMonth=quarter===4?`${year+1}년 1월`:`${year}년 ${quarter*3+1}월`;
  return <div className="cash-workspace accounting-office ledger-workspace"><header className="cash-page-heading"><h1>거래처 원장 · 부가세</h1>{!plans&&<button className="cash-create" disabled={!data.data} onClick={()=>setEditor("new")}>거래 등록</button>}</header>
  <div className="ledger-toolbar">
  <div className="accounting-filter-bar"><label>자료 기준<select value={plans?"plans":"manual"} onChange={e=>{setPlans(e.target.value==="plans");setParty("");}}><option value="plans">입출금 계획 자동 원장</option><option value="manual">수동 등록 원장</option></select></label><label>연도 <input aria-label="원장 연도" type="number" min="2000" max="2100" value={year} onChange={e=>{const n=Number(e.target.value);if(n>=2000&&n<=2100)setYear(n);}} /></label><label>조회 분기<select aria-label="조회 분기" value={quarter} onChange={e=>setQuarter(Number(e.target.value))}>{[1,2,3,4].map(q=><option key={q} value={q}>{q}분기 ({q*3-2}~{q*3}월)</option>)}</select></label><button onClick={()=>void data.refetch()}>새로고침</button><button disabled={!data.data} onClick={()=>window.print()}>인쇄</button></div>
+ {data.data&&<p className="ledger-print-context">
+   {data.data.from} ~ {data.data.to} · {plans?"입출금 계획 자동 원장":"수동 등록 원장"} · {ledgerType} · {party||"전체 거래처"}
+ </p>}
  {data.data&&<aside className="ledger-overview" aria-label="분기 요약">
    <dl><div><dt>받을 잔액</dt><dd>{money(balances.receivable)}</dd></div>
    <div><dt>지급할 잔액</dt><dd>{money(balances.payable)}</dd></div>
@@ -97,14 +102,14 @@ export function CounterpartyLedger() {
   const months=ledger.byParty.get(name),opening=ledger.opening.get(name);
   let balance=Number(mode==="sales"?opening?.receivable??0:opening?.payable??0),debits=0,credits=0;
   if(!months?.size && !balance) return null;
-  return <section className="cash-panel" key={name}><div className="cash-panel-heading"><h2>{name}</h2><span>{data.data?.from} ~ {data.data?.to} · {mode==="sales"?"외상매출금":"외상매입금"}</span></div><div className="cash-table-scroll"><table className={`cash-table ledger-table ledger-${mode} ${plans?"":"ledger-manual"}`}>
+  return <section className="cash-panel" key={name}><div className="cash-panel-heading"><h2>{name}</h2><span>{data.data?.from} ~ {data.data?.to} · {ledgerType}</span></div><div className="cash-table-scroll"><table className={`cash-table ledger-table ledger-${mode} ${plans?"":"ledger-manual"}`}>
     <colgroup><col className="ledger-date"/><col/><col span={3} className="ledger-amount"/>
       {mode==="sales"&&<col className="ledger-invoice"/>}
       {!plans&&<><col span={2} className="ledger-amount"/><col className="ledger-action"/></>}
-    </colgroup><thead><tr>{["일자","적요",mode==="sales"?"매출 (차변)":"지급 (차변)",mode==="sales"?"수금 (대변)":"매입 (대변)",mode==="sales"?"받을 잔액":"지급할 잔액",...(mode==="sales"?["세금계산서"]:[]),...(plans?[]:["공급가액","부가세","관리"])].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{balance!==0 && <tr><td colSpan={4}>전기 이월</td><td className="number">{signedCashMoney(balance)}</td>{mode==="sales"&&<td/>}{!plans&&<td colSpan={3}/>}</tr>}{Array.from(months??[]).map(([month,entries])=>{
+    </colgroup><thead><tr className="ledger-print-party"><th colSpan={ledgerColumns} scope="colgroup">{name}</th></tr><tr>{["일자","적요",mode==="sales"?"매출 (차변)":"지급 (차변)",mode==="sales"?"수금 (대변)":"매입 (대변)",mode==="sales"?"받을 잔액":"지급할 잔액",...(mode==="sales"?["세금계산서"]:[]),...(plans?[]:["공급가액","부가세","관리"])].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{balance!==0 && <tr><td colSpan={4}>전기 이월</td><td className="number">{signedCashMoney(balance)}</td>{mode==="sales"&&<td/>}{!plans&&<td colSpan={3}/>}</tr>}{Array.from(months??[]).map(([month,entries])=>{
    let md=0,mc=0;
    return <Fragment key={month}>{entries.map(r=>{const {debit,credit}=ledgerAmounts(r,mode);md+=debit;mc+=credit;debits+=debit;credits+=credit;balance+=mode==="sales"?debit-credit:credit-debit;return <tr key={r.kind+"-"+r.id}><td>{r.date}</td><td>{r.description}<small>{kinds[r.kind]}{!plans&&r.kind==="PURCHASE"?r.deductible?" · 공제":" · 불공제":""}</small></td><td className="number">{debit?money(debit):"—"}</td><td className="number">{credit?money(credit):"—"}</td><td className="number">{signedCashMoney(balance)}</td>{mode==="sales"&&<td>{r.kind==="SALE"?<>
-     {r.invoice_id && !r.invoice_deleted ? <Link href={`/accounting/tax-invoices/${r.invoice_id}`}>{invoiceDisplayStatus({status:r.invoice_status!,nts_state:r.nts_state??null})} ↗</Link> : <span>{r.invoice_deleted?"삭제된 문서":"미연결"}</span>}
+     {r.invoice_id && !r.invoice_deleted ? <Link href={`/accounting/tax-invoices/${r.invoice_id}`}>{invoiceDisplayStatus({status:r.invoice_status!,nts_state:r.nts_state??null})}<span className="ledger-screen-only" aria-hidden> ↗</span></Link> : <span>{r.invoice_deleted?"삭제된 문서":"미연결"}</span>}
      {" "}<button onClick={()=>setLinkRow(r)}>{r.invoice_id?"연결 변경":"연결"}</button>
    </>:"—"}</td>}{!plans&&<><td className="number">{["SALE","PURCHASE"].includes(r.kind)?money(Number(r.amount)-Number(r.vat)):"—"}</td><td className="number">{["SALE","PURCHASE"].includes(r.kind)?money(r.vat):"—"}</td><td><button onClick={()=>setEditor(r)}>수정</button></td></>}</tr>;})}<tr className="cash-ledger-subtotal"><th colSpan={2}>{Number(month.slice(5))}월 합계</th><td className="number">{money(md)}</td><td className="number">{money(mc)}</td><td colSpan={(plans?1:4)+(mode==="sales"?1:0)}/></tr><tr className="cash-ledger-subtotal ledger-cumulative"><th colSpan={2}>기간 누계</th><td className="number">{money(debits)}</td><td className="number">{money(credits)}</td><td className="number">{signedCashMoney(balance)}</td>{mode==="sales"&&<td/>}{!plans&&<td colSpan={3}/>}</tr></Fragment>;
   })}</tbody></table></div></section>;
