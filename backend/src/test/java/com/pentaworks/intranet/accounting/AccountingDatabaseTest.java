@@ -282,8 +282,8 @@ class AccountingDatabaseTest {
         long id=new org.springframework.transaction.support.TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource())).execute(tx->((Number)((Map<String,Object>)ledger.save(null,sale,1)).get("id")).longValue());
         jdbc.update("INSERT INTO accounting_tax_invoices(request_key,mgt_key,write_date,customer_name,issuer_json,document_json,supply_amount,tax_amount,total_amount,status,environment,nts_state,created_by,updated_by) VALUES(UUID(),'demo','2026-03-01','테스트','{}','{}',1000,100,1100,'ISSUED','production','4',1,1)");
         long invoice=jdbc.queryForObject("SELECT id FROM accounting_tax_invoices",Long.class);
-        var suggested=(List<Map<String,Object>>)((Map<String,Object>)ledger.list(2026,1)).get("rows");
-        assertEquals(invoice,((CounterpartyLedgerService.InvoiceRecommendation)suggested.get(0).get("recommended_invoice")).id());
+        var suggested=(List<CounterpartyLedgerService.Recommendation>)((Map<String,Object>)ledger.list(2026,1)).get("recommendations");
+        assertEquals(invoice,suggested.get(0).invoice().id());
         ledger.linkInvoice(id,false,invoice,null,1);
         var rows=(List<Map<String,Object>>)((Map<String,Object>)ledger.list(2026,1)).get("rows");
         assertEquals(1,rows.size());
@@ -303,10 +303,10 @@ class AccountingDatabaseTest {
                 VALUES(?,UUID(),?,'2026-03-04',?,'{}',JSON_OBJECT('customer',JSON_OBJECT('addr','서울시 강남구 테스트로 10')),1000,100,1100,'ISSUED','production',?,1,1)
                 """,index,"batch-"+index,party,index==1?"4":"2");
         }
-        var rows=(List<Map<String,Object>>)((Map<String,Object>)ledger.list(2026,1)).get("rows");
-        var recommendation=(CounterpartyLedgerService.InvoiceRecommendation)rows.get(0).get("recommended_invoice");
-        assertEquals("서울시 강남구 테스트로 10",recommendation.address());
-        assertNull(rows.get(1).get("recommended_invoice"));
+        var recommendations=(List<CounterpartyLedgerService.Recommendation>)((Map<String,Object>)ledger.list(2026,1)).get("recommendations");
+        assertEquals(1,recommendations.size());
+        assertEquals(1,recommendations.get(0).rowId());
+        assertEquals("서울시 강남구 테스트로 10",recommendations.get(0).invoice().address());
         var batch=new CounterpartyLedgerService.InvoiceBatch(2026,1,false,List.of(
             new CounterpartyLedgerService.RecommendedLink(1,1),new CounterpartyLedgerService.RecommendedLink(2,2)));
         assertThrows(IllegalArgumentException.class,()->transaction.execute(tx->ledger.linkRecommendedInvoices(batch,1)));

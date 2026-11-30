@@ -12,8 +12,8 @@ import { cashMoney as money, seoulToday, signedCashMoney } from "@/lib/cash-plan
 import { ledgerAmounts, vatTotals, type InvoiceRecommendation, type LedgerRow } from "@/lib/counterparty-ledger";
 import { AccountingLoader } from "./loading-indicator";
 
-type Data = { rows: LedgerRow[]; opening: { counterparty: string; receivable: number; payable: number }[]; parties: string[]; from: string; to: string };
-type Recommendation = { row: LedgerRow; invoice: InvoiceRecommendation };
+type Data = { rows: LedgerRow[]; recommendations: Recommendation[]; opening: { counterparty: string; receivable: number; payable: number }[]; parties: string[]; from: string; to: string };
+type Recommendation = { rowId: number; date: string; counterparty: string; description: string; awaitingReceipt: boolean; invoice: InvoiceRecommendation };
 type Batch = { candidates: Recommendation[]; year: number; quarter: number; plans: boolean; party: string };
 const kinds: Record<string,string> = { SALE: "매출", PURCHASE: "매입", RECEIPT: "수금", PAYMENT: "지급" };
 export function CounterpartyLedger() {
@@ -58,10 +58,8 @@ export function CounterpartyLedger() {
    }
    return {receivable,payable};
  },[data.data,party]);
- const recommendations: Recommendation[] = mode === "sales" ? (data.data?.rows ?? []).flatMap(row =>
-   row.kind === "SALE" && (!party || row.counterparty === party) && row.recommended_invoice
-     ? [{ row, invoice: row.recommended_invoice }] : []
- ) : [];
+ const recommendations = mode === "sales"
+   ? (data.data?.recommendations ?? []).filter(row => !party || row.counterparty === party) : [];
  const paymentMonth=quarter===4?`${year+1}년 1월`:`${year}년 ${quarter*3+1}월`;
  return <div className="cash-workspace accounting-office ledger-workspace"><header className="cash-page-heading"><h1>거래처 원장 · 부가세</h1>{!plans&&<button className="cash-create" disabled={!data.data} onClick={()=>setEditor("new")}>거래 등록</button>}</header>
  <div className="ledger-toolbar">
@@ -119,7 +117,7 @@ export function CounterpartyLedger() {
 function LedgerInvoiceBatch({candidates,year,quarter,plans,party,close,refresh,saved}:Batch & {
  close:()=>void; refresh:()=>Promise<unknown>; saved:(linked:number)=>void;
 }) {
- const [selected,setSelected]=useState(()=>new Set(candidates.map(({row})=>row.id)));
+ const [selected,setSelected]=useState(()=>new Set(candidates.map(({rowId})=>rowId)));
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const allSelected=selected.size===candidates.length;
@@ -127,8 +125,8 @@ function LedgerInvoiceBatch({candidates,year,quarter,plans,party,close,refresh,s
    setBusy(true);
    setError("");
    try {
-     const links=candidates.filter(({row})=>selected.has(row.id))
-       .map(({row,invoice})=>({rowId:row.id,invoiceId:invoice.id}));
+     const links=candidates.filter(({rowId})=>selected.has(rowId))
+       .map(({rowId,invoice})=>({rowId,invoiceId:invoice.id}));
      const result=await api<{linked:number}>("/accounting/counterparty-ledger/invoice-links",{
        method:"POST",body:JSON.stringify({year,quarter,plans,links}),
      });
@@ -143,22 +141,23 @@ function LedgerInvoiceBatch({candidates,year,quarter,plans,party,close,refresh,s
  }
  return <CashDialog title="세금계산서 일괄 연결" wide onClose={close} closeDisabled={busy}>
    <p>{year}년 {quarter}분기 · {party || "전체 거래처"} · {plans ? "입출금 계획 자동 원장" : "수동 등록 원장"}</p>
+   {candidates.some(row=>row.awaitingReceipt) && <p className="cash-muted">원장 반영 대기 건은 계산서 증빙만 연결됩니다. 입금 확인은 입출금 계획에서 진행하세요.</p>}
    {candidates.length ? <form className="cash-form" onSubmit={event=>{event.preventDefault();void save();}}>
      <div className="cash-table-scroll"><table className="cash-table ledger-invoice-batch">
        <thead><tr>
          <th scope="col"><input type="checkbox" aria-label="추천 문서 전체 선택" checked={allSelected} disabled={busy}
            ref={input=>{if(input)input.indeterminate=selected.size>0&&!allSelected;}}
-           onChange={event=>setSelected(new Set(event.target.checked?candidates.map(({row})=>row.id):[]))}/></th>
+           onChange={event=>setSelected(new Set(event.target.checked?candidates.map(({rowId})=>rowId):[]))}/></th>
          <th scope="col">원장 거래</th><th scope="col">추천 문서</th><th scope="col" className="number">합계금액</th>
        </tr></thead>
-       <tbody>{candidates.map(({row,invoice})=><tr key={row.id}>
-         <td><input type="checkbox" aria-label={`${row.date} ${row.counterparty} ${row.description} 선택`} checked={selected.has(row.id)} disabled={busy}
+       <tbody>{candidates.map(({invoice,...row})=><tr key={row.rowId}>
+         <td><input type="checkbox" aria-label={`${row.date} ${row.counterparty} ${row.description} 선택`} checked={selected.has(row.rowId)} disabled={busy}
            onChange={event=>{
              const next=new Set(selected);
-             if(event.target.checked)next.add(row.id);else next.delete(row.id);
+             if(event.target.checked)next.add(row.rowId);else next.delete(row.rowId);
              setSelected(next);
            }}/></td>
-         <td><strong>{row.description}</strong><small>{row.date} · {row.counterparty}</small></td>
+         <td><strong>{row.description}</strong><small>{row.date} · {row.counterparty}{row.awaitingReceipt && " · 원장 반영 대기"}</small></td>
          <td><strong>{invoice.name}</strong><small className="ledger-invoice-address" title={invoice.address || undefined}>{invoice.address || "—"}</small></td>
          <td className="number">{money(invoice.amount)}</td>
        </tr>)}</tbody>

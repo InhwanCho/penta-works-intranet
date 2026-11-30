@@ -23,8 +23,8 @@ public class CounterpartyLedgerService {
         var rows=manualRows(from,to);
         var opening=jdbc.queryForList("SELECT counterparty,SUM(CASE WHEN kind='SALE' THEN amount WHEN kind='RECEIPT' THEN -amount ELSE 0 END) receivable,SUM(CASE WHEN kind='PURCHASE' THEN amount WHEN kind='PAYMENT' THEN -amount ELSE 0 END) payable FROM accounting_counterparty_ledger WHERE voided=FALSE AND entry_date<? GROUP BY counterparty",from);
         var parties=jdbc.queryForList("SELECT DISTINCT counterparty FROM accounting_counterparty_ledger WHERE voided=FALSE ORDER BY counterparty",String.class);
-        recommendInvoices(rows,from,to);
-        return Map.of("rows",rows,"opening",opening,"parties",parties,"from",from.toString(),"to",to.minusDays(1).toString());
+        return Map.of("rows",rows,"opening",opening,"parties",parties,"from",from.toString(),"to",to.minusDays(1).toString(),
+            "recommendations", recommendInvoices(rows,from,to));
     }
     @Transactional(readOnly=true)
     public Object fromPlans(int year,int quarter) {
@@ -39,18 +39,23 @@ public class CounterpartyLedgerService {
         var parties=new TreeSet<String>();
         for(var row:rows) parties.add((String)row.get("counterparty"));
         for(var row:opening) parties.add((String)row.get("counterparty"));
-        recommendInvoices(rows,from,to);
-        return Map.of("rows",rows,"opening",opening,"parties",parties,"from",from.toString(),"to",to.minusDays(1).toString());
+        return Map.of("rows",rows,"opening",opening,"parties",parties,"from",from.toString(),"to",to.minusDays(1).toString(),
+            "recommendations", recommendInvoices(planInvoiceCandidates(from,to),from,to));
     }
-    private static final String PLAN_ENTRIES="""
-            WITH plans AS (
+    private static final String PLAN_SOURCE="""
+            WITH eligible_plans AS (
                 SELECT e.id,e.title,e.direction,e.amount,e.planned_date,p.invoice_id,
-                       COALESCE(NULLIF(TRIM(p.counterparty_name),''),'거래처 미지정') counterparty
+                       COALESCE(NULLIF(TRIM(p.counterparty_name),''),'거래처 미지정') counterparty,
+                       (p.certainty='CONFIRMED' OR p.execution_confirmed OR EXISTS (
+                           SELECT 1 FROM accounting_payment_allocations a WHERE a.ledger_entry_id=e.id AND a.status='CONFIRMED')) in_ledger
                 FROM accounting_cash_plans p JOIN accounting_ledger_entries e ON e.id=p.ledger_entry_id
                 WHERE e.status<>'VOID' AND p.card_issuer IS NULL
                   AND CONCAT(p.category_name,' ',e.title) NOT REGEXP '급여|상여|퇴직금|4대보험|사대보험|차입금|대출|예수금|내부이체|계좌간이체|카드대금|법인세|원천세|부가세 납부|부가세 환급'
-                  AND (p.certainty='CONFIRMED' OR p.execution_confirmed OR EXISTS (
-                      SELECT 1 FROM accounting_payment_allocations a WHERE a.ledger_entry_id=e.id AND a.status='CONFIRMED'))
+            )
+            """;
+    private static final String PLAN_ENTRIES=PLAN_SOURCE+"""
+            , plans AS (
+                SELECT * FROM eligible_plans WHERE in_ledger
             ), entries AS (
                 SELECT p.id,p.planned_date entry_date,p.counterparty,p.title description,
                        IF(p.direction='IN','SALE','PURCHASE') kind,p.amount,FLOOR(p.amount/11) vat,p.invoice_id
@@ -75,21 +80,50 @@ public class CounterpartyLedgerService {
             """,from,to);
     }
 
+    private List<Map<String,Object>> planInvoiceCandidates(LocalDate from,LocalDate to) {
+        return jdbc.queryForList(PLAN_SOURCE+"""
+            SELECT id,DATE_FORMAT(planned_date,'%Y-%m-%d') date,counterparty,title description,
+                   'SALE' kind,amount,invoice_id,in_ledger
+            FROM eligible_plans WHERE direction='IN' AND planned_date>=? AND planned_date<?
+            ORDER BY planned_date,id
+            """,from,to);
+    }
+
+    private static String partyKey(String name,String address) {
+        String normalized=name.replaceAll("\\s+","").toLowerCase(Locale.ROOT);
+        return switch(normalized) {
+            case "백산의료재단(k마디)" -> "백산의료재단";
+            case "의료법인삼환의료재단대천중앙병원" -> "대천중앙병원";
+            case "으랏차정형외과의원" -> "으랏차정형외과";
+            case "참잘함한방병원" -> {
+                String region=Objects.requireNonNullElse(address,"").trim();
+                if(region.matches("^(경기도\\s+)?수원시(?:\\s+.*)?$")) yield "참잘함한방(수원)";
+                if(region.matches("^서울(?:특별시|시)?\\s+강동구(?:\\s+.*)?$")) yield "참잘함한방(강동)";
+                yield normalized;
+            }
+            default -> normalized;
+        };
+    }
+
     private record MatchKey(String month,String party,BigDecimal amount) {
         static MatchKey from(Map<String,Object> row) {
-            String party=row.get("counterparty").toString().replaceAll("\\s+","").toLowerCase(Locale.ROOT);
-            return new MatchKey(row.get("date").toString().substring(0,7),party,new BigDecimal(row.get("amount").toString()).stripTrailingZeros());
+            return new MatchKey(row.get("date").toString().substring(0,7),
+                partyKey((String)row.get("counterparty"),(String)row.get("address")),
+                new BigDecimal(row.get("amount").toString()).stripTrailingZeros());
         }
     }
-    public record InvoiceRecommendation(long id,String name,String address,BigDecimal amount) {}
 
-    private void recommendInvoices(List<Map<String,Object>> rows,LocalDate from,LocalDate to) {
-        var sales=new HashMap<MatchKey,List<Map<String,Object>>>();
+    public record InvoiceRecommendation(long id,String name,String address,BigDecimal amount) {}
+    public record Recommendation(long rowId,String date,String counterparty,String description,
+                                 boolean awaitingReceipt,InvoiceRecommendation invoice) {}
+
+    private List<Recommendation> recommendInvoices(List<Map<String,Object>> rows,LocalDate from,LocalDate to) {
+        var sales=new LinkedHashMap<MatchKey,List<Map<String,Object>>>();
         for(var row:rows) {
             if("SALE".equals(row.get("kind")) && row.get("invoice_id")==null && !"거래처 미지정".equals(row.get("counterparty")))
                 sales.computeIfAbsent(MatchKey.from(row),k->new ArrayList<>()).add(row);
         }
-        if(sales.isEmpty()) return;
+        if(sales.isEmpty()) return List.of();
         var invoices=jdbc.queryForList("""
             SELECT i.id,i.write_date date,i.customer_name counterparty,i.total_amount amount,
                    JSON_UNQUOTE(JSON_EXTRACT(i.document_json,'$.customer.addr')) address
@@ -106,11 +140,17 @@ public class CounterpartyLedgerService {
                 (String)invoice.get("counterparty"),(String)invoice.get("address"),(BigDecimal)invoice.get("amount"));
             matches.computeIfAbsent(MatchKey.from(invoice),k->new ArrayList<>()).add(recommendation);
         }
-        matches.forEach((key,documents)->{
-            var candidates=sales.get(key);
-            if(documents.size()==1 && candidates!=null && candidates.size()==1)
-                candidates.get(0).put("recommended_invoice",documents.get(0));
+        var recommendations=new ArrayList<Recommendation>();
+        sales.forEach((key,candidates)->{
+            var documents=matches.get(key);
+            if(candidates.size()!=1 || documents==null || documents.size()!=1) return;
+            var row=candidates.get(0);
+            Object inLedger=row.get("in_ledger");
+            boolean awaitingReceipt=Boolean.FALSE.equals(inLedger) || (inLedger instanceof Number n && n.intValue()==0);
+            recommendations.add(new Recommendation(((Number)row.get("id")).longValue(),(String)row.get("date"),
+                (String)row.get("counterparty"),(String)row.get("description"),awaitingReceipt,documents.get(0)));
         });
+        return recommendations;
     }
 
     public record RecommendedLink(long rowId,long invoiceId) {}
@@ -140,12 +180,10 @@ public class CounterpartyLedgerService {
         }
 
         LocalDate from=LocalDate.of(batch.year(),(batch.quarter()-1)*3+1,1),to=from.plusMonths(3);
-        var rows=batch.plans()?planRows(from,to):manualRows(from,to);
-        recommendInvoices(rows,from,to);
+        var rows=batch.plans()?planInvoiceCandidates(from,to):manualRows(from,to);
         var expected=new HashMap<Long,Long>();
-        for(var row:rows) {
-            if(row.get("recommended_invoice") instanceof InvoiceRecommendation invoice)
-                expected.put(((Number)row.get("id")).longValue(),invoice.id());
+        for(var recommendation:recommendInvoices(rows,from,to)) {
+            expected.put(recommendation.rowId(),recommendation.invoice().id());
         }
         for(var link:batch.links()) {
             if(!Objects.equals(expected.get(link.rowId()),link.invoiceId())) throw staleRecommendation();
