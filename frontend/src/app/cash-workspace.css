@@ -452,3 +452,21 @@ html[data-theme] .office-frame .cash-dialog .match-rule-panel > button.match-rul
 .review-match-table .review-candidate-selected td:first-child { box-shadow:inset 3px 0 var(--accent); }
 .review-match-table .review-match-allocation { display:grid; justify-items:end; gap:4px; margin-top:6px; white-space:nowrap; }
 .review-match-allocation input { width:110px; text-align:right; }
+
+html[data-theme] .cash-dialog .bank-no-plan-toggle {
+  justify-content:space-between; gap:12px; max-width:100%;
+  background:var(--cash-soft); border-color:var(--cash-border); color:var(--ink);
+}
+html[data-theme] .cash-dialog .bank-no-plan-toggle:is(:hover,[aria-expanded="true"]) { background:var(--cash-selected); }
+.bank-no-plan-toggle svg { transition:transform .2s ease; }
+.bank-no-plan-toggle[aria-expanded="true"] svg { transform:rotate(180deg); }
+.bank-no-plan-panel { display:grid; grid-template-rows:0fr; opacity:0; transition:grid-template-rows .22s ease, opacity .18s ease; }
+.bank-no-plan-panel[data-open="true"] { grid-template-rows:1fr; opacity:1; }
+.bank-no-plan-content { min-height:0; overflow:hidden; }
+.bank-no-plan-content form { margin:10px 0 3px; padding:14px; border:1px solid var(--line); border-radius:var(--radius); }
+.bank-no-plan-content form > label:first-child { width:fit-content; }
+.bank-no-plan-content form > p { margin:6px 0 12px; }
+.bank-no-plan-content form > button { margin-top:8px; }
+@media (prefers-reduced-motion:reduce) {
+  .bank-no-plan-panel,.bank-no-plan-toggle svg { transition:none; }
+}

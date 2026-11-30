@@ -1,6 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
+import { ChevronDown } from "lucide-react";
 import { useApiQuery } from "@/lib/use-api-query";
 import { api } from "@/lib/api";
 import { cashMoney as money, shiftDate, planStatus, type CashPlan } from "@/lib/cash-planning";
@@ -18,6 +19,11 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<CashPlan | null>(null);
   const [note, setNote] = useState("");
+  const [workDate, setWorkDate] = useState("");
+  const [withoutPlanOpen, setWithoutPlanOpen] = useState(false);
+  const withoutPlanId = useId();
+  const notePrefix = workDate ? `작업·배송일 ${workDate} · ` : "";
+  const reviewNote = notePrefix + note.trim();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const valid = !!from && !!to && to >= from && (Date.parse(to) - Date.parse(from)) / 86400000 < 200;
@@ -25,9 +31,9 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
   const data = useApiQuery<BankReviewData>(`${path}?from=${from}&to=${to}`, valid);
   const bank = data.data?.transaction;
   async function confirm(confirmed: boolean) {
-    if (!bank) return;
+    if (!bank || busy || (confirmed && (!note.trim() || reviewNote.length > 1000))) return;
     setBusy(true); setError("");
-    try { await api(path, { method: "POST", body: JSON.stringify({ confirmed, note: confirmed ? note : bank.review_note, version: bank.review_version, amount: Number(bank.deposit_amount) + Number(bank.withdraw_amount) }) }); await data.refetch(); }
+    try { await api(path, { method: "POST", body: JSON.stringify({ confirmed, note: confirmed ? reviewNote : bank.review_note, version: bank.review_version, amount: Number(bank.deposit_amount) + Number(bank.withdraw_amount) }) }); await data.refetch(); }
     catch(e) { setError(e instanceof Error ? e.message : "저장하지 못했습니다."); } finally { setBusy(false); }
   }
   if (selected && bank) return <><button type="button" onClick={e => { if (!e.currentTarget.parentElement?.querySelector('form[aria-busy="true"]')) setSelected(null); }}>← 거래의 계획 목록으로</button><ExecutionEditor key={selected.id} plan={selected} initialTransaction={bank} onCompleted={onCompleted} /></>;
@@ -35,7 +41,29 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
   return <div className="cash-match">
     {data.isLoading && <AccountingLoader label="연결할 계획을 찾는 중" />}{data.isError && <p role="alert" className="cash-error">{data.error.message}</p>}
     {bank && <><div className="cash-match-summary"><strong>{bank.description || "은행거래"}</strong><span>{minute(bank.trans_at)} · {bank.account_name} · {Number(bank.deposit_amount) ? "입금" : "출금"} {money(Number(bank.deposit_amount) + Number(bank.withdraw_amount))}</span><small>미연결 금액 {money(bank.available)}</small></div>
+    {error && <p role="alert" className="cash-error">{error}</p>}
     {bank.reviewed_without_plan ? <form aria-busy={busy} onSubmit={e => e.preventDefault()}><p role="status">계획 없는 거래로 확인 완료했습니다.</p><p>{bank.review_note} · {minute(bank.reviewed_at)}</p><button disabled={busy || data.isFetching} onClick={() => void confirm(false)}>확인 해제 · 계획에 연결하기</button></form> : <>
+      {Number(bank.available) === Number(bank.deposit_amount) + Number(bank.withdraw_amount) && bank.classification !== "INTERNAL_TRANSFER" &&
+        <div className="bank-no-plan">
+          <button type="button" className="bank-no-plan-toggle" aria-expanded={withoutPlanOpen} aria-controls={withoutPlanId}
+            disabled={busy} onClick={() => setWithoutPlanOpen(open => !open)}>
+            해당하는 계획이 없는 거래인가요? <ChevronDown aria-hidden />
+          </button>
+          <div id={withoutPlanId} className="bank-no-plan-panel" data-open={withoutPlanOpen} inert={!withoutPlanOpen}>
+            <div className="bank-no-plan-content">
+              <form aria-busy={busy} onSubmit={event => { event.preventDefault(); void confirm(true); }}>
+                <label>작업·배송일 (선택)<input type="date" value={workDate} onChange={event => setWorkDate(event.target.value)} disabled={busy} /></label>
+                <p className="cash-muted">적요나 청구서에서 확인한 작업·배송 건의 날짜를 입력하세요.</p>
+                <label className="execution-note">확인 사유
+                  <textarea required maxLength={1000 - notePrefix.length} value={note} onChange={event => setNote(event.target.value)} disabled={busy}
+                    placeholder="예: 무한로지스 택배·퀵 비용, 10/23 배송분 청구서 확인" />
+                </label>
+                {reviewNote.length > 1000 && <p role="alert" className="cash-error">확인 사유를 조금 줄여주세요.</p>}
+                <button className="cash-create" disabled={busy || data.isFetching || !note.trim() || reviewNote.length > 1000}>계획 없는 거래로 확인 완료</button>
+              </form>
+            </div>
+          </div>
+        </div>}
       <h3>1. 이 거래에 해당하는 계획을 선택하세요</h3><p className="cash-muted">추천 계획이 먼저 나옵니다. 연결된 계획은 기간과 관계없이 표시합니다. 합산·반환 거래도 해당 계획에서 확인할 수 있습니다.</p>
       <div className="cash-list-filters"><label>계획 시작일<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label><label>계획 종료일<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label><label>계획 검색<input placeholder="계획명, 거래처" value={search} onChange={e => setSearch(e.target.value)} /></label></div>
       {!valid && <p role="alert">계획 검색 기간은 200일 이내로 선택해주세요.</p>}
@@ -53,8 +81,6 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
       </div>
       {data.data && shownPlans.length === 0 && <p>{search ? "검색 조건에 맞는 계획이 없습니다." : "조회 기간에 연결할 계획이 없습니다. 기간을 넓히거나 계획을 등록하세요."}</p>}
       <Link href="/accounting/plans">새 입출금 계획 등록 →</Link>
-      {Number(bank.available) === Number(bank.deposit_amount) + Number(bank.withdraw_amount) && bank.classification !== "INTERNAL_TRANSFER" && <details><summary>해당하는 계획이 없는 거래인가요?</summary><form aria-busy={busy} onSubmit={e => { e.preventDefault(); void confirm(true); }}><p>이 확인은 다른 계획을 완료하지 않습니다. 거래를 검토했다는 기록만 남깁니다.</p><label className="execution-note">확인 사유<textarea required maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder="예: 예산에 없던 소액 수수료" /></label><button className="cash-create" disabled={busy || data.isFetching || !note.trim()}>계획 없는 거래로 확인 완료</button></form></details>}
     </>}</>}
-    {error && <p role="alert" className="cash-error">{error}</p>}
   </div>;
 }
