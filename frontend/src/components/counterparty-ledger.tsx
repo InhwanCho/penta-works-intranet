@@ -118,7 +118,7 @@ export function CounterpartyLedger() {
       <th scope="row" colSpan={2}>조회 기간 합계</th>
       <td className="number">{money(debits)}</td>
       <td className="number">{money(credits)}</td>
-      <td className="number">{signedCashMoney(balance)}</td>
+      <td className={Math.round(balance*100)!==0?"number ledger-balance-outstanding":"number"}>{signedCashMoney(balance)}</td>
       {ledgerColumns>5 && <td colSpan={ledgerColumns-5}/>}
     </tr></tfoot>}</table></div></section>;
  })}</>}{linkRow&&<LedgerInvoicePicker row={linkRow} plans={plans} close={()=>setLinkRow(null)} saved={()=>{setLinkRow(null);void data.refetch();}}/>}{batch&&<LedgerInvoiceBatch {...batch}

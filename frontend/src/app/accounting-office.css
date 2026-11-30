@@ -204,6 +204,11 @@ html[data-theme] .office-frame :is(input,select,textarea):focus { border-color:v
   background:var(--bg); font-weight:650; border-top:1px solid var(--line);
 }
 @media screen {
+  .office-frame .ledger-workspace .ledger-table tfoot .ledger-balance-outstanding {
+    color:var(--cash-income-warning);
+    background:var(--cash-income-warning-bg);
+    font-weight:700;
+  }
   .ledger-table.ledger-sales { --invoice-width:208px; }
   html.large-text .ledger-table.ledger-sales { --invoice-width:236px; }
   .office-frame .accounting-office.ledger-workspace .ledger-table tbody td { padding-block:6px; }
