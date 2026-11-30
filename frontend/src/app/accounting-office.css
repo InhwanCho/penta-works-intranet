@@ -160,7 +160,6 @@ html[data-theme] .office-frame :is(input,select,textarea):focus { border-color:v
 .tax-picker-table small { display:block; margin-top:4px; color:var(--muted); }
 @media(max-width:760px) { .cash-bank-tracks { grid-template-columns:1fr; } .tax-customer-search { flex-wrap:wrap; } }
 
-.cash-ledger-subtotal { font-weight:600; }
 .ledger-toolbar { display:flex; align-items:flex-start; flex-wrap:wrap; gap:10px 20px; }
 .ledger-toolbar > .accounting-filter-bar { flex:1 1 auto; margin:0; }
 .ledger-overview { flex:0 1 auto; max-width:100%; padding:8px 14px; border-inline-start:2px solid var(--line); }
@@ -187,8 +186,9 @@ html[data-theme] .office-frame :is(input,select,textarea):focus { border-color:v
 .office-frame .ledger-workspace .ledger-table td:nth-child(2):not(.number),
 .office-frame .ledger-workspace .ledger-sales td:nth-child(6) { white-space:normal; overflow-wrap:anywhere; }
 .office-frame .ledger-workspace .cash-table thead th:nth-child(n+3):not(:last-child),.office-frame .ledger-workspace .cash-table thead th:nth-child(5) { text-align:right; }
-.office-frame .ledger-workspace .cash-table .cash-ledger-subtotal > :is(th,td) { background:var(--bg); font-weight:500; }
-.office-frame .ledger-workspace .cash-table .ledger-cumulative > :is(th,td) { font-weight:650; border-top:1px solid var(--line); }
+.office-frame .ledger-workspace .ledger-table tfoot :is(th,td) {
+  background:var(--bg); font-weight:650; border-top:1px solid var(--line);
+}
 @media screen {
   .ledger-table.ledger-sales { --invoice-width:208px; }
   html.large-text .ledger-table.ledger-sales { --invoice-width:236px; }
@@ -675,6 +675,7 @@ html[data-theme="dark"] .bank-flow-badge.withdrawal { background:#49282e; color:
   .ledger-workspace .ledger-manual .ledger-amount { width:11%; }
   .ledger-workspace .ledger-manual .ledger-invoice { width:13%; }
   .ledger-workspace .ledger-table thead { display:table-header-group; }
+  .ledger-workspace .ledger-table tfoot { display:table-row-group; }
   .ledger-workspace .ledger-table tr { break-inside:avoid; }
   .ledger-workspace .ledger-print-party { display:table-row; }
   .office-frame .accounting-office.ledger-workspace .ledger-table :is(th,td) {
