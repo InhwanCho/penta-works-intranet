@@ -566,7 +566,6 @@ html[data-theme] .office-frame .accounting-office .accounting-filter-bar :is(.ac
   html[data-theme="dark"] .invoice-supplier { --party-label:#3d1e27; --party-ink:#fda4af; }
   html[data-theme="dark"] .invoice-recipient { --party-label:#202d4c; --party-ink:#93c5fd; }
 }
-.tax-badge.scheduled { background:#eceafa; color:#514291; }
 
 .invoice-parties { margin:16px 0 0; }
 .invoice-parties table { width:100%; table-layout:fixed; border-collapse:collapse; }
@@ -617,23 +616,16 @@ html[data-theme] .office-frame .card-workspace .accounting-filter-bar :is(.accou
 }
 
 @media screen {
-  .office-frame .accounting-office .tax-badge { background:var(--badge-bg,var(--bg)); color:var(--badge-text,var(--muted)); border-color:currentColor; }
-  .tax-badge.issued { --badge-bg:#dbeafe; --badge-text:#1e40af; }
-  .tax-badge.transmitted { --badge-bg:#dcfce7; --badge-text:#166534; }
-  .tax-badge.scheduled { --badge-bg:#ede9fe; --badge-text:#5b21b6; }
-  .tax-badge.sending { --badge-bg:#cffafe; --badge-text:#155e75; }
-  .tax-badge.unknown { --badge-bg:#fef3c7; --badge-text:#854d0e; }
-  .tax-badge.failed { --badge-bg:#fee2e2; --badge-text:#991b1b; }
-  .tax-badge.correction_ready { --badge-bg:#ffedd5; --badge-text:#9a3412; }
-  .tax-badge.cancelled { --badge-bg:#e7e5e4; --badge-text:#57453e; }
-  html[data-theme="dark"] .tax-badge.issued { --badge-bg:#172e55; --badge-text:#bfdbfe; }
-  html[data-theme="dark"] .tax-badge.transmitted { --badge-bg:#173d2b; --badge-text:#bbf7d0; }
-  html[data-theme="dark"] .tax-badge.scheduled { --badge-bg:#392957; --badge-text:#ddd6fe; }
-  html[data-theme="dark"] .tax-badge.sending { --badge-bg:#16404c; --badge-text:#a5f3fc; }
-  html[data-theme="dark"] .tax-badge.unknown { --badge-bg:#483715; --badge-text:#fde68a; }
-  html[data-theme="dark"] .tax-badge.failed { --badge-bg:#512831; --badge-text:#fecaca; }
-  html[data-theme="dark"] .tax-badge.correction_ready { --badge-bg:#492d1d; --badge-text:#fed7aa; }
-  html[data-theme="dark"] .tax-badge.cancelled { --badge-bg:#403530; --badge-text:#e7d4ca; }
+  .office-frame .accounting-office .tax-badge { background:var(--cash-soft,var(--bg)); }
+  .tax-badge.transmitted { --status-mark:#547465; }
+  .tax-badge.unknown { --status-mark:#856c49; }
+  .tax-badge.failed { --status-mark:#985d57; }
+  html[data-theme="dark"] .tax-badge.transmitted { --status-mark:#9fbaa9; }
+  html[data-theme="dark"] .tax-badge.unknown { --status-mark:#c8ae83; }
+  html[data-theme="dark"] .tax-badge.failed { --status-mark:#d1a09b; }
+  .tax-badge:is(.transmitted,.unknown,.failed)::before {
+    content:""; width:5px; height:5px; flex:none; border-radius:50%; background:var(--status-mark);
+  }
 }
 
 .office-frame .accounting-office:has(> .tax-editor) > .tax-page-heading { border-bottom:0; }
