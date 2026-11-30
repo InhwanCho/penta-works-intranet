@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { useApiQuery } from "@/lib/use-api-query";
 import { cashMoney as money, withinCashTolerance, planStatus, shiftDate, type CashPlan } from "@/lib/cash-planning";
-import { minute } from "@/lib/accounting-format";
+import { connectionReason, minute } from "@/lib/accounting-format";
 import { AccountingLoader } from "./loading-indicator";
 type Candidate = { id: number; trans_at: string; description: string; counterparty_text: string; account_name: string; available: number; reversal: boolean; recommended: boolean; text_match: boolean; reason: string };
 type MatchData = { effectiveKeywords: string[]; plan: CashPlan; candidates: Candidate[]; allocations: { id: number; allocated_amount: number; settled_at: string; description: string; account_name: string }[] };
@@ -104,7 +104,7 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted }: { pla
                   반영 금액<input aria-label={`${description} 반영 금액`} type="number" min={1} max={Number(c.available)} step={1} value={selection[c.id]} onChange={e => setSelection(previous => ({ ...previous, [c.id]: Number(e.target.value) }))} disabled={busy} />
                 </label>}
               </td>
-              <td>{c.reversal ? "반환·취소 방향" : c.recommended ? "자동 추천 · 확인 대기" : "직접 확인"}<small>{c.reason}</small></td>
+              <td>{c.reversal ? "반환·취소 방향" : c.recommended ? "자동 추천 · 확인 대기" : "직접 확인"}<small>{connectionReason(c.reason)}</small></td>
             </tr>;
           })}</tbody>
         </table>

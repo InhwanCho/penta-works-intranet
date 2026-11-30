@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useApiQuery } from "@/lib/use-api-query";
 import { api } from "@/lib/api";
 import { cashMoney as money, shiftDate, planStatus, type CashPlan } from "@/lib/cash-planning";
-import { minute } from "@/lib/accounting-format";
+import { connectionReason, minute } from "@/lib/accounting-format";
 import { ExecutionEditor } from "./execution-editor";
 import { AccountingLoader } from "./loading-indicator";
 
@@ -45,7 +45,7 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
           <tbody>{shownPlans.map(p => (
             <tr key={p.id}>
               <td>{p.planned_date}</td><td><strong>{p.title}</strong></td><td className="number">{money(p.amount)}</td><td>{planStatus(p)}</td>
-              <td>{Number(p.linked_amount) !== 0 ? `이 거래와 연결됨 · ${money(p.linked_amount)}` : p.match_reason}</td>
+              <td>{Number(p.linked_amount) !== 0 ? `이 거래와 연결됨 · ${money(p.linked_amount)}` : connectionReason(p.match_reason)}</td>
               <td><button type="button" disabled={data.isFetching} onClick={() => setSelected(p)}>{Number(p.linked_amount) !== 0 ? "연결 내역·확인" : p.recommended ? "추천 계획 확인" : "이 계획 선택"}</button></td>
             </tr>
           ))}</tbody>
