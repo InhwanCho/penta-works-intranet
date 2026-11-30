@@ -442,3 +442,13 @@ html[data-theme] .office-frame .cash-dialog .match-rule-panel > button.match-rul
   .match-rule-toggle svg,.match-rule-content { transition:none; }
 }
 .review-toast-errors { max-height:30vh; overflow:auto; padding-inline-start:1.25em; }
+
+.review-match-scroll { margin-block:12px; border:1px solid var(--line); }
+.review-match-table { min-width:630px; }
+.review-match-table :is(th,td) { padding:8px 10px; vertical-align:middle; }
+.review-match-table td:has(strong), .review-match-table td:has(small) { white-space:normal; overflow-wrap:anywhere; }
+.review-match-table tr:hover td { background:var(--accent-soft); }
+.cash-dialog .review-match-table tr.review-candidate-selected td { background:var(--accent-soft); }
+.review-match-table .review-candidate-selected td:first-child { box-shadow:inset 3px 0 var(--accent); }
+.review-match-table .review-match-allocation { display:grid; justify-items:end; gap:4px; margin-top:6px; white-space:nowrap; }
+.review-match-allocation input { width:110px; text-align:right; }
