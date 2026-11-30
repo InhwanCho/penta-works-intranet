@@ -1,6 +1,5 @@
 "use client";
 import { useResetListFilters } from "@/lib/use-reset-list-filters";
-import { TableColumnFilter, emptyColumnFilter, type ColumnFilterValue } from "./table-column-filter";
 import { CashDialog } from "./cash-dialog";
 import LoadingIndicator, { AccountingLoader } from "./loading-indicator";
 import { useEffect, useState } from "react";
@@ -31,14 +30,10 @@ export function AccountingTransactions({ compactHeader = false }: { compactHeade
   const path = useOfficePathname();
   const bank = !path.startsWith("/accounting/cards");
   const upload = path === "/accounting/cards/upload";
-  const [defaultPeriod,setDefaultPeriod]=useState(()=>({from:defaultStartDate(today(),bank),to:today()}));
   const [from, setFrom] = useState(() => defaultStartDate(today(), bank));
   const [to, setTo] = useState(today);
   const [source, setSource] = useState("");
-  const [accountFilter,setAccountFilter]=useState<ColumnFilterValue>(emptyColumnFilter);
   const [review,setReview]=useState("");
-  const [directionFilter,setDirectionFilter]=useState<ColumnFilterValue>(emptyColumnFilter);
-  const [sort,setSort]=useState<ColumnFilterValue["sort"]>("");
   const [description, setDescription] = useState("");
   const [descriptionDraft, setDescriptionDraft] = useState("");
   useEffect(()=>{
@@ -48,9 +43,8 @@ export function AccountingTransactions({ compactHeader = false }: { compactHeade
   const [page, setPage] = useState(1);
   useResetListFilters(() => {
     const date = today();
-    setDefaultPeriod({from:defaultStartDate(date,bank),to:date});
     setFrom(defaultStartDate(date, bank)); setTo(date); setSource("");
-    setAccountFilter(emptyColumnFilter); setDirectionFilter(emptyColumnFilter); setSort(""); setReview("");
+    setReview("");
     setDescriptionDraft(""); setDescription(""); setPage(1);
   });
   const [management, setManagement] = useState(false);
@@ -66,12 +60,7 @@ export function AccountingTransactions({ compactHeader = false }: { compactHeade
   const sources = bank ? accounts : cards;
   const validDates = !!from && !!to && to >= from && (Date.parse(to) - Date.parse(from)) / 86400000 < 200;
   const query = new URLSearchParams({ from, to, page: String(page), ...(source ? { source } : {}), ...(description ? { description } : {}) });
-  if(bank) {
-    if(accountFilter.selected!==null) query.set("accounts",accountFilter.selected.join(",") || "0");
-    if(directionFilter.selected!==null) query.set("direction",directionFilter.selected[0] || "NONE");
-    if(review) query.set("review",review);
-    if(sort==="asc") query.set("ascending","true");
-  }
+  if (bank && review) query.set("review", review);
   const transactions = useApiQuery<Transactions>(`/accounting/${bank ? "bank" : "card"}-transactions?${query}`, enabled && !upload && validDates);
   const hintIds = bank ? transactions.data?.rows.map(r=>Number(r.id)).join(",") ?? "" : "";
   const hints = useApiQuery<{id:number;linked:{id:number;title:string}[];recommended:{id:number;title:string;paired?:boolean}[]}[]>(`/accounting/cash/bank-hints?ids=${hintIds}`, bank && !!hintIds);
@@ -84,7 +73,7 @@ export function AccountingTransactions({ compactHeader = false }: { compactHeade
       {status.data && !enabled && <p role="alert">회계 DB 업데이트가 필요합니다.</p>}
       {upload ? <CardUpload enabled={enabled} /> : <>
         {!compactHeader && <header className="accounting-section-head"><div><h2>{bank ? "은행거래" : "카드내역"}</h2></div>{bank && <Link className="accounting-back" href="/accounting/plans">입출금 확인 →</Link>}</header>}
-        <div className="accounting-filter-bar accounting-filter-spaced"><div className="accounting-source-field"><label htmlFor={bank ? "bank-source" : "card-source"}>{bank ? "조회 계좌" : "조회 카드"}</label><select id={bank ? "bank-source" : "card-source"} value={bank && accountFilter.selected!==null && !source ? "subset" : source} onChange={e => { setSource(e.target.value); setAccountFilter(emptyColumnFilter); setPage(1); }}><option value="">전체 {bank ? "계좌" : "카드"} ({sources.data?.length ?? 0})</option>{bank && accountFilter.selected!==null && !source && <option value="subset" disabled>선택 계좌 {accountFilter.selected.length}개</option>}{sources.data?.map(s => <option key={s.id} value={s.id}>{bank ? s.bank_name : s.alias} · {s.account_num_masked ?? s.card_num_masked}</option>)}</select></div>{bank && <label>확인 여부<select value={review} onChange={e=>{setReview(e.target.value);setPage(1);}}><option value="">전체</option><option value="checked">확인</option><option value="pending">미확인</option></select></label>}{<form className="bank-description-search" onSubmit={e=>{e.preventDefault();setDescription(descriptionDraft.trim());setPage(1);}}><label htmlFor={bank?"bank-description":"card-merchant"}>{bank?"적요 검색":"가맹점 검색"}</label><input id={bank?"bank-description":"card-merchant"} type="search" maxLength={200} placeholder={bank?"예: BMW, 건강보험":"가맹점명"} value={descriptionDraft} onChange={e=>{setDescriptionDraft(e.target.value);if(!e.target.value){setDescription("");setPage(1);}}}/>{description && <button type="button" onClick={()=>{setDescription("");setDescriptionDraft("");setPage(1);}}>초기화</button>}</form>}
+        <div className="accounting-filter-bar accounting-filter-spaced"><div className="accounting-source-field"><label htmlFor={bank ? "bank-source" : "card-source"}>{bank ? "조회 계좌" : "조회 카드"}</label><select id={bank ? "bank-source" : "card-source"} value={source} onChange={e => { setSource(e.target.value); setPage(1); }}><option value="">전체 {bank ? "계좌" : "카드"} ({sources.data?.length ?? 0})</option>{sources.data?.map(s => <option key={s.id} value={s.id}>{bank ? s.bank_name : s.alias} · {s.account_num_masked ?? s.card_num_masked}</option>)}</select></div>{bank && <label>확인 여부<select value={review} onChange={e=>{setReview(e.target.value);setPage(1);}}><option value="">전체</option><option value="checked">확인</option><option value="pending">미확인</option></select></label>}{<form className="bank-description-search" onSubmit={e=>{e.preventDefault();setDescription(descriptionDraft.trim());setPage(1);}}><label htmlFor={bank?"bank-description":"card-merchant"}>{bank?"적요 검색":"가맹점 검색"}</label><input id={bank?"bank-description":"card-merchant"} type="search" maxLength={200} placeholder={bank?"예: BMW, 건강보험":"가맹점명"} value={descriptionDraft} onChange={e=>{setDescriptionDraft(e.target.value);if(!e.target.value){setDescription("");setPage(1);}}}/>{description && <button type="button" onClick={()=>{setDescription("");setDescriptionDraft("");setPage(1);}}>초기화</button>}</form>}
           <label>시작일<input type="date" value={from} onChange={e => { setFrom(e.target.value); setPage(1); }} /></label><label>종료일<input type="date" value={to} onChange={e => { setTo(e.target.value); setPage(1); }} /></label>{!bank && <button className="accounting-history-toggle" onClick={() => setManagement(v => !v)}><History />{management ? "관리 닫기" : "업로드·삭제 관리"}</button>}{!bank && <Link className="accounting-primary-link" href="/accounting/cards/upload"><Upload />카드내역 업로드</Link>}
         </div>
         {sources.isError && <p role="alert" className="error">{sources.error.message}</p>}
@@ -99,11 +88,7 @@ export function AccountingTransactions({ compactHeader = false }: { compactHeade
         {transactions.isError && <p role="alert" className="error">{transactions.error.message}</p>}{(status.isPending || (transactions.isPending && enabled && validDates)) && <AccountingLoader />}
         {transactions.data && validDates && <>
           <div className="accounting-totals">{bank && description && <span>적요 ‘{description}’ 검색 결과</span>}<span>{transactions.data.total.toLocaleString()}건</span>{bank ? <><span>입금 <strong className="money-in">{money(transactions.data.summary.depositAmount)}</strong></span><span>출금 <strong>{money(transactions.data.summary.withdrawAmount)}</strong></span></> : <><span>순승인 합계 <strong>{money(transactions.data.summary.netAmount)}</strong></span>{transactions.data.summary.billedAmount != null && <span>청구금액 합계 <strong>{money(transactions.data.summary.billedAmount)}</strong></span>}</>}</div>
-          <div className="accounting-table-scroll"><table><thead><tr>{(bank ? ["거래일시", "입출금", "계좌", "적요", "입금", "출금", "거래후잔액"] : ["사용일", "카드", "가맹점", "순승인", "순매입", "청구금액", "상태", "청구월", "결제일", "결제계좌", "청구확정", "비고", "청구정보", ...(management ? ["관리"] : [])]).map(h => <th key={h}>{
-            bank && h==="거래일시" ? <TableColumnFilter label={h} dates options={[]} value={{...emptyColumnFilter,from:from===defaultPeriod.from?"":from,to:to===defaultPeriod.to?"":to,sort}} onChange={v=>{setFrom(v.from||defaultPeriod.from);setTo(v.to||defaultPeriod.to);setSort(v.sort);setPage(1);}}/> :
-            bank && h==="입출금" ? <TableColumnFilter label={h} value={directionFilter} options={[{value:"IN",label:"입금"},{value:"OUT",label:"출금"}]} onChange={v=>{setDirectionFilter(v);setPage(1);}}/> :
-            bank && h==="계좌" ? <TableColumnFilter label={h} value={source?{...emptyColumnFilter,selected:[source]}:accountFilter} options={(accounts.data??[]).map(a=>({value:String(a.id),label:`${a.bank_name} · ${a.account_num_masked}`}))} onChange={v=>{setAccountFilter(v);setSource(v.selected?.length===1?v.selected[0]:"");setPage(1);}}/> : h
-          }</th>)}</tr></thead><tbody>{transactions.data.rows.map(r => <tr key={r.id}>{bank ? <><td><time>{minute(r.trans_at)}</time></td><td>
+          <div className="accounting-table-scroll"><table><thead><tr>{(bank ? ["거래일시", "입출금", "계좌", "적요", "입금", "출금", "거래후잔액"] : ["사용일", "카드", "가맹점", "순승인", "순매입", "청구금액", "상태", "청구월", "결제일", "결제계좌", "청구확정", "비고", "청구정보", ...(management ? ["관리"] : [])]).map(h => <th key={h} scope="col">{h}</th>)}</tr></thead><tbody>{transactions.data.rows.map(r => <tr key={r.id}>{bank ? <><td><time>{minute(r.trans_at)}</time></td><td>
             <span className={Number(r.deposit_amount) > 0 ? "money-in" : undefined}>{Number(r.deposit_amount) > 0 ? "입금" : "출금"}</span>
           </td><td><div className="finance-table-source"><Mark code={r.bank_code} bank /><span>{r.bank_name}<small>{r.account_num_masked}</small></span></div></td><td className="finance-description">
             <div className="bank-description-layout">

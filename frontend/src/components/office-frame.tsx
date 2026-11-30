@@ -35,7 +35,12 @@ export default function OfficeFrame({ children }: { children: React.ReactNode })
       if (pathname === href) event.preventDefault();
       return;
     }
-    if (pathname !== href) return;
+    if (pathname !== href) {
+      if (href === "/accounting/banks") {
+        setRevisions(previous => ({ ...previous, [href]: (previous[href] ?? 0) + 1 }));
+      }
+      return;
+    }
     event.preventDefault();
     const panel = event.currentTarget.closest(".office-frame")?.querySelector(".office-tab-panel:not([hidden])");
     if (panel?.querySelector("[data-navigation-busy=true]")) return;
