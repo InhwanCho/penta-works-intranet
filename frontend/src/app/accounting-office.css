@@ -616,16 +616,26 @@ html[data-theme] .office-frame .card-workspace .accounting-filter-bar :is(.accou
 }
 
 @media screen {
-  .office-frame .accounting-office .tax-badge { background:var(--cash-soft,var(--bg)); }
-  .tax-badge.transmitted { --status-mark:#547465; }
-  .tax-badge.unknown { --status-mark:#856c49; }
-  .tax-badge.failed { --status-mark:#985d57; }
-  html[data-theme="dark"] .tax-badge.transmitted { --status-mark:#9fbaa9; }
-  html[data-theme="dark"] .tax-badge.unknown { --status-mark:#c8ae83; }
-  html[data-theme="dark"] .tax-badge.failed { --status-mark:#d1a09b; }
-  .tax-badge:is(.transmitted,.unknown,.failed)::before {
-    content:""; width:5px; height:5px; flex:none; border-radius:50%; background:var(--status-mark);
+  .office-frame .accounting-office .tax-badge {
+    background:var(--badge-bg,var(--cash-soft,var(--bg)));
+    color:var(--badge-ink,var(--ink));
   }
+  .tax-badge.transmitted { --badge-bg:#e4efe7; --badge-ink:#365d48; }
+  .tax-badge.issued { --badge-bg:#e5ecf5; --badge-ink:#3c5678; }
+  .tax-badge.scheduled { --badge-bg:#eee8f3; --badge-ink:#5e4e75; }
+  .tax-badge.sending { --badge-bg:#e2eef0; --badge-ink:#355c66; }
+  .tax-badge.unknown { --badge-bg:#f4ecd9; --badge-ink:#725827; }
+  .tax-badge.failed { --badge-bg:#f4e5e6; --badge-ink:#85454b; }
+  .tax-badge.correction_ready { --badge-bg:#f3e7de; --badge-ink:#784e37; }
+  .tax-badge.cancelled { --badge-bg:#ede9e5; --badge-ink:#62574e; }
+  html[data-theme="dark"] .tax-badge.transmitted { --badge-bg:#2b4034; --badge-ink:#b7d1bf; }
+  html[data-theme="dark"] .tax-badge.issued { --badge-bg:#293b50; --badge-ink:#bacde8; }
+  html[data-theme="dark"] .tax-badge.scheduled { --badge-bg:#3c3449; --badge-ink:#d5c4e4; }
+  html[data-theme="dark"] .tax-badge.sending { --badge-bg:#2a4047; --badge-ink:#a9ced5; }
+  html[data-theme="dark"] .tax-badge.unknown { --badge-bg:#483e29; --badge-ink:#dfca96; }
+  html[data-theme="dark"] .tax-badge.failed { --badge-bg:#4a3338; --badge-ink:#edbbc0; }
+  html[data-theme="dark"] .tax-badge.correction_ready { --badge-bg:#47382e; --badge-ink:#e1c1aa; }
+  html[data-theme="dark"] .tax-badge.cancelled { --badge-bg:#413b36; --badge-ink:#d4c7bc; }
 }
 
 .office-frame .accounting-office:has(> .tax-editor) > .tax-page-heading { border-bottom:0; }
