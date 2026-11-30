@@ -11,6 +11,7 @@ import { AccountingLoader } from "./loading-indicator";
 
 type BankReviewData = {
   suggestedWorkDate?: string;
+  suggestedReviewNote?: string;
   transaction: { id: number; available: number; trans_at: string; description: string; deposit_amount: number; withdraw_amount: number; account_name: string; reviewed_without_plan: boolean; review_version: number; review_note: string; reviewed_at: string | null; classification: string };
   plans: (CashPlan & { linked_amount: number; recommended: boolean; match_reason: string; reversal: boolean })[];
 };
@@ -19,7 +20,7 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
   const [to, setTo] = useState(shiftDate(date, 45));
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<CashPlan | null>(null);
-  const [note, setNote] = useState("");
+  const [noteOverride, setNoteOverride] = useState<string | null>(null);
   const [workDateOverride, setWorkDateOverride] = useState<string | null>(null);
   const [withoutPlanOpen, setWithoutPlanOpen] = useState(false);
   const withoutPlanId = useId();
@@ -31,6 +32,8 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
   const bank = data.data?.transaction;
   const suggestedDate = data.data?.suggestedWorkDate ?? "";
   const workDate = workDateOverride ?? suggestedDate;
+  const suggestedNote = data.data?.suggestedReviewNote ?? "";
+  const note = noteOverride ?? suggestedNote;
   const notePrefix = workDate ? `작업·배송일 ${workDate} · ` : "";
   const reviewNote = notePrefix + note.trim();
   async function confirm(confirmed: boolean) {
@@ -60,7 +63,7 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
                   ? "은행 적요에서 읽은 날짜입니다. 실제 작업·배송일과 다르면 수정하세요."
                   : "적요나 청구서에서 확인한 작업·배송 건의 날짜를 입력하세요."}</p>
                 <label className="execution-note">확인 사유
-                  <textarea required maxLength={1000 - notePrefix.length} value={note} onChange={event => setNote(event.target.value)} disabled={busy}
+                  <textarea required maxLength={1000 - notePrefix.length} value={note} onChange={event => setNoteOverride(event.target.value)} disabled={busy}
                     placeholder="예: 무한로지스 택배·퀵 비용, 10/23 배송분 청구서 확인" />
                 </label>
                 {reviewNote.length > 1000 && <p role="alert" className="cash-error">확인 사유를 조금 줄여주세요.</p>}

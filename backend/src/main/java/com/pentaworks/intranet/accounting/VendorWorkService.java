@@ -57,7 +57,9 @@ public class VendorWorkService {
         }
     }
 
-    public LocalDate suggest(String description) {
+    public record Suggestion(LocalDate workDate, String note) {}
+
+    public Suggestion suggest(String description) {
         String memo = compact(description);
         var matchingRule = rules().stream()
             .filter(rule -> memo.startsWith(rule.memoPrefix()))
@@ -67,11 +69,21 @@ public class VendorWorkService {
             })
             .max(Comparator.comparingInt(rule -> rule.memoPrefix().length()));
         if (matchingRule.isEmpty() || !matchingRule.get().active()) return null;
-        return suffixDate(memo.substring(matchingRule.get().memoPrefix().length()));
+        Rule rule = matchingRule.get();
+        return new Suggestion(suffixDate(memo.substring(rule.memoPrefix().length())), rule.vendorName() + " 작업·배송비");
     }
 
-    public Map<String, Object> entries(Long ruleId, String month, String state, int page) {
+    public record Filters(List<Long> ruleIds, List<String> states, LocalDate workFrom, LocalDate workTo,
+                          LocalDate paidFrom, LocalDate paidTo, String order) {}
+
+    public Map<String, Object> entries(Long ruleId, String month, String state, int page, Filters filters) {
         if (!Set.of("", "pending", "reviewed", "linked").contains(state) || page < 1 || page > 100_000) {
+            throw new IllegalArgumentException("조회 필터를 확인해주세요.");
+        }
+        if ((filters.states() != null && !Set.of("pending", "reviewed", "linked", "NONE").containsAll(filters.states()))
+            || (filters.workFrom() != null && filters.workTo() != null && filters.workFrom().isAfter(filters.workTo()))
+            || (filters.paidFrom() != null && filters.paidTo() != null && filters.paidFrom().isAfter(filters.paidTo()))
+            || !Set.of("", "workAsc", "workDesc", "paidAsc", "paidDesc").contains(filters.order())) {
             throw new IllegalArgumentException("조회 필터를 확인해주세요.");
         }
         YearMonth workMonth;
@@ -104,15 +116,30 @@ public class VendorWorkService {
             });
         var byTransaction = new LinkedHashMap<Long, Entry>();
         matched.forEach(row -> byTransaction.putIfAbsent(row.id(), row));
+        Comparator<Entry> paidDescending = Comparator.comparing(Entry::paidAt, Comparator.reverseOrder());
+        Comparator<Entry> order = switch (filters.order()) {
+            case "workAsc" -> Comparator.comparing(Entry::workDate, Comparator.nullsLast(Comparator.naturalOrder()));
+            case "paidAsc" -> Comparator.comparing(Entry::paidAt);
+            case "paidDesc" -> paidDescending;
+            default -> Comparator.comparing(Entry::workDate, Comparator.nullsLast(Comparator.reverseOrder()));
+        };
         var entries = byTransaction.values().stream()
-            .filter(row -> ruleId == null ? row.ruleActive() : row.ruleId() == ruleId)
-            .filter(row -> state.isEmpty() || row.status().equals(state))
+            .filter(row -> filters.ruleIds() == null
+                ? (ruleId == null ? row.ruleActive() : row.ruleId() == ruleId)
+                : filters.ruleIds().contains(row.ruleId()))
+            .filter(row -> filters.states() == null ? (state.isEmpty() || row.status().equals(state)) : filters.states().contains(row.status()))
             .filter(row -> workMonth == null || (row.workDate() != null && YearMonth.from(row.workDate()).equals(workMonth)))
-            .sorted(Comparator.comparing(Entry::workDate, Comparator.nullsLast(Comparator.reverseOrder()))
-                .thenComparing(Entry::paidAt, Comparator.reverseOrder()).thenComparing(Entry::id, Comparator.reverseOrder()))
+            .filter(row -> inRange(row.workDate(), filters.workFrom(), filters.workTo()))
+            .filter(row -> inRange(LocalDate.parse(row.paidAt().substring(0, 10)), filters.paidFrom(), filters.paidTo()))
+            .sorted(order.thenComparing(paidDescending).thenComparing(Entry::id, Comparator.reverseOrder()))
             .toList();
         int offset = Math.min((page - 1) * 50, entries.size());
         return Map.of("rows", entries.subList(offset, Math.min(offset + 50, entries.size())), "total", entries.size());
+    }
+
+    private static boolean inRange(LocalDate date, LocalDate from, LocalDate to) {
+        if (from == null && to == null) return true;
+        return date != null && (from == null || !date.isBefore(from)) && (to == null || !date.isAfter(to));
     }
 
     static String compact(String value) {

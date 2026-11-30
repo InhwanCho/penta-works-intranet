@@ -6,6 +6,7 @@ import { minute } from "@/lib/accounting-format";
 import { cashMoney as money } from "@/lib/cash-planning";
 import { useApiQuery } from "@/lib/use-api-query";
 import { BankExecutionReview } from "./bank-execution-review";
+import { TableColumnFilter, emptyColumnFilter, type ColumnFilterValue } from "./table-column-filter";
 import { CashDialog } from "./cash-dialog";
 import { AccountingLoader } from "./loading-indicator";
 
@@ -18,39 +19,66 @@ const rulePath = "/accounting/vendor-work/rules";
 const labels = { pending: "확인 대기", reviewed: "확인 완료", linked: "계획 연결" };
 
 export function VendorWorkTracking() {
-  const [vendor, setVendor] = useState("");
+  const [vendor, setVendor] = useState(emptyColumnFilter);
+  const [workDate, setWorkDate] = useState(emptyColumnFilter);
+  const [paidDate, setPaidDate] = useState(emptyColumnFilter);
   const [month, setMonth] = useState("");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(emptyColumnFilter);
   const [page, setPage] = useState(1);
   const [manage, setManage] = useState(false);
   const [review, setReview] = useState<Entry | null>(null);
   const rules = useApiQuery<Rule[]>(rulePath);
-  const query = new URLSearchParams({ month, state: status, page: String(page) });
-  if (vendor) query.set("ruleId", vendor);
+  const query = new URLSearchParams({ month, page: String(page) });
+  if (vendor.selected !== null) query.set("ruleIds", vendor.selected.join(",") || "0");
+  if (status.selected !== null) query.set("states", status.selected.join(",") || "NONE");
+  if (workDate.from) query.set("workFrom", workDate.from);
+  if (workDate.to) query.set("workTo", workDate.to);
+  if (paidDate.from) query.set("paidFrom", paidDate.from);
+  if (paidDate.to) query.set("paidTo", paidDate.to);
+  if (workDate.sort) query.set("order", workDate.sort === "asc" ? "workAsc" : "workDesc");
+  if (paidDate.sort) query.set("order", paidDate.sort === "asc" ? "paidAsc" : "paidDesc");
+
+  function changeWorkDate(next: ColumnFilterValue) {
+    setWorkDate(next);
+    if (next.from || next.to) setMonth("");
+    if (next.sort) setPaidDate(previous => ({ ...previous, sort: "" }));
+    setPage(1);
+  }
+
+  function changePaidDate(next: ColumnFilterValue) {
+    setPaidDate(next);
+    if (next.sort) setWorkDate(previous => ({ ...previous, sort: "" }));
+    setPage(1);
+  }
+
+  const vendorOptions = rules.data?.map(rule => ({ value: String(rule.id), label: rule.vendorName + (rule.active ? "" : " (사용 중지)") })) ?? [];
+  const activeVendors = rules.data?.filter(rule => rule.active).map(rule => String(rule.id)) ?? [];
+  const stateOptions = Object.entries(labels).map(([value, label]) => ({ value, label }));
   const data = useApiQuery<{ rows: Entry[]; total: number }>(`/accounting/vendor-work?${query}`);
   const entries = data.data?.rows ?? [];
 
   return <>
     <div className="accounting-filter-bar accounting-filter-spaced">
-      <label>업체<select value={vendor} onChange={event => { setVendor(event.target.value); setPage(1); }}>
-        <option value="">전체 업체</option>
-        {rules.data?.map(rule => <option key={rule.id} value={rule.id}>{rule.vendorName}{rule.active ? "" : " (사용 중지)"}</option>)}
-      </select></label>
-      <label>작업월<input type="month" value={month} onChange={event => { setMonth(event.target.value); setPage(1); }} /></label>
+      <label>작업월<input type="month" value={month} onChange={event => {
+        setMonth(event.target.value);
+        if (event.target.value) setWorkDate(previous => ({ ...previous, from: "", to: "" }));
+        setPage(1);
+      }} /></label>
       {month && <button type="button" onClick={() => { setMonth(""); setPage(1); }}>전체 작업월</button>}
-      <label>확인 상태<select value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}>
-        <option value="">전체 상태</option>
-        {Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select></label>
       <button type="button" className="cash-create" onClick={() => setManage(true)}>추적 업체 관리</button>
     </div>
     {rules.isError && <p className="cash-error" role="alert">{rules.error.message}</p>}
-    {data.isError ? <p className="cash-error" role="alert">{data.error.message}</p> : data.isPending ? <AccountingLoader /> : <>
+    {data.isError && <p className="cash-error" role="alert">{data.error.message}</p>}
+    <>
       <div className="cash-table-scroll" role="region" aria-label="업체별 작업·배송비 목록" tabIndex={0}>
         <table className="cash-table">
           <thead><tr>
-            <th scope="col">업체</th><th scope="col">작업·배송일</th><th scope="col">실제 출금일</th>
-            <th scope="col">적요 / 계좌</th><th scope="col" className="number">출금액</th><th scope="col">확인 상태</th><th scope="col">거래</th>
+            <th scope="col"><TableColumnFilter label="업체" value={vendor} options={vendorOptions} defaultSelected={activeVendors}
+              onChange={next => { setVendor(next); setPage(1); }} /></th>
+            <th scope="col"><TableColumnFilter label="작업·배송일" value={workDate} dates options={[]} onChange={changeWorkDate} /></th>
+            <th scope="col"><TableColumnFilter label="실제 출금일" value={paidDate} dates options={[]} onChange={changePaidDate} /></th>
+            <th scope="col">적요 / 계좌</th><th scope="col" className="number">출금액</th><th scope="col"><TableColumnFilter label="확인 상태" value={status} options={stateOptions}
+              onChange={next => { setStatus(next); setPage(1); }} /></th><th scope="col">거래</th>
           </tr></thead>
           <tbody>{entries.map(entry => <tr key={entry.id}>
             <td><strong>{entry.vendorName}</strong></td>
@@ -60,15 +88,16 @@ export function VendorWorkTracking() {
             <td className="number">{money(entry.amount)}</td><td>{labels[entry.status]}</td>
             <td><button type="button" onClick={() => setReview(entry)}>{entry.status === "pending" ? "거래 확인" : "거래 보기"}</button></td>
           </tr>)}
-          {!entries.length && <tr><td colSpan={7}><p className="cash-empty">조건에 맞는 업체 거래가 없습니다.</p></td></tr>}</tbody>
+          {data.isPending && <tr><td colSpan={7}><AccountingLoader /></td></tr>}
+          {data.isSuccess && !entries.length && <tr><td colSpan={7}><p className="cash-empty">조건에 맞는 업체 거래가 없습니다.</p></td></tr>}</tbody>
         </table>
       </div>
-      {(data.data.total > 50 || page > 1) && <div className="cash-actions">
+      {data.data && (data.data.total > 50 || page > 1) && <div className="cash-actions">
         <button type="button" disabled={page === 1 || data.isFetching} onClick={() => setPage(value => value - 1)}>이전</button>
         <span>{page} / {Math.ceil(data.data.total / 50)}</span>
         <button type="button" disabled={page * 50 >= data.data.total || data.isFetching} onClick={() => setPage(value => value + 1)}>다음</button>
       </div>}
-    </>}
+    </>
     {manage && <CashDialog title="추적 업체 관리" wide onClose={() => setManage(false)}>
       {rules.isPending ? <AccountingLoader /> : rules.isError ? <p role="alert" className="cash-error">{rules.error.message}</p>
         : <VendorRuleManagement rules={rules.data ?? []} />}

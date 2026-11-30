@@ -5,7 +5,7 @@ import { ArrowDownWideNarrow, ArrowUpNarrowWide, Filter, FilterX } from "lucide-
 
 export type ColumnFilterValue = { selected: string[] | null; from: string; to: string; sort: "asc" | "desc" | "" };
 export const emptyColumnFilter: ColumnFilterValue = {selected:null,from:"",to:"",sort:""};
-export function TableColumnFilter({label,value,onChange,options,dates=false}:{label:string;value:ColumnFilterValue;onChange:(value:ColumnFilterValue)=>void;options:{value:string;label:string}[];dates?:boolean}) {
+export function TableColumnFilter({label,value,onChange,options,dates=false,defaultSelected}:{label:string;value:ColumnFilterValue;onChange:(value:ColumnFilterValue)=>void;options:{value:string;label:string}[];dates?:boolean;defaultSelected?:string[]}) {
   const id=useId(),panel=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null);
   const [position,setPosition]=useState({top:0,left:0,maxHeight:600});
   const [open,setOpen]=useState(false),[searchInput,setSearch]=useState("");
@@ -29,9 +29,10 @@ export function TableColumnFilter({label,value,onChange,options,dates=false}:{la
   function close(){panel.current?.hidePopover();trigger.current?.focus();}
   function apply(next:ColumnFilterValue){onChange(next);close();}
   const shown=options.filter(option=>option.label.toLowerCase().includes(search.toLowerCase()));
-  const selected=draft.selected??options.map(option=>option.value);
+  const defaults=defaultSelected??options.map(option=>option.value);
+  const selected=draft.selected??defaults;
   const allShown=shown.length>0&&shown.every(option=>selected.includes(option.value));
-  function toggle(values:string[],checked:boolean){const next=checked?[...new Set([...selected,...values])]:selected.filter(item=>!values.includes(item));setDraft({...draft,selected:options.every(option=>next.includes(option.value))?null:next});}
+  function toggle(values:string[],checked:boolean){const next=checked?[...new Set([...selected,...values])]:selected.filter(item=>!values.includes(item));setDraft({...draft,selected:next.length===defaults.length&&defaults.every(item=>next.includes(item))?null:next});}
   const invalid=!!draft.from&&!!draft.to&&draft.from>draft.to;
   return <><button ref={trigger} type="button" className="table-column-filter" data-active={active||!!value.sort} aria-label={`${label} 필터`} aria-expanded={open} aria-controls={id} onClick={()=>{if(open){close();return;}setDraft(value);setSearch("");updatePosition();panel.current?.showPopover();}}>{label}<Filter size={13} strokeWidth={1.25}/>{value.sort&&<span aria-label={value.sort==="asc"?"오름차순 적용":"내림차순 적용"}>{value.sort==="asc"?"↑":"↓"}</span>}{active&&<span className="table-filter-value">필터 적용</span>}</button>
   <div ref={panel} id={id} popover="auto" className="table-filter-popover excel-filter" style={position} onToggle={event=>setOpen(event.newState==="open")}>
