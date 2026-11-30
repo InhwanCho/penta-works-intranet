@@ -280,10 +280,14 @@ html[data-theme] .office-frame .accounting-office .cash-date-grid > button:nth-l
   border-bottom:0;
 }
 
-.office-frame .accounting-office .bank-description-search { display:grid; grid-template-columns:minmax(0,220px) auto; align-items:end; gap:8px; min-width:0; margin:0; }
-.office-frame .accounting-office .bank-description-search label { grid-column:1 / -1; color:var(--muted); font-size:12px; margin:0; }
+.office-frame .accounting-office .bank-description-search { display:grid; grid-template-columns:minmax(0,220px); gap:6px; min-width:0; margin:0; }
+.office-frame .accounting-office .bank-description-search label { color:var(--muted); font-size:12px; margin:0; }
+.office-frame .accounting-office .bank-description-search .cash-search { margin-inline-start:0; }
 .office-frame .accounting-office .bank-description-search input { width:100%; min-width:0; max-width:100%; margin:0; }
-@media(max-width:600px) { .office-frame .accounting-office .bank-description-search { flex-basis:100%; grid-template-columns:minmax(0,1fr) auto; } }
+html[data-theme] .office-frame .accounting-office .bank-description-search .cash-search:has(.cash-search-clear) input { padding-inline-end:36px; }
+.bank-description-search .cash-search-clear { display:grid; place-items:center; }
+.bank-description-search input::-webkit-search-cancel-button { appearance:none; }
+@media(max-width:600px) { .office-frame .accounting-office .bank-description-search { flex-basis:100%; grid-template-columns:minmax(0,1fr); } }
 /* Shared column filter: top-layer panel stays clear of table overflow. */
 .office-frame :is(.accounting-office,.workshop-directory) button.table-column-filter { display:inline-flex; align-items:center; gap:6px; min-height:28px; padding:3px 5px; margin:-3px -5px; border:0; background:transparent; color:inherit; font:inherit; }
 .office-frame :is(.accounting-office,.workshop-directory) button.table-column-filter:hover { background:var(--accent-soft); color:var(--accent); }
@@ -382,7 +386,6 @@ html[data-theme] .office-frame .workshop-directory .review-tabs button { border-
 html[data-theme] .office-frame .workshop-directory .review-tabs button[aria-pressed="true"] { border-color:#2855a0; }
 html[data-theme] .office-frame .workshop-page .cash-actions button.accounting-cancel { border-color:#c65e57; }
 .office-frame .accounting-office .accounting-month-field { display:grid; gap:6px; min-width:0; }
-.office-frame .accounting-office .bank-description-search { gap:6px 8px; }
 .office-frame .accounting-office .tax-search-input { height:32px; }
 .office-frame .accounting-office .tax-toolbar-spacer { flex:1; }
 

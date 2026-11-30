@@ -2,10 +2,10 @@
 import { useResetListFilters } from "@/lib/use-reset-list-filters";
 import { CashDialog } from "./cash-dialog";
 import LoadingIndicator, { AccountingLoader } from "./loading-indicator";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useOfficePathname } from "./office-tab-context";
-import { Landmark, CreditCard, Upload, History, Trash2, Undo2, ArrowLeft, Check, FileSpreadsheet } from "lucide-react";
+import { Landmark, CreditCard, Upload, History, Trash2, Undo2, ArrowLeft, Check, FileSpreadsheet, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { minute } from "@/lib/accounting-format";
 import { useApiQuery } from "@/lib/use-api-query";
@@ -36,6 +36,9 @@ export function AccountingTransactions({ compactHeader = false }: { compactHeade
   const [review,setReview]=useState("");
   const [description, setDescription] = useState("");
   const [descriptionDraft, setDescriptionDraft] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
+  const searchId = bank ? "bank-description" : "card-merchant";
+  const searchLabel = bank ? "적요 검색" : "가맹점 검색";
   useEffect(()=>{
     const timer=window.setTimeout(()=>{setDescription(descriptionDraft.trim());setPage(1);},300);
     return ()=>window.clearTimeout(timer);
@@ -73,7 +76,34 @@ export function AccountingTransactions({ compactHeader = false }: { compactHeade
       {status.data && !enabled && <p role="alert">회계 DB 업데이트가 필요합니다.</p>}
       {upload ? <CardUpload enabled={enabled} /> : <>
         {!compactHeader && <header className="accounting-section-head"><div><h2>{bank ? "은행거래" : "카드내역"}</h2></div>{bank && <Link className="accounting-back" href="/accounting/plans">입출금 확인 →</Link>}</header>}
-        <div className="accounting-filter-bar accounting-filter-spaced"><div className="accounting-source-field"><label htmlFor={bank ? "bank-source" : "card-source"}>{bank ? "조회 계좌" : "조회 카드"}</label><select id={bank ? "bank-source" : "card-source"} value={source} onChange={e => { setSource(e.target.value); setPage(1); }}><option value="">전체 {bank ? "계좌" : "카드"} ({sources.data?.length ?? 0})</option>{sources.data?.map(s => <option key={s.id} value={s.id}>{bank ? s.bank_name : s.alias} · {s.account_num_masked ?? s.card_num_masked}</option>)}</select></div>{bank && <label>확인 여부<select value={review} onChange={e=>{setReview(e.target.value);setPage(1);}}><option value="">전체</option><option value="checked">확인</option><option value="pending">미확인</option></select></label>}{<form className="bank-description-search" onSubmit={e=>{e.preventDefault();setDescription(descriptionDraft.trim());setPage(1);}}><label htmlFor={bank?"bank-description":"card-merchant"}>{bank?"적요 검색":"가맹점 검색"}</label><input id={bank?"bank-description":"card-merchant"} type="search" maxLength={200} placeholder={bank?"예: BMW, 건강보험":"가맹점명"} value={descriptionDraft} onChange={e=>{setDescriptionDraft(e.target.value);if(!e.target.value){setDescription("");setPage(1);}}}/>{description && <button type="button" onClick={()=>{setDescription("");setDescriptionDraft("");setPage(1);}}>초기화</button>}</form>}
+        <div className="accounting-filter-bar accounting-filter-spaced"><div className="accounting-source-field"><label htmlFor={bank ? "bank-source" : "card-source"}>{bank ? "조회 계좌" : "조회 카드"}</label><select id={bank ? "bank-source" : "card-source"} value={source} onChange={e => { setSource(e.target.value); setPage(1); }}><option value="">전체 {bank ? "계좌" : "카드"} ({sources.data?.length ?? 0})</option>{sources.data?.map(s => <option key={s.id} value={s.id}>{bank ? s.bank_name : s.alias} · {s.account_num_masked ?? s.card_num_masked}</option>)}</select></div>{bank && <label>확인 여부<select value={review} onChange={e=>{setReview(e.target.value);setPage(1);}}><option value="">전체</option><option value="checked">확인</option><option value="pending">미확인</option></select></label>}
+          <form className="bank-description-search" onSubmit={event => {
+            event.preventDefault();
+            setDescription(descriptionDraft.trim());
+            setPage(1);
+          }}>
+            <label htmlFor={searchId}>{searchLabel}</label>
+            <div className="cash-search">
+              <input ref={searchInput} id={searchId} type="search" maxLength={200}
+                placeholder={bank ? "예: BMW, 건강보험" : "가맹점명"} value={descriptionDraft}
+                onChange={event => {
+                  setDescriptionDraft(event.target.value);
+                  if (!event.target.value) {
+                    setDescription("");
+                    setPage(1);
+                  }
+                }} />
+              {descriptionDraft && <button type="button" className="cash-search-clear" aria-label={`${searchLabel}어 지우기`}
+                onClick={() => {
+                  searchInput.current?.focus();
+                  setDescriptionDraft("");
+                  setDescription("");
+                  setPage(1);
+                }}>
+                <X size={16} aria-hidden />
+              </button>}
+            </div>
+          </form>
           <label>시작일<input type="date" value={from} onChange={e => { setFrom(e.target.value); setPage(1); }} /></label><label>종료일<input type="date" value={to} onChange={e => { setTo(e.target.value); setPage(1); }} /></label>{!bank && <button className="accounting-history-toggle" onClick={() => setManagement(v => !v)}><History />{management ? "관리 닫기" : "업로드·삭제 관리"}</button>}{!bank && <Link className="accounting-primary-link" href="/accounting/cards/upload"><Upload />카드내역 업로드</Link>}
         </div>
         {sources.isError && <p role="alert" className="error">{sources.error.message}</p>}
