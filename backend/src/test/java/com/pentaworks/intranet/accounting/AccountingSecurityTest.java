@@ -15,12 +15,13 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest({AccountingController.class,TaxInvoiceController.class,CashPlanController.class,CounterpartyLedgerController.class})
+@WebMvcTest({AccountingController.class,TaxInvoiceController.class,CashPlanController.class,CounterpartyLedgerController.class,VendorWorkController.class})
 @Import(SecurityConfig.class)
 class AccountingSecurityTest {
     @Autowired MockMvc mvc;
     @MockitoBean AccountingService service;
     @MockitoBean CashPlanService cash;
+    @MockitoBean VendorWorkService vendorWork;
     @MockitoBean CounterpartyLedgerService ledger;
     @MockitoBean TaxInvoiceService invoices;
     @MockitoBean CardExcelParser parser;
@@ -58,6 +59,20 @@ class AccountingSecurityTest {
         mvc.perform(get("/api/v1/accounting/tax-invoices/settings").with(user("test").roles("ACCOUNTING")).sessionAttr("accountHash","hash")).andExpect(status().isOk());
         mvc.perform(post("/api/v1/accounting/tax-invoices/1/issue").contentType("application/json").content("{\"version\":0}").with(user("test").roles("ACCOUNTING")).sessionAttr("accountHash","hash")).andExpect(status().isForbidden());
         verify(invoices,never()).issue(anyLong(),anyInt(),anyLong());
+    }
+    @Test void vendorTrackingRequiresAccountingRoleAndCsrfForRuleChanges() throws Exception {
+        String path = "/api/v1/accounting/vendor-work/rules";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        role("USER");
+        mvc.perform(get(path).with(user("test").roles("USER")).sessionAttr("accountHash", "hash"))
+            .andExpect(status().isForbidden());
+        role("ACCOUNTING");
+        mvc.perform(get(path).with(user("test").roles("ACCOUNTING")).sessionAttr("accountHash", "hash"))
+            .andExpect(status().isOk());
+        mvc.perform(post(path).contentType("application/json").content("{}")
+            .with(user("test").roles("ACCOUNTING")).sessionAttr("accountHash", "hash"))
+            .andExpect(status().isForbidden());
+        verify(vendorWork, never()).save(any(), any());
     }
     @Test void retiredServiceApisRejectEvenAdministrators() throws Exception {
         role("ADMIN");

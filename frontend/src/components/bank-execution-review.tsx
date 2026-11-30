@@ -5,11 +5,12 @@ import { ChevronDown } from "lucide-react";
 import { useApiQuery } from "@/lib/use-api-query";
 import { api } from "@/lib/api";
 import { cashMoney as money, shiftDate, planStatus, type CashPlan } from "@/lib/cash-planning";
-import { connectionReason, minute, suggestedBankWorkDate } from "@/lib/accounting-format";
+import { connectionReason, minute } from "@/lib/accounting-format";
 import { ExecutionEditor } from "./execution-editor";
 import { AccountingLoader } from "./loading-indicator";
 
 type BankReviewData = {
+  suggestedWorkDate?: string;
   transaction: { id: number; available: number; trans_at: string; description: string; deposit_amount: number; withdraw_amount: number; account_name: string; reviewed_without_plan: boolean; review_version: number; review_note: string; reviewed_at: string | null; classification: string };
   plans: (CashPlan & { linked_amount: number; recommended: boolean; match_reason: string; reversal: boolean })[];
 };
@@ -28,7 +29,7 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
   const path = `/accounting/cash/bank-transactions/${id}/review`;
   const data = useApiQuery<BankReviewData>(`${path}?from=${from}&to=${to}`, valid);
   const bank = data.data?.transaction;
-  const suggestedDate = bank && Number(bank.withdraw_amount) > 0 ? suggestedBankWorkDate(bank.description ?? "") : "";
+  const suggestedDate = data.data?.suggestedWorkDate ?? "";
   const workDate = workDateOverride ?? suggestedDate;
   const notePrefix = workDate ? `작업·배송일 ${workDate} · ` : "";
   const reviewNote = notePrefix + note.trim();

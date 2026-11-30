@@ -1,0 +1,137 @@
+package com.pentaworks.intranet.accounting;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.Comparator;
+import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+@Service
+public class VendorWorkService {
+    private static final Pattern SUFFIX = Pattern.compile("(20[0-9]{6}|[0-9]{6})$");
+    private static final Pattern SAVED_DATE = Pattern.compile("^작업·배송일 ([0-9]{4}-[0-9]{2}-[0-9]{2}) · ");
+    private final JdbcTemplate jdbc;
+
+    public VendorWorkService(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    public record Rule(long id, String vendorName, String memoPrefix, boolean active, int version) {}
+    public record RuleInput(String vendorName, String memoPrefix, boolean active, int version) {}
+    public record Entry(long id, long ruleId, boolean ruleActive, String vendorName, String description, String paidAt, String account,
+                        BigDecimal amount, LocalDate workDate, boolean suggested, String status, String note) {}
+
+    public List<Rule> rules() {
+        return jdbc.query("""
+            SELECT id, vendor_name, memo_prefix, active, version
+            FROM accounting_vendor_work_rules ORDER BY active DESC, vendor_name, id
+            """, (rs, n) -> new Rule(rs.getLong("id"), rs.getString("vendor_name"), rs.getString("memo_prefix"),
+                                      rs.getBoolean("active"), rs.getInt("version")));
+    }
+
+    public void save(Long id, RuleInput input) {
+        String name = input.vendorName() == null ? "" : input.vendorName().strip();
+        String prefix = compact(input.memoPrefix());
+        if (name.isEmpty() || name.length() > 100 || prefix.isEmpty() || prefix.length() > 100) {
+            throw new IllegalArgumentException("업체명과 은행 적요 이름을 각각 100자 이내로 입력해주세요.");
+        }
+
+        if (id == null) {
+            jdbc.update("INSERT INTO accounting_vendor_work_rules(vendor_name, memo_prefix, active) VALUES(?,?,?)",
+                name, prefix, input.active());
+        } else {
+            int changed = jdbc.update("""
+                UPDATE accounting_vendor_work_rules SET vendor_name=?, memo_prefix=?, active=?, version=version+1
+                WHERE id=? AND version=?
+                """, name, prefix, input.active(), id, input.version());
+            if (changed == 0) throw new IllegalArgumentException("다른 변경이 저장되었습니다. 새로고침 후 다시 시도해주세요.");
+        }
+    }
+
+    public LocalDate suggest(String description) {
+        String memo = compact(description);
+        var matchingRule = rules().stream()
+            .filter(rule -> memo.startsWith(rule.memoPrefix()))
+            .filter(rule -> {
+                String suffix = memo.substring(rule.memoPrefix().length());
+                return suffix.isEmpty() || SUFFIX.matcher(suffix).matches();
+            })
+            .max(Comparator.comparingInt(rule -> rule.memoPrefix().length()));
+        if (matchingRule.isEmpty() || !matchingRule.get().active()) return null;
+        return suffixDate(memo.substring(matchingRule.get().memoPrefix().length()));
+    }
+
+    public Map<String, Object> entries(Long ruleId, String month, String state, int page) {
+        if (!Set.of("", "pending", "reviewed", "linked").contains(state) || page < 1 || page > 100_000) {
+            throw new IllegalArgumentException("조회 필터를 확인해주세요.");
+        }
+        YearMonth workMonth;
+        try { workMonth = month.isBlank() ? null : YearMonth.parse(month); }
+        catch (DateTimeParseException error) { throw new IllegalArgumentException("작업월을 확인해주세요."); }
+
+        // A vendor's exact compact memo name is matched before a six- or eight-digit date.
+        String compactMemo = "LOWER(REGEXP_REPLACE(COALESCE(t.description,''), '[[:space:]]+', ''))";
+        String tail = "SUBSTRING(" + compactMemo + ", CHAR_LENGTH(r.memo_prefix)+1)";
+        var matched = jdbc.query("""
+            SELECT t.id, r.id rule_id, r.vendor_name, r.memo_prefix, r.active rule_active, t.description, t.trans_at, a.alias,
+                   t.withdraw_amount, t.review_note, t.reviewed_without_plan,
+                   EXISTS(SELECT 1 FROM accounting_payment_allocations x
+                          WHERE x.bank_transaction_id=t.id AND x.status='CONFIRMED') linked
+            FROM accounting_bank_transactions t
+            JOIN accounting_bank_accounts a ON a.id=t.bank_account_id
+            JOIN accounting_vendor_work_rules r ON BINARY LEFT(%1$s, CHAR_LENGTH(r.memo_prefix))=BINARY r.memo_prefix
+                 AND (%2$s='' OR %2$s REGEXP '^(20[0-9]{6}|[0-9]{6})$')
+            WHERE t.withdraw_amount>0 AND a.currency='KRW' AND COALESCE(t.classification,'')<>'INTERNAL_TRANSFER'
+            ORDER BY CHAR_LENGTH(r.memo_prefix) DESC
+            """.formatted(compactMemo, tail), (rs, n) -> {
+                String description = rs.getString("description");
+                String note = rs.getString("review_note");
+                boolean reviewed = rs.getBoolean("reviewed_without_plan");
+                String status = reviewed ? "reviewed" : rs.getBoolean("linked") ? "linked" : "pending";
+                LocalDate workDate = reviewed ? savedDate(note) : suffixDate(compact(description).substring(rs.getString("memo_prefix").length()));
+                return new Entry(rs.getLong("id"), rs.getLong("rule_id"), rs.getBoolean("rule_active"), rs.getString("vendor_name"), description,
+                    rs.getString("trans_at"), rs.getString("alias"), rs.getBigDecimal("withdraw_amount"),
+                    workDate, !reviewed && workDate != null, status, note);
+            });
+        var byTransaction = new LinkedHashMap<Long, Entry>();
+        matched.forEach(row -> byTransaction.putIfAbsent(row.id(), row));
+        var entries = byTransaction.values().stream()
+            .filter(row -> ruleId == null ? row.ruleActive() : row.ruleId() == ruleId)
+            .filter(row -> state.isEmpty() || row.status().equals(state))
+            .filter(row -> workMonth == null || (row.workDate() != null && YearMonth.from(row.workDate()).equals(workMonth)))
+            .sorted(Comparator.comparing(Entry::workDate, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(Entry::paidAt, Comparator.reverseOrder()).thenComparing(Entry::id, Comparator.reverseOrder()))
+            .toList();
+        int offset = Math.min((page - 1) * 50, entries.size());
+        return Map.of("rows", entries.subList(offset, Math.min(offset + 50, entries.size())), "total", entries.size());
+    }
+
+    static String compact(String value) {
+        return value == null ? "" : value.replaceAll("(?U)\\s+", "").toLowerCase(Locale.ROOT);
+    }
+
+    static LocalDate suffixDate(String suffix) {
+        if (!SUFFIX.matcher(suffix).matches()) return null;
+        try {
+            return LocalDate.parse(suffix.length() == 6 ? "20" + suffix : suffix, DateTimeFormatter.BASIC_ISO_DATE);
+        } catch (DateTimeParseException error) {
+            return null;
+        }
+    }
+
+    private static LocalDate savedDate(String note) {
+        var match = SAVED_DATE.matcher(note == null ? "" : note);
+        if (!match.find()) return null;
+        try { return LocalDate.parse(match.group(1)); }
+        catch (DateTimeParseException error) { return null; }
+    }
+}

@@ -10,7 +10,10 @@ import org.springframework.web.bind.annotation.*;
 public class CashPlanController {
     private final CashPlanService service;
     private final AccountingService accounting;
-    public CashPlanController(CashPlanService service, AccountingService accounting) { this.service=service; this.accounting=accounting; }
+    private final VendorWorkService vendorWork;
+    public CashPlanController(CashPlanService service, AccountingService accounting, VendorWorkService vendorWork) {
+        this.service=service; this.accounting=accounting; this.vendorWork=vendorWork;
+    }
     @GetMapping("/status") public Object status() { return java.util.Map.of("ready",service.ready()); }
     @GetMapping
     public Object workspace(@RequestParam LocalDate from,@RequestParam LocalDate to,
@@ -47,7 +50,15 @@ public class CashPlanController {
     @PostMapping("/plans/{id}/review") public void review(@PathVariable long id,@RequestBody CashPlanService.ReviewInput input,Authentication auth) { service.confirmExecution(id,input,accounting.user(auth.getName())); }
     @GetMapping("/plans/{id}/match-rule") public Object rule(@PathVariable long id) { return service.matchRule(id); }
     @PutMapping("/plans/{id}/match-rule") public Object rule(@PathVariable long id,@RequestBody CashPlanService.MatchRule input,Authentication auth) { return service.matchRule(id,input,accounting.user(auth.getName())); }
-    @GetMapping("/bank-transactions/{id}/review") public Object bankReview(@PathVariable long id,@RequestParam LocalDate from,@RequestParam LocalDate to) { return service.bankReview(id,from,to); }
+    @GetMapping("/bank-transactions/{id}/review") public Object bankReview(@PathVariable long id,@RequestParam LocalDate from,@RequestParam LocalDate to) {
+        var result = new java.util.LinkedHashMap<>(service.bankReview(id,from,to));
+        if (result.get("transaction") instanceof java.util.Map<?, ?> transaction
+            && transaction.get("withdraw_amount") instanceof Number amount && amount.doubleValue() > 0
+            && transaction.get("description") instanceof String description) {
+            result.put("suggestedWorkDate", vendorWork.suggest(description));
+        }
+        return result;
+    }
     @PostMapping("/bank-transactions/{id}/review") public void bankReview(@PathVariable long id,@RequestBody CashPlanService.BankReviewInput input,Authentication auth) { service.confirmBankWithoutPlan(id,input,accounting.user(auth.getName())); }
     @GetMapping("/bank-hints") public Object bankHints(@RequestParam java.util.List<Long> ids) { return service.bankHints(ids); }
     public record Transfer(long withdrawalId,long depositId,BigDecimal fee) {}
