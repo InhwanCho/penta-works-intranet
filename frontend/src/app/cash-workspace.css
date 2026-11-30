@@ -470,3 +470,12 @@ html[data-theme] .cash-dialog .bank-no-plan-toggle:is(:hover,[aria-expanded="tru
 @media (prefers-reduced-motion:reduce) {
   .bank-no-plan-panel,.bank-no-plan-toggle svg { transition:none; }
 }
+
+.review-match-empty {
+  margin-block:12px; padding:20px 14px; border:1px solid #edcccc; border-radius:var(--radius);
+  background:#fff6f5; color:#963a3a; text-align:center; overflow-wrap:anywhere;
+}
+.review-match-empty p { margin:6px 0 0; }
+html[data-theme="dark"] .review-match-empty {
+  background:#39262b; border-color:#70444a; color:#f5bbbb;
+}

@@ -81,9 +81,9 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted }: { pla
   }
   const transactionSelection = <>
     {!current.execution_confirmed && <label>거래 검색<input type="search" placeholder="적요 또는 입금자 검색" value={searchInput} onChange={e => setSearch(e.target.value)} /></label>}
-    {!current.execution_confirmed && <p className="review-selection-guide">{selected.length ? `${selected.length}건 선택됨 · 아래 거래가 맞으면 확인 완료를 눌러주세요.` : "거래를 선택해주세요."}</p>}
+    {!current.execution_confirmed && shownCandidates.length > 0 && <p className="review-selection-guide">{selected.length ? `${selected.length}건 선택됨 · 아래 거래가 맞으면 확인 완료를 눌러주세요.` : "거래를 선택해주세요."}</p>}
     {!valid && <p role="alert">조회 기간은 200일 이내로 선택해주세요.</p>}{data.isLoading && <AccountingLoader label="은행거래 자동 탐색 중" />}{data.isError && <p role="alert" className="cash-error">{data.error.message}</p>}
-    {!current.execution_confirmed && <>
+    {!current.execution_confirmed && shownCandidates.length > 0 &&
       <div className="cash-table-scroll review-match-scroll" tabIndex={0} role="region" aria-label="연결 가능한 은행거래">
         <table className="cash-table review-match-table">
           <thead><tr><th scope="col">선택</th><th scope="col">거래일시</th><th scope="col">적요 / 계좌</th><th scope="col" className="number">연결 가능 금액</th><th scope="col">구분 / 근거</th></tr></thead>
@@ -109,8 +109,12 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted }: { pla
           })}</tbody>
         </table>
       </div>
-      {data.data && !shownCandidates.length && <p>{search.trim() ? "검색 조건에 맞는 거래가 없습니다." : showAll ? "연결할 거래가 없습니다. 조회 기간을 확인해주세요." : "조건에 맞는 추천 거래가 없습니다. 다른 거래 찾기에서 기간을 변경하거나 추천 외 거래를 조회하세요."}</p>}
-    </>}
+    }
+    {!current.execution_confirmed && valid && data.isSuccess && !data.isFetching && shownCandidates.length === 0 &&
+      <div className="review-match-empty" role="status">
+        <strong>{search.trim() ? "검색 조건에 맞는 거래가 없습니다." : showAll ? "연결할 거래가 없습니다." : "조건에 맞는 추천 거래가 없습니다."}</strong>
+        {!search.trim() && <p>{showAll ? "조회 기간을 확인해주세요." : "다른 거래 찾기에서 기간을 변경하거나 추천 외 거래를 조회하세요."}</p>}
+      </div>}
   </>;
   const executionSubmit = <>
     <div className="cash-match-submit"><span>반영 후 실제 집행 <b>{money(net)}</b>{within && " · 정상 금액 범위"}</span>{current.execution_confirmed ? <div className="execution-action-group"><button type="button" disabled={busy || data.isFetching} onClick={() => confirm(false)}>완료 취소 · 다시 확인</button><ActionHelp label="완료 취소 도움말">연결된 거래와 반영 금액을 유지하고 완료 상태를 해제합니다. 추가 거래나 반환을 반영한 뒤 다시 완료할 수 있습니다.</ActionHelp></div> : <>{advanced && <button type="button" disabled={busy || data.isFetching || !data.data || !validSelection || !valid} onClick={() => confirm(false)}>일부 집행 / 반환 저장</button>}<button type="button" className="cash-create" disabled={busy || data.isFetching || !data.data || !valid || !validSelection || net <= 0 || (!within && !note.trim())} onClick={() => confirm(true)}>입출금 확인 완료</button></>}</div>
