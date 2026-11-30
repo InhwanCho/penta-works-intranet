@@ -5,7 +5,7 @@ import { ChevronDown } from "lucide-react";
 import { useApiQuery } from "@/lib/use-api-query";
 import { api } from "@/lib/api";
 import { cashMoney as money, shiftDate, planStatus, type CashPlan } from "@/lib/cash-planning";
-import { connectionReason, minute } from "@/lib/accounting-format";
+import { connectionReason, minute, suggestedBankWorkDate } from "@/lib/accounting-format";
 import { ExecutionEditor } from "./execution-editor";
 import { AccountingLoader } from "./loading-indicator";
 
@@ -19,17 +19,19 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<CashPlan | null>(null);
   const [note, setNote] = useState("");
-  const [workDate, setWorkDate] = useState("");
+  const [workDateOverride, setWorkDateOverride] = useState<string | null>(null);
   const [withoutPlanOpen, setWithoutPlanOpen] = useState(false);
   const withoutPlanId = useId();
-  const notePrefix = workDate ? `작업·배송일 ${workDate} · ` : "";
-  const reviewNote = notePrefix + note.trim();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const valid = !!from && !!to && to >= from && (Date.parse(to) - Date.parse(from)) / 86400000 < 200;
   const path = `/accounting/cash/bank-transactions/${id}/review`;
   const data = useApiQuery<BankReviewData>(`${path}?from=${from}&to=${to}`, valid);
   const bank = data.data?.transaction;
+  const suggestedDate = bank && Number(bank.withdraw_amount) > 0 ? suggestedBankWorkDate(bank.description ?? "") : "";
+  const workDate = workDateOverride ?? suggestedDate;
+  const notePrefix = workDate ? `작업·배송일 ${workDate} · ` : "";
+  const reviewNote = notePrefix + note.trim();
   async function confirm(confirmed: boolean) {
     if (!bank || busy || (confirmed && (!note.trim() || reviewNote.length > 1000))) return;
     setBusy(true); setError("");
@@ -52,8 +54,10 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
           <div id={withoutPlanId} className="bank-no-plan-panel" data-open={withoutPlanOpen} inert={!withoutPlanOpen}>
             <div className="bank-no-plan-content">
               <form aria-busy={busy} onSubmit={event => { event.preventDefault(); void confirm(true); }}>
-                <label>작업·배송일 (선택)<input type="date" value={workDate} onChange={event => setWorkDate(event.target.value)} disabled={busy} /></label>
-                <p className="cash-muted">적요나 청구서에서 확인한 작업·배송 건의 날짜를 입력하세요.</p>
+                <label>작업·배송일 (선택)<input type="date" value={workDate} onChange={event => setWorkDateOverride(event.target.value)} disabled={busy} /></label>
+                <p className="cash-muted">{suggestedDate && workDateOverride === null
+                  ? "은행 적요에서 읽은 날짜입니다. 실제 작업·배송일과 다르면 수정하세요."
+                  : "적요나 청구서에서 확인한 작업·배송 건의 날짜를 입력하세요."}</p>
                 <label className="execution-note">확인 사유
                   <textarea required maxLength={1000 - notePrefix.length} value={note} onChange={event => setNote(event.target.value)} disabled={busy}
                     placeholder="예: 무한로지스 택배·퀵 비용, 10/23 배송분 청구서 확인" />
