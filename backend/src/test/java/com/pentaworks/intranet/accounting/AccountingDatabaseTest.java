@@ -283,7 +283,7 @@ class AccountingDatabaseTest {
         jdbc.update("INSERT INTO accounting_tax_invoices(request_key,mgt_key,write_date,customer_name,issuer_json,document_json,supply_amount,tax_amount,total_amount,status,environment,nts_state,created_by,updated_by) VALUES(UUID(),'demo','2026-03-01','테스트','{}','{}',1000,100,1100,'ISSUED','production','4',1,1)");
         long invoice=jdbc.queryForObject("SELECT id FROM accounting_tax_invoices",Long.class);
         var suggested=(List<Map<String,Object>>)((Map<String,Object>)ledger.list(2026,1)).get("rows");
-        assertEquals(invoice,suggested.get(0).get("recommended_invoice_id"));
+        assertEquals(invoice,((CounterpartyLedgerService.InvoiceRecommendation)suggested.get(0).get("recommended_invoice")).id());
         ledger.linkInvoice(id,false,invoice,null,1);
         var rows=(List<Map<String,Object>>)((Map<String,Object>)ledger.list(2026,1)).get("rows");
         assertEquals(1,rows.size());
@@ -291,6 +291,31 @@ class AccountingDatabaseTest {
         assertThrows(IllegalArgumentException.class,()->ledger.linkInvoice(id,false,null,null,1));
         ledger.linkInvoice(id,false,null,invoice,1);
         assertNotNull(ledger.fromPlans(2026,1));
+    }
+    @Test @SuppressWarnings("unchecked") void ledgerInvoiceBatchRequiresCurrentTransmittedRecommendations() {
+        var ledger=new CounterpartyLedgerService(jdbc,new ObjectMapper().findAndRegisterModules());
+        var transaction=new org.springframework.transaction.support.TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));
+        for(int index=1;index<=2;index++) {
+            String party="테스트 "+index;
+            jdbc.update("INSERT INTO accounting_counterparty_ledger(id,entry_date,counterparty,kind,description,amount,vat,created_by,updated_by) VALUES(?,'2026-03-01',?,'SALE','매출',1100,100,1,1)",index,party);
+            jdbc.update("""
+                INSERT INTO accounting_tax_invoices(id,request_key,mgt_key,write_date,customer_name,issuer_json,document_json,supply_amount,tax_amount,total_amount,status,environment,nts_state,created_by,updated_by)
+                VALUES(?,UUID(),?,'2026-03-04',?,'{}',JSON_OBJECT('customer',JSON_OBJECT('addr','서울시 강남구 테스트로 10')),1000,100,1100,'ISSUED','production',?,1,1)
+                """,index,"batch-"+index,party,index==1?"4":"2");
+        }
+        var rows=(List<Map<String,Object>>)((Map<String,Object>)ledger.list(2026,1)).get("rows");
+        var recommendation=(CounterpartyLedgerService.InvoiceRecommendation)rows.get(0).get("recommended_invoice");
+        assertEquals("서울시 강남구 테스트로 10",recommendation.address());
+        assertNull(rows.get(1).get("recommended_invoice"));
+        var batch=new CounterpartyLedgerService.InvoiceBatch(2026,1,false,List.of(
+            new CounterpartyLedgerService.RecommendedLink(1,1),new CounterpartyLedgerService.RecommendedLink(2,2)));
+        assertThrows(IllegalArgumentException.class,()->transaction.execute(tx->ledger.linkRecommendedInvoices(batch,1)));
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM accounting_counterparty_ledger WHERE invoice_id IS NOT NULL",Integer.class));
+        jdbc.update("UPDATE accounting_tax_invoices SET nts_state='4' WHERE id=2");
+        assertEquals(Map.of("linked",2),transaction.execute(tx->ledger.linkRecommendedInvoices(batch,1)));
+        assertEquals(2,jdbc.queryForObject("SELECT COUNT(*) FROM accounting_counterparty_ledger WHERE invoice_id=id",Integer.class));
+        assertThrows(IllegalArgumentException.class,()->transaction.execute(tx->ledger.linkRecommendedInvoices(batch,1)));
+        assertEquals(2,jdbc.queryForObject("SELECT COUNT(*) FROM audit_logs WHERE target_type='COUNTERPARTY_LEDGER'",Integer.class));
     }
     @Test @SuppressWarnings("unchecked") void counterpartyLedgerPreservesOpeningAndVersions() {
         var factory=new org.springframework.aop.framework.ProxyFactory(new CounterpartyLedgerService(jdbc,new ObjectMapper().findAndRegisterModules()));

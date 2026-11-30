@@ -534,6 +534,17 @@ html[data-theme] .office-frame .accounting-office .accounting-filter-bar :is(.ac
 .invoice-correction-item { display:grid; grid-template-columns:repeat(auto-fit,minmax(100px,1fr)); gap:8px; }
 
 .cash-dialog .accounting-filter-bar.ledger-invoice-filters { margin-bottom:16px; }
+.ledger-invoice-batch th:first-child { width:44px; }
+.ledger-invoice-batch :is(th,td):first-child { text-align:center; }
+.cash-table.ledger-invoice-batch .ledger-invoice-address {
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  max-width:30ch;
+  overflow:hidden;
+  overflow-wrap:anywhere;
+  white-space:normal;
+}
 
 .card-workspace .cash-plan-filter-card > .accounting-filter-bar { padding-bottom:14px; }
 .card-workspace .accounting-pagination { margin-top:16px; }

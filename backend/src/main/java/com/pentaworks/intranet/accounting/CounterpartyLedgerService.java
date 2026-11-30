@@ -6,6 +6,7 @@ import java.util.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -19,7 +20,7 @@ public class CounterpartyLedgerService {
     public Object list(int year,int quarter){
         requireReady();if(year<2000 || year>2100 || quarter<1 || quarter>4)throw new IllegalArgumentException("연도와 분기를 확인해주세요.");
         LocalDate from=LocalDate.of(year,(quarter-1)*3+1,1),to=from.plusMonths(3);
-        var rows=jdbc.queryForList("SELECT l.id,DATE_FORMAT(entry_date,'%Y-%m-%d') date,counterparty,kind,description,amount,vat,deductible,l.version,l.invoice_id,i.status invoice_status,i.nts_state,i.deleted_at IS NOT NULL invoice_deleted FROM accounting_counterparty_ledger l LEFT JOIN accounting_tax_invoices i ON i.id=l.invoice_id WHERE voided=FALSE AND entry_date>=? AND entry_date<? ORDER BY entry_date,l.id",from,to);
+        var rows=manualRows(from,to);
         var opening=jdbc.queryForList("SELECT counterparty,SUM(CASE WHEN kind='SALE' THEN amount WHEN kind='RECEIPT' THEN -amount ELSE 0 END) receivable,SUM(CASE WHEN kind='PURCHASE' THEN amount WHEN kind='PAYMENT' THEN -amount ELSE 0 END) payable FROM accounting_counterparty_ledger WHERE voided=FALSE AND entry_date<? GROUP BY counterparty",from);
         var parties=jdbc.queryForList("SELECT DISTINCT counterparty FROM accounting_counterparty_ledger WHERE voided=FALSE ORDER BY counterparty",String.class);
         recommendInvoices(rows,from,to);
@@ -29,7 +30,19 @@ public class CounterpartyLedgerService {
     public Object fromPlans(int year,int quarter) {
         if(year<2000 || year>2100 || quarter<1 || quarter>4) throw new IllegalArgumentException("연도와 분기를 확인해주세요.");
         LocalDate from=LocalDate.of(year,(quarter-1)*3+1,1),to=from.plusMonths(3);
-        String entries="""
+        var rows=planRows(from,to);
+        var opening=jdbc.queryForList(PLAN_ENTRIES+"""
+            SELECT counterparty,SUM(CASE kind WHEN 'SALE' THEN amount WHEN 'RECEIPT' THEN -amount ELSE 0 END) receivable,
+                   SUM(CASE kind WHEN 'PURCHASE' THEN amount WHEN 'PAYMENT' THEN -amount ELSE 0 END) payable
+            FROM entries WHERE entry_date<? GROUP BY counterparty HAVING receivable<>0 OR payable<>0
+            """,from);
+        var parties=new TreeSet<String>();
+        for(var row:rows) parties.add((String)row.get("counterparty"));
+        for(var row:opening) parties.add((String)row.get("counterparty"));
+        recommendInvoices(rows,from,to);
+        return Map.of("rows",rows,"opening",opening,"parties",parties,"from",from.toString(),"to",to.minusDays(1).toString());
+    }
+    private static final String PLAN_ENTRIES="""
             WITH plans AS (
                 SELECT e.id,e.title,e.direction,e.amount,e.planned_date,p.invoice_id,
                        COALESCE(NULLIF(TRIM(p.counterparty_name),''),'거래처 미지정') counterparty
@@ -48,29 +61,28 @@ public class CounterpartyLedgerService {
                 FROM plans p JOIN accounting_payment_allocations a ON a.ledger_entry_id=p.id AND a.status='CONFIRMED'
             )
             """;
-        var rows=jdbc.queryForList(entries+"""
+
+    private List<Map<String,Object>> manualRows(LocalDate from,LocalDate to) {
+        return jdbc.queryForList("SELECT l.id,DATE_FORMAT(entry_date,'%Y-%m-%d') date,counterparty,kind,description,amount,vat,deductible,l.version,l.invoice_id,i.status invoice_status,i.nts_state,i.deleted_at IS NOT NULL invoice_deleted FROM accounting_counterparty_ledger l LEFT JOIN accounting_tax_invoices i ON i.id=l.invoice_id WHERE voided=FALSE AND entry_date>=? AND entry_date<? ORDER BY entry_date,l.id",from,to);
+    }
+
+    private List<Map<String,Object>> planRows(LocalDate from,LocalDate to) {
+        return jdbc.queryForList(PLAN_ENTRIES+"""
             SELECT e.id,DATE_FORMAT(entry_date,'%Y-%m-%d') date,counterparty,description,kind,amount,vat,
                    e.invoice_id,i.status invoice_status,i.nts_state,i.deleted_at IS NOT NULL invoice_deleted,
                    IF(kind='PURCHASE',1,0) deductible FROM entries e LEFT JOIN accounting_tax_invoices i ON i.id=e.invoice_id WHERE entry_date>=? AND entry_date<?
             ORDER BY entry_date,kind IN ('RECEIPT','PAYMENT'),e.id
             """,from,to);
-        var opening=jdbc.queryForList(entries+"""
-            SELECT counterparty,SUM(CASE kind WHEN 'SALE' THEN amount WHEN 'RECEIPT' THEN -amount ELSE 0 END) receivable,
-                   SUM(CASE kind WHEN 'PURCHASE' THEN amount WHEN 'PAYMENT' THEN -amount ELSE 0 END) payable
-            FROM entries WHERE entry_date<? GROUP BY counterparty HAVING receivable<>0 OR payable<>0
-            """,from);
-        var parties=new TreeSet<String>();
-        for(var row:rows) parties.add((String)row.get("counterparty"));
-        for(var row:opening) parties.add((String)row.get("counterparty"));
-        recommendInvoices(rows,from,to);
-        return Map.of("rows",rows,"opening",opening,"parties",parties,"from",from.toString(),"to",to.minusDays(1).toString());
     }
+
     private record MatchKey(String month,String party,BigDecimal amount) {
         static MatchKey from(Map<String,Object> row) {
             String party=row.get("counterparty").toString().replaceAll("\\s+","").toLowerCase(Locale.ROOT);
             return new MatchKey(row.get("date").toString().substring(0,7),party,new BigDecimal(row.get("amount").toString()).stripTrailingZeros());
         }
     }
+    public record InvoiceRecommendation(long id,String name,String address,BigDecimal amount) {}
+
     private void recommendInvoices(List<Map<String,Object>> rows,LocalDate from,LocalDate to) {
         var sales=new HashMap<MatchKey,List<Map<String,Object>>>();
         for(var row:rows) {
@@ -79,22 +91,73 @@ public class CounterpartyLedgerService {
         }
         if(sales.isEmpty()) return;
         var invoices=jdbc.queryForList("""
-            SELECT i.id,i.write_date date,i.customer_name counterparty,i.total_amount amount FROM accounting_tax_invoices i
-            WHERE i.write_date>=? AND i.write_date<? AND i.status='ISSUED' AND i.environment<>'test'
+            SELECT i.id,i.write_date date,i.customer_name counterparty,i.total_amount amount,
+                   JSON_UNQUOTE(JSON_EXTRACT(i.document_json,'$.customer.addr')) address
+            FROM accounting_tax_invoices i
+            WHERE i.write_date>=? AND i.write_date<? AND i.status='ISSUED' AND i.nts_state='4' AND i.environment<>'test'
               AND i.deleted_at IS NULL AND i.original_id IS NULL
               AND NOT EXISTS (SELECT 1 FROM accounting_tax_invoices c WHERE c.original_id=i.id AND c.status='ISSUED')
               AND NOT EXISTS (SELECT 1 FROM accounting_cash_plans p WHERE p.invoice_id=i.id)
               AND NOT EXISTS (SELECT 1 FROM accounting_counterparty_ledger l WHERE l.invoice_id=i.id AND l.voided=FALSE)
             """,from,to);
-        var matches=new HashMap<MatchKey,List<Long>>();
-        for(var invoice:invoices)
-            matches.computeIfAbsent(MatchKey.from(invoice),k->new ArrayList<>()).add(((Number)invoice.get("id")).longValue());
-        matches.forEach((key,ids)->{
+        var matches=new HashMap<MatchKey,List<InvoiceRecommendation>>();
+        for(var invoice:invoices) {
+            var recommendation=new InvoiceRecommendation(((Number)invoice.get("id")).longValue(),
+                (String)invoice.get("counterparty"),(String)invoice.get("address"),(BigDecimal)invoice.get("amount"));
+            matches.computeIfAbsent(MatchKey.from(invoice),k->new ArrayList<>()).add(recommendation);
+        }
+        matches.forEach((key,documents)->{
             var candidates=sales.get(key);
-            if(ids.size()==1 && candidates!=null && candidates.size()==1)
-                candidates.get(0).put("recommended_invoice_id",ids.get(0));
+            if(documents.size()==1 && candidates!=null && candidates.size()==1)
+                candidates.get(0).put("recommended_invoice",documents.get(0));
         });
     }
+
+    public record RecommendedLink(long rowId,long invoiceId) {}
+    public record InvoiceBatch(int year,int quarter,boolean plans,List<RecommendedLink> links) {}
+
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public Map<String,Integer> linkRecommendedInvoices(InvoiceBatch batch,long user) {
+        if(batch.year()<2000 || batch.year()>2100 || batch.quarter()<1 || batch.quarter()>4)
+            throw new IllegalArgumentException("연도와 분기를 확인해주세요.");
+        if(batch.links()==null || batch.links().isEmpty() ||
+            batch.links().stream().anyMatch(link->link==null || link.rowId()<=0 || link.invoiceId()<=0) ||
+            batch.links().stream().map(RecommendedLink::rowId).distinct().count()!=batch.links().size() ||
+            batch.links().stream().map(RecommendedLink::invoiceId).distinct().count()!=batch.links().size())
+            throw new IllegalArgumentException("연결할 추천 문서를 확인해주세요.");
+        if(!batch.plans()) requireReady();
+
+        // Lock documents before ledger rows, as in the individual linking flow.
+        for(long invoiceId:batch.links().stream().map(RecommendedLink::invoiceId).sorted().toList()) {
+            if(jdbc.queryForList("SELECT id FROM accounting_tax_invoices WHERE id=? FOR UPDATE",Long.class,invoiceId).isEmpty())
+                throw staleRecommendation();
+        }
+        String lockRow=batch.plans()
+            ? "SELECT e.id FROM accounting_ledger_entries e JOIN accounting_cash_plans p ON p.ledger_entry_id=e.id WHERE e.id=? FOR UPDATE"
+            : "SELECT id FROM accounting_counterparty_ledger WHERE id=? FOR UPDATE";
+        for(var link:batch.links().stream().sorted(Comparator.comparingLong(RecommendedLink::rowId)).toList()) {
+            if(jdbc.queryForList(lockRow,Long.class,link.rowId()).isEmpty()) throw staleRecommendation();
+        }
+
+        LocalDate from=LocalDate.of(batch.year(),(batch.quarter()-1)*3+1,1),to=from.plusMonths(3);
+        var rows=batch.plans()?planRows(from,to):manualRows(from,to);
+        recommendInvoices(rows,from,to);
+        var expected=new HashMap<Long,Long>();
+        for(var row:rows) {
+            if(row.get("recommended_invoice") instanceof InvoiceRecommendation invoice)
+                expected.put(((Number)row.get("id")).longValue(),invoice.id());
+        }
+        for(var link:batch.links()) {
+            if(!Objects.equals(expected.get(link.rowId()),link.invoiceId())) throw staleRecommendation();
+        }
+        for(var link:batch.links()) linkInvoice(link.rowId(),batch.plans(),link.invoiceId(),null,user);
+        return Map.of("linked",batch.links().size());
+    }
+
+    private static IllegalArgumentException staleRecommendation() {
+        return new IllegalArgumentException("추천 문서가 변경되었습니다. 목록을 새로고침한 뒤 다시 연결해주세요.");
+    }
+
     @Transactional
     public void linkInvoice(long id,boolean plans,Long invoice,Long previous,long user) {
         if(invoice!=null && jdbc.queryForList("SELECT id FROM accounting_tax_invoices WHERE id=? AND status='ISSUED' AND deleted_at IS NULL AND environment<>'test' FOR UPDATE",Long.class,invoice).isEmpty())
