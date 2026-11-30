@@ -2,7 +2,8 @@
 import { useResetListFilters } from "@/lib/use-reset-list-filters";
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { invoiceDisplayStatus, type Invoice } from "@/lib/tax-invoices";
+import { ArrowUpRight, Link2, Pencil } from "lucide-react";
+import { invoiceDisplayStatus, invoiceStatusKey, type Invoice } from "@/lib/tax-invoices";
 import { monthBounds } from "@/lib/cash-planning";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { CashDialog } from "./cash-dialog";
@@ -109,9 +110,22 @@ export function CounterpartyLedger() {
    debits+=debit;
    credits+=credit;
    balance+=mode==="sales"?debit-credit:credit-debit;
-   return <tr key={r.kind+"-"+r.id}><td>{r.date}</td><td>{r.description}{mode==="purchases"&&<small>{kinds[r.kind]}{!plans&&r.kind==="PURCHASE"?r.deductible?" · 공제":" · 불공제":""}</small>}</td><td className="number">{debit?money(debit):"—"}</td><td className="number">{credit?money(credit):"—"}</td><td className="number">{signedCashMoney(balance)}</td>{mode==="sales"&&<td>{r.kind==="SALE"?<div className="ledger-invoice-actions">
-     {r.invoice_id && !r.invoice_deleted ? <Link href={`/accounting/tax-invoices/${r.invoice_id}`}>{invoiceDisplayStatus({status:r.invoice_status!,nts_state:r.nts_state??null})}<span className="ledger-screen-only" aria-hidden> ↗</span></Link> : <span>{r.invoice_deleted?"삭제된 문서":"미연결"}</span>}
-     <button type="button" onClick={()=>setLinkRow(r)}>{r.invoice_id?"연결 변경":"연결"}</button>
+   return <tr key={r.kind+"-"+r.id}><td>{r.date}</td><td>
+     {mode==="sales" && <span className="ledger-entry-kind" data-kind={r.kind}>{kinds[r.kind]}</span>}
+     {r.description}{mode==="purchases"&&<small>{kinds[r.kind]}{!plans&&r.kind==="PURCHASE"?r.deductible?" · 공제":" · 불공제":""}</small>}
+   </td><td className="number">{debit?money(debit):"—"}</td><td className="number">{credit?money(credit):"—"}</td><td className="number">{signedCashMoney(balance)}</td>{mode==="sales"&&<td>{r.kind==="SALE"?<div className="ledger-invoice-actions">
+     {r.invoice_id && !r.invoice_deleted ? <>
+       <Link href={`/accounting/tax-invoices/${r.invoice_id}`} className="ledger-invoice-status"
+         data-state={invoiceStatusKey({status:r.invoice_status!,nts_state:r.nts_state??null})}>
+         {invoiceDisplayStatus({status:r.invoice_status!,nts_state:r.nts_state??null})}<ArrowUpRight className="ledger-screen-only" aria-hidden />
+       </Link>
+       <button type="button" className="ledger-invoice-edit" aria-label="연결 변경" title="연결 변경" onClick={()=>setLinkRow(r)}><Pencil aria-hidden /></button>
+     </> : <>
+       <button type="button" className="ledger-invoice-connect" onClick={()=>setLinkRow(r)}>
+         <Link2 aria-hidden />{r.invoice_deleted?"다시 연결":"연결하기"}
+       </button>
+       <span className="ledger-print-only">{r.invoice_deleted?"삭제된 문서":"미연결"}</span>
+     </>}
    </div>:"—"}</td>}{!plans&&<><td className="number">{["SALE","PURCHASE"].includes(r.kind)?money(Number(r.amount)-Number(r.vat)):"—"}</td><td className="number">{["SALE","PURCHASE"].includes(r.kind)?money(r.vat):"—"}</td><td><button onClick={()=>setEditor(r)}>수정</button></td></>}</tr>;
     })}</tbody>
     {entries.length>0 && <tfoot><tr>
