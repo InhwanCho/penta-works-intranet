@@ -177,7 +177,7 @@ html[data-theme] .office-frame :is(input,select,textarea):focus { border-color:v
 .ledger-controls { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-top:20px; }
 .ledger-controls h2 { margin:0; font-size:18px; }
 .ledger-controls .accounting-filter-bar { margin:0; }
-.ledger-workspace .ledger-table { width:100%; table-layout:fixed; min-width:calc(710px + var(--invoice-width,0px) + var(--manual-width,0px)); }
+.office-frame .ledger-workspace .ledger-table { width:100%; table-layout:fixed; min-width:calc(710px + var(--invoice-width,0px) + var(--manual-width,0px)); }
 .ledger-table.ledger-sales { --invoice-width:190px; }
 .ledger-table.ledger-manual { --manual-width:340px; }
 .ledger-table .ledger-date { width:110px; }
@@ -189,6 +189,18 @@ html[data-theme] .office-frame :is(input,select,textarea):focus { border-color:v
 .office-frame .ledger-workspace .cash-table thead th:nth-child(n+3):not(:last-child),.office-frame .ledger-workspace .cash-table thead th:nth-child(5) { text-align:right; }
 .office-frame .ledger-workspace .cash-table .cash-ledger-subtotal > :is(th,td) { background:var(--bg); font-weight:500; }
 .office-frame .ledger-workspace .cash-table .ledger-cumulative > :is(th,td) { font-weight:650; border-top:1px solid var(--line); }
+@media screen {
+  .ledger-table.ledger-sales { --invoice-width:208px; }
+  html.large-text .ledger-table.ledger-sales { --invoice-width:236px; }
+  .office-frame .accounting-office.ledger-workspace .ledger-table tbody td { padding-block:6px; }
+  .ledger-table td small { margin-top:2px; }
+  .ledger-invoice-actions { display:flex; align-items:center; gap:8px; white-space:nowrap; }
+  html[data-theme] .office-frame .accounting-office .ledger-invoice-actions button {
+    flex:none;
+    min-height:24px;
+    padding:2px 6px;
+  }
+}
 @media print { .cash-toolbar,.cash-page-heading button,.cash-dialog { display:none!important; } .cash-table-scroll { overflow:visible; } }
 
 .office-frame .accounting-office .cash-account-scroll { border-top:1px solid var(--line); }
