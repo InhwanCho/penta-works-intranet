@@ -1,4 +1,6 @@
 "use client";
+import { PurchaseBankPicker } from "./counterparty-ledger";
+import type { LedgerRow } from "@/lib/counterparty-ledger";
 import { SearchField } from "./search-field";
 import { AccountingMonthNavigation } from "./accounting-month-navigation";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
@@ -35,6 +37,7 @@ export function TaxInvoices() {
   const pathname = useOfficePathname();
   const isDetail = pathname.startsWith(base + "/");
   const detail = useApiQuery<Invoice>(pathname, isDetail);
+  const [purchaseView,setPurchaseView]=useState(false);
   const [importSalesOpen, setImportSalesOpen] = useState(false);
   const [localSelection, setSelected] = useState<Invoice | "new" | null>(null);
   const selected = isDetail ? detail.data ?? null : localSelection;
@@ -106,9 +109,12 @@ export function TaxInvoices() {
     setEditingId(null); setSelected(null); setEditorDirty(false);  setError(""); setMessage("");
   }
   function create() { setEditingId(null); setSelected("new");  setError(""); setMessage(""); }
+  const tabs=<div className="cash-segment" role="group" aria-label="세금계산서 종류">{["매출","매입"].map((label,index)=><button key={label} aria-pressed={purchaseView===Boolean(index)} className={purchaseView===Boolean(index)?"active":""} onClick={()=>setPurchaseView(Boolean(index))}>{label}</button>)}</div>;
+  if(purchaseView && !isDetail && !selected)return <div className="accounting-dashboard tax-workspace accounting-office"><header className="cash-page-heading"><h2>세금계산서</h2></header>{tabs}<PurchaseInvoices /></div>;
   return <div ref={workspace} className="accounting-dashboard tax-workspace accounting-office" data-unsaved={editorDirty} data-navigation-busy={busy}>
     {toast && <div className={`tax-result-toast ${toast.tone}`} role={toast.tone === "success" ? "status" : "alert"}><span>{toast.text}</span><button type="button" onClick={() => setToast(null)} aria-label="알림 닫기"><X size={16} /></button></div>}
     <header className="cash-page-heading cash-plan-heading tax-page-heading"><div><h2 className="tax-page-title">{selected || isDetail ? selected === "new" || (selected?.status === "DRAFT" && !draftDetail) ? "세금계산서 발행" : selected?.status === "SCHEDULED" && !draftDetail ? "예약 내용 수정" : "세금계산서 상세" : "세금계산서"}</h2></div>{selected || isDetail ? <button className="tax-back" onClick={closeEditor} disabled={busy}><ArrowLeft size={16} />목록으로</button> : <div className="tax-actions"><button onClick={() => setCustomerManager(true)}>거래처 관리</button><button disabled={!settings.data || busy} onClick={() => setProfile(true)}><Settings2 size={15} />공급자 설정</button></div>}</header>
+    {!selected&&!isDetail&&tabs}
     {settings.data?.environment === "test" && <p className="tax-notice">바로빌 테스트 환경입니다.</p>}
     {settings.isError && <p className="error" role="alert">{settings.error.message}</p>}{error && <p className="error" role="alert">{error}</p>}{message && <p className="tax-success" role="status">{message}</p>}{busy && <AccountingLoader label="처리 중" />}
     {customerManager && <CustomerBook close={() => setCustomerManager(false)} />}
@@ -582,4 +588,14 @@ function InvoiceEditor({ invoice, settings, busy, act, onSaved, onIssued, onIssu
       {error && <p className="error" role="alert">{error}</p>}<p><strong>{issuer.corpName}</strong> → <strong>{document.customer.corpName}</strong></p><p>{document.writeDate} · {document.purposeType === 1 ? "영수" : "청구"} · {invoiceMoney(totals.total)}</p><p>공급받는자 이메일: {document.customer.email || "미입력"}</p>
     </Modal>}
   </form>;
+}
+
+function PurchaseInvoices(){
+ const [month,setMonth]=useState(koreaToday().slice(0,7));
+ const [row,setRow]=useState<LedgerRow|null>(null);
+ const query=useApiQuery<LedgerRow[]>(`/accounting/counterparty-ledger/purchase-invoices?month=${month}`);
+ return <section className="cash-panel"><AccountingMonthNavigation label="매입 작성월" onMove={n=>setMonth(shiftMonth(month,n))}><input aria-label="매입 작성월" type="month" value={month} onChange={e=>{if(e.target.value)setMonth(e.target.value);}}/></AccountingMonthNavigation>
+ <div className="cash-table-scroll"><table className="cash-table"><thead><tr>{["작성일","공급자","승인번호","공급가액","세액","합계금액","출금 연결"].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{query.data?.map(r=><tr key={r.id}><td>{r.date}</td><td>{r.counterparty}</td><td>{r.purchase_approval}</td><td>{invoiceMoney(r.amount-r.vat)}</td><td>{invoiceMoney(r.vat)}</td><td>{invoiceMoney(r.amount)}</td><td><button onClick={()=>setRow(r)}>{r.purchase_bank_id?"지급 연결됨":"출금 연결"}</button></td></tr>)}</tbody></table></div>
+ {query.isLoading&&<AccountingLoader label="매입 계산서를 불러오는 중"/>}{query.isError&&<p role="alert">{query.error.message}</p>}{query.data?.length===0&&<p className="cash-empty">이 달에 등록된 매입 세금계산서가 없습니다.</p>}
+ {row&&<PurchaseBankPicker row={row} close={()=>setRow(null)} saved={()=>{setRow(null);void query.refetch();}}/>}</section>;
 }

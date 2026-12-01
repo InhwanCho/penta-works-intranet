@@ -26,6 +26,7 @@ export function CounterpartyLedger() {
   setQuarter(index%4+1);
  }
  const [party,setParty]=useState(""),[mode,setMode]=useState<"sales" | "purchases">("sales"),[editor,setEditor]=useState<LedgerRow|"new"|null>(null);
+ const [purchase,setPurchase]=useState<LedgerRow|null>(null);
  const [linkRow,setLinkRow]=useState<LedgerRow|null>(null);
  const [batch,setBatch]=useState<Batch|null>(null);
  const [batchMessage,setBatchMessage]=useState("");
@@ -64,17 +65,18 @@ export function CounterpartyLedger() {
  const recommendations = mode === "sales"
    ? (data.data?.recommendations ?? []).filter(row => !party || row.counterparty === party) : [];
  const invoiceCounts = new Map<string, Set<number>>();
- if (mode === "sales") {
+ {
    for (const row of data.data?.rows ?? []) {
-     if (row.kind !== "SALE" || !row.invoice_id || row.invoice_deleted || (party && row.counterparty !== party)) continue;
+     const key=mode==="sales" ? (row.kind==="SALE" && !row.invoice_deleted && row.invoice_id) : (row.kind==="PURCHASE" && row.purchase_approval && row.id);
+     if(!key || (party && row.counterparty!==party)) continue;
      const month = row.date.slice(0, 7);
      const invoices = invoiceCounts.get(month) ?? new Set<number>();
-     invoices.add(row.invoice_id);
+     invoices.add(key);
      invoiceCounts.set(month, invoices);
    }
  }
  const ledgerType=mode==="sales"?"외상매출금":"외상매입금";
- const ledgerColumns=5+(mode==="sales"?1:0)+(plans?0:3);
+ const ledgerColumns=6+(plans?0:3);
  const paymentMonth=quarter===4?`${year+1}년 1월`:`${year}년 ${quarter*3+1}월`;
  return <div className="cash-workspace accounting-office ledger-workspace"><header className="cash-page-heading"><h1>거래처 원장 · 부가세</h1>{!plans&&<button className="cash-create" disabled={!data.data} onClick={()=>setEditor("new")}>거래 등록</button>}</header>
  <div className="ledger-toolbar">
@@ -114,7 +116,7 @@ export function CounterpartyLedger() {
  {mode==="sales" && <button type="button" className="cash-create" aria-haspopup="dialog" disabled={data.isFetching}
    onClick={()=>{setBatchMessage("");setBatch({candidates:recommendations,year,quarter,plans,party});}}>세금계산서 일괄 연결{recommendations.length > 0 && ` (${recommendations.length}건)`}</button>}
  </div></div>
- {mode==="sales" && <p className="ledger-invoice-counts ledger-screen-only" aria-live="polite">
+ {<p className="ledger-invoice-counts ledger-screen-only" aria-live="polite">
    <span>월별 세금계산서</span>
    {[quarter*3-2,quarter*3-1,quarter*3].map(month=><span key={month}>{month}월 <strong>{invoiceCounts.get(`${year}-${String(month).padStart(2,"0")}`)?.size ?? 0}건</strong></span>)}
  </p>}
@@ -126,16 +128,16 @@ export function CounterpartyLedger() {
   if(!entries.length && !balance) return null;
   return <section className="cash-panel" key={name}><div className="cash-panel-heading"><h2>{name}</h2><span>{data.data?.from} ~ {data.data?.to} · {ledgerType}</span></div><div className="cash-table-scroll"><table className={`cash-table ledger-table ledger-${mode} ${plans?"":"ledger-manual"}`}>
     <colgroup><col className="ledger-date"/><col/><col span={3} className="ledger-amount"/>
-      {mode==="sales"&&<col className="ledger-invoice"/>}
+      <col className="ledger-invoice"/>
       {!plans&&<><col span={2} className="ledger-amount"/><col className="ledger-action"/></>}
-    </colgroup><thead><tr className="ledger-print-party"><th colSpan={ledgerColumns} scope="colgroup">{name}</th></tr><tr>{["일자","적요",mode==="sales"?"매출":"지급 (차변)",mode==="sales"?"수금":"매입 (대변)",mode==="sales"?"받을 잔액":"지급할 잔액",...(mode==="sales"?["세금계산서"]:[]),...(plans?[]:["공급가액","부가세","관리"])].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{balance!==0 && <tr><td colSpan={4}>전기 이월</td><td className="number">{signedCashMoney(balance)}</td>{mode==="sales"&&<td/>}{!plans&&<td colSpan={3}/>}</tr>}{entries.map(r=>{
+    </colgroup><thead><tr className="ledger-print-party"><th colSpan={ledgerColumns} scope="colgroup">{name}</th></tr><tr>{["일자","적요",mode==="sales"?"매출":"지급 (차변)",mode==="sales"?"수금":"매입 (대변)",mode==="sales"?"받을 잔액":"지급할 잔액",mode==="sales"?"세금계산서":"출금 연결",...(plans?[]:["공급가액","부가세","관리"])].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{balance!==0 && <tr><td colSpan={4}>전기 이월</td><td className="number">{signedCashMoney(balance)}</td><td/>{!plans&&<td colSpan={3}/>}</tr>}{entries.map(r=>{
    const {debit,credit}=ledgerAmounts(r,mode);
    debits+=debit;
    credits+=credit;
    balance+=mode==="sales"?debit-credit:credit-debit;
    return <tr key={r.kind+"-"+r.id}><td>{r.date}</td><td>
      {mode==="sales" && <span className="ledger-entry-kind" data-kind={r.kind}>{kinds[r.kind]}</span>}
-     {r.description}{mode==="purchases"&&<small>{kinds[r.kind]}{!plans&&r.kind==="PURCHASE"?r.deductible?" · 공제":" · 불공제":""}</small>}
+     {r.purchase_approval?r.description.replace(" · "+r.purchase_approval,""):r.description}{mode==="purchases"&&<small>{kinds[r.kind]}{!plans&&r.kind==="PURCHASE"?r.deductible?" · 공제":" · 불공제":""}</small>}
    </td><td className="number">{debit?money(debit):"—"}</td><td className="number">{credit?money(credit):"—"}</td><td className="number">{signedCashMoney(balance)}</td>{mode==="sales"&&<td>{r.kind==="SALE"?<div className="ledger-invoice-actions">
      {r.invoice_id && !r.invoice_deleted ? <>
        <Link href={`/accounting/tax-invoices/${r.invoice_id}`} className="ledger-invoice-status"
@@ -149,7 +151,7 @@ export function CounterpartyLedger() {
        </button>
        <span className="ledger-print-only">{r.invoice_deleted?"삭제된 문서":"미연결"}</span>
      </>}
-   </div>:"—"}</td>}{!plans&&<><td className="number">{["SALE","PURCHASE"].includes(r.kind)?money(Number(r.amount)-Number(r.vat)):"—"}</td><td className="number">{["SALE","PURCHASE"].includes(r.kind)?money(r.vat):"—"}</td><td><button onClick={()=>setEditor(r)}>수정</button></td></>}</tr>;
+   </div>:"—"}</td>}{mode==="purchases"&&<td>{r.purchase_approval?<button className="ledger-invoice-connect" onClick={()=>setPurchase(r)}>{r.purchase_bank_id?"지급 연결됨":"출금 연결"}</button>:"—"}</td>}{!plans&&<><td className="number">{["SALE","PURCHASE"].includes(r.kind)?money(Number(r.amount)-Number(r.vat)):"—"}</td><td className="number">{["SALE","PURCHASE"].includes(r.kind)?money(r.vat):"—"}</td><td><button onClick={()=>setEditor(r)}>수정</button></td></>}</tr>;
     })}</tbody>
     {entries.length>0 && <tfoot><tr>
       <th scope="row" colSpan={2}>조회 기간 합계</th>
@@ -158,7 +160,7 @@ export function CounterpartyLedger() {
       <td className={Math.round(balance*100)!==0?"number ledger-balance-outstanding":"number"}>{signedCashMoney(balance)}</td>
       {ledgerColumns>5 && <td colSpan={ledgerColumns-5}/>}
     </tr></tfoot>}</table></div></section>;
- })}</>}{linkRow&&<LedgerInvoicePicker row={linkRow} plans={plans} close={()=>setLinkRow(null)} saved={()=>{setLinkRow(null);void data.refetch();}}/>}{batch&&<LedgerInvoiceBatch {...batch}
+ })}</>}{purchase&&<PurchaseBankPicker row={purchase} close={()=>setPurchase(null)} saved={()=>{setPurchase(null);void data.refetch();}}/>}{linkRow&&<LedgerInvoicePicker row={linkRow} plans={plans} close={()=>setLinkRow(null)} saved={()=>{setLinkRow(null);void data.refetch();}}/>}{batch&&<LedgerInvoiceBatch {...batch}
    close={()=>setBatch(null)} refresh={()=>data.refetch()} saved={linked=>{
      setBatch(null);
      setBatchMessage(`세금계산서 ${linked}건을 연결했습니다.`);
@@ -254,4 +256,21 @@ function LedgerEditor({row,parties,onClose,onSaved}:{row:LedgerRow|null;parties:
  const field=(key:string,value:string|boolean)=>setForm(f=>({...f,[key]:value}));
  async function save(cancel=false){setBusy(true);setError("");try{await api(`/accounting/counterparty-ledger${row?`/${row.id}`:""}${cancel?"/cancel":""}`,{method:cancel||!row?"POST":"PUT",body:JSON.stringify(cancel?{version:row?.version}:{...form,amount:Number(form.amount),vat:taxable?Number(form.vat):0,deductible:form.kind==="PURCHASE"&&form.deductible,version:row?.version??0})});onSaved();}catch(e){setError(e instanceof Error?e.message:"저장하지 못했습니다.");}finally{setBusy(false);}}
  return <CashDialog title={row?"원장 거래 수정":"원장 거래 등록"} onClose={onClose} closeDisabled={busy}><form className="cash-form" onSubmit={e=>{e.preventDefault();void save();}}><fieldset disabled={busy}><div className="cash-form-grid"><label>일자<input required type="date" min="2000-01-01" max="2100-12-31" value={form.date} onChange={e=>field("date",e.target.value)}/></label><label>구분<select value={form.kind} onChange={e=>field("kind",e.target.value)}>{Object.entries(kinds).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label className="wide">거래처<input required maxLength={200} list="ledger-parties" value={form.counterparty} onChange={e=>field("counterparty",e.target.value)}/><datalist id="ledger-parties">{parties.map(p=><option key={p}>{p}</option>)}</datalist></label><label className="wide">적요<input required maxLength={500} value={form.description} onChange={e=>field("description",e.target.value)}/></label><label>{taxable?"합계금액 (부가세 포함)":"금액"}<input required type="number" min="1" max="999999999999" step="1" value={form.amount} onChange={e=>field("amount",e.target.value)}/></label>{taxable&&<label>부가세<input required type="number" min="0" max={Number(form.amount)||0} step="1" value={form.vat} onChange={e=>field("vat",e.target.value)}/><button type="button" onClick={()=>field("vat",String(Math.floor(Number(form.amount)/11)))}>10% 과세 포함액으로 계산</button></label>}{form.kind==="PURCHASE"&&<label className="cash-check"><input type="checkbox" checked={form.deductible} onChange={e=>field("deductible",e.target.checked)}/>매입세액 공제 대상</label>}</div></fieldset>{taxable&&<p>공급가액 {money(Number(form.amount)-Number(form.vat))} · 면세·영세율 거래는 부가세 0원으로 입력하세요. 수정세금계산서 등 감액 거래는 현재 지원하지 않습니다.</p>}{error&&<p role="alert">{error}</p>}<footer>{row&&<button className="accounting-cancel" disabled={busy} type="button" onClick={()=>{if(window.confirm("이 원장 거래를 취소할까요?"))void save(true);}}>거래 취소</button>}<button className="cash-create" disabled={busy}>{busy?"저장 중…":"저장"}</button></footer></form></CashDialog>;
+}
+
+export function PurchaseBankPicker({row,close,saved}:{row:LedgerRow;close:()=>void;saved:()=>void}) {
+ const path=`/accounting/counterparty-ledger/${row.id}/purchase-bank`;
+ const query=useApiQuery<{id:number;date:string;description:string;amount:number}[]>(path);
+ const [busy,setBusy]=useState(false),[error,setError]=useState("");
+ async function save(bankId:number|null){
+  setBusy(true);
+  try{await api(path,{method:"PUT",body:JSON.stringify({bankId,previousId:row.purchase_bank_id??null})});saved();}
+  catch(e){setError(e instanceof Error?e.message:"저장하지 못했습니다.");setBusy(false);}
+ }
+ return <CashDialog title="매입 세금계산서 · 출금 연결" onClose={close} closeDisabled={busy}>
+  <h3>{row.counterparty} · {money(row.amount)}</h3><p>작성일 {row.date} · 승인번호 {row.purchase_approval}</p>
+  <table className="cash-table"><thead><tr><th>출금일</th><th>적요</th><th>금액</th><th>연결</th></tr></thead><tbody>
+   {query.data?.map(b=><tr key={b.id}><td>{b.date}</td><td>{b.description}</td><td>{money(b.amount)}</td><td><button disabled={busy} onClick={()=>void save(b.id===row.purchase_bank_id?null:b.id)}>{b.id===row.purchase_bank_id?"연결 해제":"선택"}</button></td></tr>)}
+  </tbody></table>{query.data?.length===0&&<p>금액이 일치하는 출금이 없습니다.</p>}{(error||query.error)&&<p role="alert">{error||String(query.error)}</p>}
+ </CashDialog>;
 }

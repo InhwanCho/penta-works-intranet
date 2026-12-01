@@ -131,6 +131,11 @@ public class CounterpartyLedgerService {
                 SELECT a.id,DATE(a.settled_at),p.counterparty,p.title,
                        IF(p.direction='IN','RECEIPT','PAYMENT'),a.allocated_amount,0,NULL
                 FROM plans p JOIN accounting_payment_allocations a ON a.ledger_entry_id=p.id AND a.status='CONFIRMED'
+                WHERE NOT EXISTS (SELECT 1 FROM accounting_counterparty_ledger l WHERE l.purchase_bank_id=a.bank_transaction_id AND l.voided=FALSE)
+                UNION ALL
+                SELECT -b.id,DATE(b.trans_at),l.counterparty,b.description,'PAYMENT',b.withdraw_amount,0,NULL
+                FROM accounting_counterparty_ledger l JOIN accounting_bank_transactions b ON b.id=l.purchase_bank_id
+                WHERE l.voided=FALSE AND l.kind='PURCHASE'
                 UNION ALL
                 SELECT -b.id,DATE(b.trans_at),i.customer_name,i.description,'RECEIPT',b.deposit_amount,0,NULL
                 FROM standalone_receipts b JOIN standalone_invoices i ON i.id=b.invoice_id
@@ -139,15 +144,36 @@ public class CounterpartyLedgerService {
                 ledgerPartyKey("p.counterparty","''"),ledgerPartyKey("b.description","''"),
                 ledgerPartyKey("b.counterparty_text","''"));
 
+    private static final String PURCHASE_BANK_FROM="""
+        FROM accounting_counterparty_ledger l JOIN accounting_bank_transactions b ON b.withdraw_amount=l.amount
+        JOIN accounting_bank_accounts ba ON ba.id=b.bank_account_id AND ba.currency='KRW'
+        WHERE l.id=? AND l.kind='PURCHASE' AND l.purchase_approval IS NOT NULL AND l.voided=FALSE
+          AND b.classification NOT IN ('INTERNAL_TRANSFER','CARD_PAYMENT','FINANCING')
+          AND NOT EXISTS (SELECT 1 FROM accounting_counterparty_ledger used WHERE used.purchase_bank_id=b.id AND used.id<>l.id)
+        """;
+    public Object purchaseInvoices(java.time.YearMonth month){
+        return jdbc.queryForList("SELECT id,DATE_FORMAT(entry_date,'%Y-%m-%d') date,counterparty,amount,vat,purchase_approval,purchase_bank_id FROM accounting_counterparty_ledger WHERE kind='PURCHASE' AND purchase_approval IS NOT NULL AND voided=FALSE AND entry_date>=? AND entry_date<? ORDER BY entry_date DESC,id DESC",month.atDay(1),month.plusMonths(1).atDay(1));
+    }
+    public Object purchaseCandidates(long id){
+        return jdbc.queryForList("SELECT b.id,DATE_FORMAT(b.trans_at,'%Y-%m-%d') date,b.description,b.withdraw_amount amount "+PURCHASE_BANK_FROM+" ORDER BY ABS(DATEDIFF(b.trans_at,l.entry_date)),b.id",id);
+    }
+    @Transactional
+    public void linkPurchase(long id,Long bank,Long previous,long user){
+        if(bank!=null && jdbc.queryForList("SELECT b.id "+PURCHASE_BANK_FROM+" AND b.id=? FOR UPDATE",id,bank).isEmpty())
+            throw new IllegalArgumentException("연결 가능한 출금을 선택해주세요.");
+        if(jdbc.update("UPDATE accounting_counterparty_ledger SET purchase_bank_id=?,updated_by=?,version=version+1 WHERE id=? AND purchase_bank_id <=> ? AND voided=FALSE AND kind='PURCHASE' AND purchase_approval IS NOT NULL",bank,user,id,previous)!=1)
+            throw new IllegalArgumentException("연결 상태가 변경되었습니다. 다시 조회해주세요.");
+    }
+
     private List<Map<String,Object>> manualRows(LocalDate from,LocalDate to) {
-        return jdbc.queryForList("SELECT l.id,DATE_FORMAT(entry_date,'%Y-%m-%d') date,counterparty,kind,description,amount,vat,deductible,l.version,l.invoice_id,i.status invoice_status,i.nts_state,i.deleted_at IS NOT NULL invoice_deleted FROM accounting_counterparty_ledger l LEFT JOIN accounting_tax_invoices i ON i.id=l.invoice_id WHERE voided=FALSE AND entry_date>=? AND entry_date<? ORDER BY entry_date,l.id",from,to);
+        return jdbc.queryForList("SELECT l.id,DATE_FORMAT(entry_date,'%Y-%m-%d') date,counterparty,kind,description,amount,vat,deductible,l.purchase_approval,l.purchase_bank_id,l.version,l.invoice_id,i.status invoice_status,i.nts_state,i.deleted_at IS NOT NULL invoice_deleted FROM accounting_counterparty_ledger l LEFT JOIN accounting_tax_invoices i ON i.id=l.invoice_id WHERE voided=FALSE AND entry_date>=? AND entry_date<? ORDER BY entry_date,l.id",from,to);
     }
 
     private List<Map<String,Object>> planRows(LocalDate from,LocalDate to) {
         return jdbc.queryForList(PLAN_ENTRIES+"""
             SELECT e.id,DATE_FORMAT(e.entry_date,'%Y-%m-%d') date,e.counterparty,e.description,e.kind,e.amount,e.vat,
                    e.invoice_id,i.status invoice_status,i.nts_state,i.deleted_at IS NOT NULL invoice_deleted,
-                   COALESCE(l.deductible,0) deductible,
+                   COALESCE(l.deductible,0) deductible,l.purchase_approval,l.purchase_bank_id,
                    EXISTS (SELECT 1 FROM eligible_plans p WHERE p.id=e.id AND p.invoice_id=e.invoice_id AND e.kind='SALE') invoice_link_saved
             FROM entries e LEFT JOIN accounting_tax_invoices i ON i.id=e.invoice_id
             LEFT JOIN accounting_counterparty_ledger l ON e.kind='PURCHASE' AND l.id=e.id
