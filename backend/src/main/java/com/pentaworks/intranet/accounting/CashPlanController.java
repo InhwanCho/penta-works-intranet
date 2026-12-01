@@ -66,6 +66,7 @@ public class CashPlanController {
     @PostMapping("/bank-transactions/{id}/review") public void bankReview(@PathVariable long id,@RequestBody CashPlanService.BankReviewInput input,Authentication auth) { service.confirmBankWithoutPlan(id,input,accounting.user(auth.getName())); }
     @GetMapping("/bank-hints") public Object bankHints(@RequestParam java.util.List<Long> ids) { return service.bankHints(ids); }
     public record Transfer(long withdrawalId,long depositId,BigDecimal fee) {}
+    @GetMapping("/transfers") public Object transfers(@RequestParam LocalDate from,@RequestParam LocalDate to) { return service.transfers(from,to); }
     @PostMapping("/transfers") public void transfer(@RequestBody Transfer input,Authentication auth) { service.transfer(input,accounting.user(auth.getName())); }
     @PostMapping("/transfers/{id}/void") public void undoTransfer(@PathVariable long id,Authentication auth) { service.undoTransfer(id,accounting.user(auth.getName())); }
 }

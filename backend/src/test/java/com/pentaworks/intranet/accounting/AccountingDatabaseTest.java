@@ -424,6 +424,32 @@ class AccountingDatabaseTest {
         cash.allocate(plan,new CashPlanController.Allocation(out,new java.math.BigDecimal("100"),0,UUID.randomUUID().toString()),1);
         assertThrows(IllegalArgumentException.class,()->cash.transfer(new CashPlanController.Transfer(out,in,new java.math.BigDecimal("500")),1));
     }
+    @Test void findsAndClassifiesCompanyNameTransfersWithFee() {
+        service.refreshAccounts(List.of(
+            new BarobillClient.RemoteAccount("HANA","하나은행","1234567890","하나 테스트",false),
+            new BarobillClient.RemoteAccount("IBK","기업은행","0987654321","기업 테스트",false)),1);
+        long hana=jdbc.queryForObject("SELECT id FROM accounting_bank_accounts WHERE bank_code='HANA'",Long.class);
+        long ibk=jdbc.queryForObject("SELECT id FROM accounting_bank_accounts WHERE bank_code='IBK'",Long.class);
+        var from=LocalDate.of(2026,11,1);
+        var to=LocalDate.of(2026,11,30);
+        jdbc.update("INSERT INTO accounting_bank_transactions(bank_account_id,trans_ref_key,trans_at,withdraw_amount,description,raw_payload) VALUES(?,'old-out','2026-11-27 11:16:00',30000500,'자금이체기업은행','{}')",hana);
+        jdbc.update("INSERT INTO accounting_bank_transactions(bank_account_id,trans_ref_key,trans_at,deposit_amount,description,raw_payload) VALUES(?,'old-in','2026-11-27 11:16:01',30000000,'(주)펜타웍스','{}')",ibk);
+        var cash=cash();
+        var candidate=cash.transfers(from,to).get(0);
+        assertEquals(new java.math.BigDecimal("500.00"),candidate.get("fee"));
+        assertEquals(0,((Number)candidate.get("confirmed")).intValue());
+        cash.transfer(new CashPlanController.Transfer(((Number)candidate.get("withdrawal_id")).longValue(),((Number)candidate.get("deposit_id")).longValue(),new java.math.BigDecimal("500")),1);
+        assertEquals(1,((Number)cash.transfers(from,to).get(0).get("confirmed")).intValue());
+        assertEquals(List.of(),cash.review(from,to).get("unlinked"));
+
+        service.importBank(hana,"1234567890",from,to,List.of(Map.of("BankAccountNum","1234567890",
+            "TransRefKey","new-out","TransDT","20261128100000","Withdraw","2000500","Deposit","0","TransRemark1","자금이체기업은행")),1);
+        service.importBank(ibk,"0987654321",from,to,List.of(Map.of("BankAccountNum","0987654321",
+            "TransRefKey","new-in","TransDT","20261128100001","Withdraw","0","Deposit","2000000","TransRemark1","(주)펜타웍스")),1);
+        assertEquals(4,jdbc.queryForObject("SELECT COUNT(*) FROM accounting_bank_transactions WHERE classification='INTERNAL_TRANSFER'",Integer.class));
+        assertEquals(2,cash.transfers(from,to).size());
+        assertEquals(List.of(),cash.review(from,to).get("unlinked"));
+    }
     @Test void simultaneousAllocationsCannotOverspendOneBankTransaction() throws Exception {
         var cash=cash();long account=cashAccount();
         long a=createdId(cash.create(plan(UUID.randomUUID().toString(),account,1,null,new java.math.BigDecimal("500"),0),1));

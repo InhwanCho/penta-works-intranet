@@ -473,37 +473,74 @@ public class CashPlanService {
         if(issuer==null)return;
         if(jdbc.queryForObject("SELECT COUNT(*) FROM accounting_cash_plans p JOIN accounting_ledger_entries e ON e.id=p.ledger_entry_id WHERE p.card_issuer=? AND p.billing_month=? AND e.status<>'VOID' AND (? IS NULL OR e.id<>?)",Integer.class,issuer,month,except,except)>0)throw new IllegalArgumentException("해당 카드사의 결제월 청구 계획이 이미 있습니다. 기존 계획을 수정해주세요.");
     }
-    // Include already-classified rows when counting peers so they cannot make an ambiguous match look unique.
-    private List<Map<String,Object>> transferPeers(long id) {
-        return jdbc.queryForList("""
-            SELECT b.id,b.deposit_amount FROM accounting_bank_transactions a
-            JOIN accounting_bank_accounts aa ON aa.id=a.bank_account_id
-            JOIN accounting_bank_transactions b ON b.bank_account_id<>a.bank_account_id
-              AND b.trans_at BETWEEN a.trans_at - INTERVAL 2 MINUTE AND a.trans_at + INTERVAL 2 MINUTE
-              AND ((a.withdraw_amount>0 AND a.withdraw_amount=b.deposit_amount) OR (a.deposit_amount>0 AND a.deposit_amount=b.withdraw_amount))
-            JOIN accounting_bank_accounts ba ON ba.id=b.bank_account_id
-            WHERE a.id=? AND aa.currency='KRW' AND ba.currency='KRW'
-              AND ((aa.bank_name='기업은행' AND ba.bank_name='하나은행' AND a.description='자금이체하나은행' AND b.description='자금이체기업은행')
-                OR (aa.bank_name='하나은행' AND ba.bank_name='기업은행' AND a.description='자금이체기업은행' AND b.description='자금이체하나은행'))
-            """,id);
+    private static final String TRANSFER_CANDIDATE_JOINS = """
+        FROM accounting_bank_transactions w
+        JOIN accounting_bank_accounts wa ON wa.id=w.bank_account_id AND wa.currency='KRW'
+        JOIN accounting_bank_accounts da ON da.id<>wa.id AND da.currency='KRW'
+          AND ((wa.bank_name='기업은행' AND da.bank_name='하나은행' AND w.description='자금이체하나은행')
+            OR (wa.bank_name='하나은행' AND da.bank_name='기업은행' AND w.description='자금이체기업은행'))
+        JOIN accounting_bank_transactions d ON d.bank_account_id=da.id
+          AND d.trans_at BETWEEN w.trans_at - INTERVAL 2 MINUTE AND w.trans_at + INTERVAL 2 MINUTE
+          AND d.deposit_amount>0 AND w.withdraw_amount>0
+          AND ((w.withdraw_amount=d.deposit_amount AND d.description=CONCAT('자금이체',wa.bank_name))
+            OR (d.description IN ('(주)펜타웍스','㈜펜타웍스') AND w.withdraw_amount-d.deposit_amount IN (0,500)))
+        """;
+    private static String eligibleTransfer(String side) {
+        return """
+            %1$s.linked_transaction_id IS NULL AND %1$s.classification IN ('UNCLASSIFIED','NORMAL')
+            AND %1$s.reviewed_without_plan=FALSE
+            AND NOT EXISTS (SELECT 1 FROM accounting_payment_allocations x WHERE x.bank_transaction_id=%1$s.id AND x.status='CONFIRMED')
+            AND NOT EXISTS (SELECT 1 FROM accounting_ledger_entries e WHERE e.source_bank_transaction_id=%1$s.id AND e.status<>'VOID')
+            """.formatted(side);
+    }
+    private static final String TRANSFER_COLUMNS = """
+        w.id withdrawal_id,d.id deposit_id,w.trans_at withdrawal_at,d.trans_at deposit_at,
+        wa.alias withdrawal_account,da.alias deposit_account,w.description withdrawal_memo,d.description deposit_memo,
+        w.withdraw_amount withdrawal_amount,d.deposit_amount deposit_amount
+        """;
+    public List<Map<String,Object>> transfers(LocalDate from,LocalDate to) {
+        requireReady();BarobillClient.checkDates(from,to);
+        return clean(jdbc.queryForList("""
+            WITH candidates AS (
+                SELECT %s,w.withdraw_amount-d.deposit_amount fee,FALSE confirmed,
+                  (%s AND %s) eligible,
+                  COUNT(*) OVER (PARTITION BY w.id) withdrawal_matches,
+                  COUNT(*) OVER (PARTITION BY d.id) deposit_matches
+                %s
+                WHERE w.trans_at>=? AND w.trans_at<?
+            )
+            SELECT %s,w.transfer_fee fee,TRUE confirmed
+            FROM accounting_bank_transactions w
+            JOIN accounting_bank_transactions d ON d.id=w.linked_transaction_id AND d.linked_transaction_id=w.id
+            JOIN accounting_bank_accounts wa ON wa.id=w.bank_account_id
+            JOIN accounting_bank_accounts da ON da.id=d.bank_account_id
+            WHERE w.classification='INTERNAL_TRANSFER' AND w.withdraw_amount>0 AND w.trans_at>=? AND w.trans_at<?
+            UNION ALL
+            SELECT withdrawal_id,deposit_id,withdrawal_at,deposit_at,withdrawal_account,deposit_account,
+                withdrawal_memo,deposit_memo,withdrawal_amount,deposit_amount,fee,confirmed
+            FROM candidates
+            WHERE eligible AND withdrawal_matches=1 AND deposit_matches=1 AND withdrawal_at>=? AND withdrawal_at<?
+            ORDER BY withdrawal_at DESC,withdrawal_id DESC
+            """.formatted(TRANSFER_COLUMNS,eligibleTransfer("w"),eligibleTransfer("d"),
+                TRANSFER_CANDIDATE_JOINS,TRANSFER_COLUMNS),
+            from.minusDays(1),to.plusDays(2),from,to.plusDays(1),from,to.plusDays(1)));
+    }
+    // Include classified rows when counting matches so they cannot make an ambiguous pair look unique.
+    private List<Map<String,Object>> transferPeers(long id,String side) {
+        return jdbc.queryForList("SELECT w.id withdrawal_id,d.id deposit_id,w.withdraw_amount-d.deposit_amount fee "
+            +TRANSFER_CANDIDATE_JOINS+" WHERE "+side+".id=?",id);
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
-    public void matchInternalTransfer(long id,long user) {
-        var peers=transferPeers(id);
+    public void matchInternalTransfer(long id,boolean withdrawal,long user) {
+        var peers=transferPeers(id,withdrawal?"w":"d");
         if(peers.size()!=1)return;
         var peer=peers.get(0);
-        long peerId=number(peer.get("id"));
-        if(transferPeers(peerId).size()!=1)return;
-        var eligible=jdbc.queryForList("""
-            SELECT t.id FROM accounting_bank_transactions t WHERE t.id IN (?,?)
-              AND t.linked_transaction_id IS NULL AND t.classification IN ('UNCLASSIFIED','NORMAL') AND t.reviewed_without_plan=FALSE
-              AND NOT EXISTS (SELECT 1 FROM accounting_payment_allocations x WHERE x.bank_transaction_id=t.id AND x.status='CONFIRMED')
-              AND NOT EXISTS (SELECT 1 FROM accounting_ledger_entries e WHERE e.source_bank_transaction_id=t.id AND e.status<>'VOID')
-            ORDER BY t.id FOR UPDATE
-            """,id,peerId);
+        long out=number(peer.get("withdrawal_id")),in=number(peer.get("deposit_id"));
+        if(transferPeers(withdrawal?in:out,withdrawal?"d":"w").size()!=1)return;
+        var eligible=jdbc.queryForList("SELECT t.id FROM accounting_bank_transactions t WHERE t.id IN (?,?) AND "
+            +eligibleTransfer("t")+" ORDER BY t.id FOR UPDATE",out,in);
         if(eligible.size()!=2)return;
-        boolean peerIsDeposit=money(peer,"deposit_amount").signum()>0;
-        transfer(new CashPlanController.Transfer(peerIsDeposit?id:peerId,peerIsDeposit?peerId:id,BigDecimal.ZERO),user);
+        transfer(new CashPlanController.Transfer(out,in,money(peer,"fee")),user);
     }
     @Transactional(isolation=Isolation.READ_COMMITTED) public void transfer(CashPlanController.Transfer input,long user) {
         requireReady();

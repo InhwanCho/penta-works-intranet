@@ -190,6 +190,7 @@ public class AccountingService {
         });
     }
     public String accountNumber(long id){requireSchema();var account=jdbc.queryForMap("SELECT account_num_encrypted,currency,active FROM accounting_bank_accounts WHERE id=?",id);if(!"KRW".equals(account.get("currency")))throw new IllegalArgumentException("현재 계좌조회는 원화 계좌를 지원합니다.");if(!Boolean.parseBoolean(String.valueOf(account.get("active"))) && !"1".equals(String.valueOf(account.get("active"))))throw new IllegalArgumentException("비활성 계좌입니다.");return crypto.decrypt(String.valueOf(account.get("account_num_encrypted")));}
+    private static final Set<String> TRANSFER_REMARKS = Set.of("자금이체하나은행","자금이체기업은행","(주)펜타웍스","㈜펜타웍스");
     public Map<String,Object> importBank(long id,String number,LocalDate from,LocalDate to,List<Map<String,String>> rows,long user) {
         requireSchema();BarobillClient.checkDates(from,to);
         // Validate the complete remote result before acquiring any write locks.
@@ -206,9 +207,9 @@ public class AccountingService {
             Map<String,Object> f=new LinkedHashMap<>();f.put("trans_ref_key",key);f.put("trans_at",at);f.put("deposit_amount",deposit);f.put("withdraw_amount",withdraw);f.put("balance_after",CardExcelParser.money(raw.get("Balance"),true));f.put("description",raw.getOrDefault("TransRemark1",""));f.put("counterparty_text",raw.getOrDefault("TransRemark2",""));f.put("raw_payload",json(safeRaw));parsed.add(f);
         }
         return transaction.execute(tx->{
-            boolean hasTransferRemarks=parsed.stream().anyMatch(row -> Set.of("자금이체하나은행","자금이체기업은행").contains(row.get("description")));
+            boolean hasTransferRemarks=parsed.stream().anyMatch(row -> TRANSFER_REMARKS.contains(row.get("description")));
             if (hasTransferRemarks) jdbc.queryForMap("SELECT version FROM schema_migrations WHERE version='029_bank_review' FOR UPDATE");
-            List<Long> newTransfers=new ArrayList<>();
+            Map<Long,Boolean> newTransfers=new LinkedHashMap<>();
             String bankCode=jdbc.queryForObject("SELECT bank_code FROM accounting_bank_accounts WHERE id=? FOR UPDATE",String.class,id);
             Set<Object> keys=new HashSet<>();int added=0,updated=0,unchanged=0;
             for(var f:parsed) {
@@ -230,12 +231,12 @@ public class AccountingService {
                         insert.put("review_version",1);
                     }
                     insert("accounting_bank_transactions",insert);added++;
-                    if (Set.of("자금이체하나은행","자금이체기업은행").contains(f.get("description")))
-                        newTransfers.add(jdbc.queryForObject("SELECT LAST_INSERT_ID()",Long.class));
+                    if (TRANSFER_REMARKS.contains(f.get("description")))
+                        newTransfers.put(jdbc.queryForObject("SELECT LAST_INSERT_ID()",Long.class),((BigDecimal)f.get("withdraw_amount")).signum()>0);
                 }
                 else{update("accounting_bank_transactions",f,old.get("id"));jdbc.update("UPDATE accounting_bank_transactions SET last_imported_at=CURRENT_TIMESTAMP(6) WHERE id=?",old.get("id"));audit(user,"UPDATE","ACCOUNTING_BANK",old.get("id"),withoutRaw(old),compare);updated++;}
             }
-            for(long transferId:newTransfers) cashPlans.matchInternalTransfer(transferId,user);
+            newTransfers.forEach((transferId,withdrawal)->cashPlans.matchInternalTransfer(transferId,withdrawal,user));
             Map<String,Object> result=Map.of("total",rows.size(),"inserted",added,"updated",updated,"unchanged",unchanged);
             jdbc.update("UPDATE accounting_bank_accounts SET last_sync_at=CURRENT_TIMESTAMP(6),last_sync_error=NULL WHERE id=?",id);
             audit(user,"CREATE","ACCOUNTING_BANK_SYNC",id,null,result);return result;

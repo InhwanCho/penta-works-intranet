@@ -6,6 +6,7 @@ import Link from "next/link";
 const TaxInvoices = dynamic(() => import("./tax-invoices").then(m => m.TaxInvoices));
 const AccountingTransactions = dynamic(() => import("./accounting-transactions").then(m => m.AccountingTransactions));
 const VendorWorkTracking = dynamic(() => import("./vendor-work-tracking").then(m => m.VendorWorkTracking));
+const BankTransfers = dynamic(() => import("./bank-transfers").then(m => m.BankTransfers));
 const CashWorkspace = dynamic(() => import("./cash-workspace").then(m => m.CashWorkspace));
 
 const ExecutionReview = dynamic(() => import("./execution-review").then(m => m.ExecutionReview));
@@ -31,19 +32,21 @@ function CardWorkspace() {
 
 function BankWorkspace() {
   const active = useOfficeTabActive();
-  const [tab, setTab] = useState<"transactions" | "vendors" | "oneOff">("transactions");
+  const [tab, setTab] = useState<"transactions" | "vendors" | "oneOff" | "transfer">("transactions");
   return <section className="accounting-office cash-workspace">
     <header className="accounting-section-head"><h2>은행거래</h2><Link className="accounting-back" href="/accounting/plans">입출금 확인 →</Link></header>
     <div className="cash-segment" aria-label="은행거래 조회 구분">
       <button type="button" className={tab==="transactions" ? "selected" : ""} aria-pressed={tab==="transactions"} onClick={() => setTab("transactions")}>은행거래 내역</button>
       <button type="button" className={tab==="vendors" ? "selected" : ""} aria-pressed={tab==="vendors"} onClick={() => setTab("vendors")}>업체별 작업·배송비</button>
       <button type="button" className={tab==="oneOff" ? "selected" : ""} aria-pressed={tab==="oneOff"} onClick={() => setTab("oneOff")}>일회성 거래</button>
+      <button type="button" className={tab==="transfer" ? "selected" : ""} aria-pressed={tab==="transfer"} onClick={() => setTab("transfer")}>내부이체</button>
     </div>
     <div hidden={tab!=="transactions"}><AccountingTransactions compactHeader active={active && tab==="transactions"} /></div>
     <div hidden={tab!=="vendors"}><VendorWorkTracking active={active && tab==="vendors"} /></div>
     <div hidden={tab!=="oneOff"}>
       <AccountingTransactions compactHeader oneOff active={active && tab==="oneOff"} />
     </div>
+    <div hidden={tab!=="transfer"}><BankTransfers active={active && tab==="transfer"} /></div>
   </section>;
 }
 
