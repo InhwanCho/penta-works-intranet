@@ -66,12 +66,21 @@ public class CounterpartyLedgerService {
                 SELECT -i.id,i.write_date,i.customer_name,JSON_UNQUOTE(JSON_EXTRACT(i.document_json,'$.items[0].name')),
                        'SALE',i.total_amount,i.tax_amount,i.id
                 FROM accounting_tax_invoices i
-                WHERE i.environment='hometax' AND i.status='ISSUED' AND i.deleted_at IS NULL
+                WHERE i.status='ISSUED' AND i.deleted_at IS NULL
+                  AND (i.environment='hometax' OR EXISTS (
+                      SELECT 1 FROM accounting_bank_transactions b WHERE b.review_invoice_id=i.id AND b.reviewed_without_plan=TRUE))
+                  AND NOT EXISTS (SELECT 1 FROM accounting_counterparty_ledger l WHERE l.invoice_id=i.id AND l.voided=FALSE)
                   AND NOT EXISTS (SELECT 1 FROM plans p WHERE p.invoice_id=i.id)
                 UNION ALL
                 SELECT a.id,DATE(a.settled_at),p.counterparty,p.title,
                        IF(p.direction='IN','RECEIPT','PAYMENT'),a.allocated_amount,0,NULL
                 FROM plans p JOIN accounting_payment_allocations a ON a.ledger_entry_id=p.id AND a.status='CONFIRMED'
+                UNION ALL
+                SELECT -b.id,DATE(b.trans_at),i.customer_name,
+                       JSON_UNQUOTE(JSON_EXTRACT(i.document_json,'$.items[0].name')),
+                       'RECEIPT',b.deposit_amount,0,NULL
+                FROM accounting_bank_transactions b JOIN accounting_tax_invoices i ON i.id=b.review_invoice_id
+                WHERE b.reviewed_without_plan=TRUE AND i.status='ISSUED' AND i.deleted_at IS NULL
             )
             """;
 
@@ -97,7 +106,7 @@ public class CounterpartyLedgerService {
             """,from,to);
     }
 
-    private static String partyKey(String name,String address) {
+    static String partyKey(String name,String address) {
         String normalized=name.replaceAll("\\s+","").toLowerCase(Locale.ROOT);
         return switch(normalized) {
             case "백산의료재단(k마디)" -> "백산의료재단";
@@ -141,6 +150,7 @@ public class CounterpartyLedgerService {
               AND NOT EXISTS (SELECT 1 FROM accounting_tax_invoices c WHERE c.original_id=i.id AND c.status='ISSUED')
               AND NOT EXISTS (SELECT 1 FROM accounting_cash_plans p WHERE p.invoice_id=i.id)
               AND NOT EXISTS (SELECT 1 FROM accounting_counterparty_ledger l WHERE l.invoice_id=i.id AND l.voided=FALSE)
+              AND NOT EXISTS (SELECT 1 FROM accounting_bank_transactions b WHERE b.review_invoice_id=i.id)
             """,from,to);
         var matches=new HashMap<MatchKey,List<InvoiceRecommendation>>();
         for(var invoice:invoices) {
@@ -225,6 +235,8 @@ public class CounterpartyLedgerService {
     public void linkInvoice(long id,boolean plans,Long invoice,Long previous,long user) {
         if(invoice!=null && jdbc.queryForList("SELECT id FROM accounting_tax_invoices WHERE id=? AND status='ISSUED' AND deleted_at IS NULL AND environment<>'test' FOR UPDATE",Long.class,invoice).isEmpty())
             throw new IllegalArgumentException("운영 환경에서 발급한 세금계산서를 선택해주세요.");
+        if(invoice!=null && jdbc.queryForObject("SELECT COUNT(*) FROM accounting_bank_transactions WHERE review_invoice_id=?",Integer.class,invoice)>0)
+            throw new IllegalArgumentException("계획 없는 입금에 연결된 세금계산서입니다.");
         String update=plans
             ? "UPDATE accounting_cash_plans p JOIN accounting_ledger_entries e ON e.id=p.ledger_entry_id SET p.invoice_id=? WHERE e.id=? AND e.direction='IN' AND e.status<>'VOID' AND p.invoice_id <=> ?"
             : "UPDATE accounting_counterparty_ledger SET invoice_id=?,version=version+1 WHERE id=? AND kind='SALE' AND voided=FALSE AND invoice_id <=> ?";

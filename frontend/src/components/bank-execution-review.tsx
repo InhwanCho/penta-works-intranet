@@ -12,9 +12,10 @@ import { AccountingLoader } from "./loading-indicator";
 import { TableColumnFilter, emptyColumnFilter } from "./table-column-filter";
 
 type BankReviewData = {
+  invoices?: { id: number; write_date: string; customer_name: string; total_amount: number }[];
   suggestedWorkDate?: string;
   suggestedReviewNote?: string;
-  transaction: { id: number; available: number; trans_at: string; description: string; deposit_amount: number; withdraw_amount: number; account_name: string; reviewed_without_plan: boolean; review_version: number; review_note: string; reviewed_at: string | null; classification: string };
+  transaction: { id: number; available: number; trans_at: string; description: string; deposit_amount: number; withdraw_amount: number; account_name: string; reviewed_without_plan: boolean; review_version: number; review_note: string; reviewed_at: string | null; review_invoice_id?: number | null; classification: string };
   plans: (CashPlan & { linked_amount: number; recommended: boolean; match_reason: string; reversal: boolean })[];
 };
 export function BankExecutionReview({ id, date, onCompleted }: { id: number; date: string; onCompleted: () => void }) {
@@ -24,6 +25,7 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
   const [plannedDate, setPlannedDate] = useState(emptyColumnFilter);
   const [amount, setAmount] = useState(emptyColumnFilter);
   const [selected, setSelected] = useState<CashPlan | null>(null);
+  const [invoiceId, setInvoiceId] = useState("");
   const [noteOverride, setNoteOverride] = useState<string | null>(null);
   const [workDateOverride, setWorkDateOverride] = useState<string | null>(null);
   const [withoutPlanOpen, setWithoutPlanOpen] = useState(false);
@@ -36,14 +38,14 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
   const bank = data.data?.transaction;
   const suggestedDate = data.data?.suggestedWorkDate ?? "";
   const workDate = workDateOverride ?? suggestedDate;
-  const suggestedNote = data.data?.suggestedReviewNote ?? "";
+  const suggestedNote = invoiceId ? "세금계산서와 일치하는 일회성 수금" : data.data?.suggestedReviewNote ?? "";
   const note = noteOverride ?? suggestedNote;
   const notePrefix = workDate ? `작업·배송일 ${workDate} · ` : "";
   const reviewNote = notePrefix + note.trim();
   async function confirm(confirmed: boolean) {
     if (!bank || busy || (confirmed && (!note.trim() || reviewNote.length > 1000))) return;
     setBusy(true); setError("");
-    try { await api(path, { method: "POST", body: JSON.stringify({ confirmed, note: confirmed ? reviewNote : bank.review_note, version: bank.review_version, amount: Number(bank.deposit_amount) + Number(bank.withdraw_amount) }) }); await data.refetch(); }
+    try { await api(path, { method: "POST", body: JSON.stringify({ confirmed, note: confirmed ? reviewNote : bank.review_note, version: bank.review_version, amount: Number(bank.deposit_amount) + Number(bank.withdraw_amount), ...(confirmed && invoiceId ? { invoiceId: Number(invoiceId) } : {}) }) }); if (!confirmed) setInvoiceId(""); await data.refetch(); }
     catch(e) { setError(e instanceof Error ? e.message : "저장하지 못했습니다."); } finally { setBusy(false); }
   }
   if (selected && bank) return <><button type="button" className="bank-execution-back" onClick={e => { if (!e.currentTarget.parentElement?.querySelector('form[aria-busy="true"]')) setSelected(null); }}>← 거래의 계획 목록으로</button><ExecutionEditor key={selected.id} plan={selected} initialTransaction={bank} onCompleted={onCompleted} /></>;
@@ -60,9 +62,9 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
   const filtered = search || plannedDate.from || plannedDate.to || amount.from || amount.to;
   return <div className="cash-match">
     {data.isLoading && <AccountingLoader label="연결할 계획을 찾는 중" />}{data.isError && <p role="alert" className="cash-error">{data.error.message}</p>}
-    {bank && <><div className="cash-match-summary"><strong>{bank.description || "은행거래"}</strong><span>{minute(bank.trans_at)} · {bank.account_name} · {Number(bank.deposit_amount) ? "입금" : "출금"} {money(Number(bank.deposit_amount) + Number(bank.withdraw_amount))}</span><small>미연결 금액 {money(bank.available)}</small></div>
+    {bank && <><div className="cash-match-summary"><strong>{bank.description || "은행거래"}</strong><span>{minute(bank.trans_at)} · {bank.account_name} · {Number(bank.deposit_amount) ? "입금" : "출금"} {money(Number(bank.deposit_amount) + Number(bank.withdraw_amount))}</span>{!bank.reviewed_without_plan && <small>미연결 금액 {money(bank.available)}</small>}</div>
     {error && <p role="alert" className="cash-error">{error}</p>}
-    {bank.reviewed_without_plan ? <form aria-busy={busy} onSubmit={e => e.preventDefault()}><p role="status">계획 없는 거래로 확인 완료했습니다.</p><p>{bank.review_note} · {minute(bank.reviewed_at)}</p><button disabled={busy || data.isFetching} onClick={() => void confirm(false)}>확인 해제 · 계획에 연결하기</button></form> : <>
+    {bank.reviewed_without_plan ? <form aria-busy={busy} onSubmit={e => e.preventDefault()}><p role="status">계획 없는 거래로 확인 완료했습니다.</p><p>{bank.review_note} · {minute(bank.reviewed_at)}</p>{bank.review_invoice_id && <p><Link href={`/accounting/tax-invoices/${bank.review_invoice_id}`}>연결된 세금계산서 보기</Link> · 거래처 원장에 수금 반영</p>}<button disabled={busy || data.isFetching} onClick={() => void confirm(false)}>확인 해제 · 계획에 연결하기</button></form> : <>
       {Number(bank.available) === Number(bank.deposit_amount) + Number(bank.withdraw_amount) && bank.classification !== "INTERNAL_TRANSFER" &&
         <div className="bank-no-plan">
           <button type="button" className="bank-no-plan-toggle" aria-expanded={withoutPlanOpen} aria-controls={withoutPlanId}
@@ -72,6 +74,15 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
           <div id={withoutPlanId} className="bank-no-plan-panel" data-open={withoutPlanOpen} inert={!withoutPlanOpen}>
             <div className="bank-no-plan-content">
               <form aria-busy={busy} onSubmit={event => { event.preventDefault(); void confirm(true); }}>
+                {Number(bank.deposit_amount)>0 && !!data.data?.invoices?.length && <label>매출 세금계산서
+                  <select value={invoiceId} onChange={event => setInvoiceId(event.target.value)} disabled={busy}>
+                    <option value="">선택 안 함</option>
+                    {data.data.invoices.map(invoice => <option key={invoice.id} value={invoice.id}>
+                      {invoice.write_date} · {invoice.customer_name} · {money(invoice.total_amount)}
+                    </option>)}
+                  </select>
+                  {invoiceId && <small>확인하면 거래처 원장에 수금으로 기록됩니다.</small>}
+                </label>}
                 <label>작업·배송일 (선택)<input type="date" value={workDate} onChange={event => setWorkDateOverride(event.target.value)} disabled={busy} /></label>
                 <p className="cash-muted">{suggestedDate && workDateOverride === null
                   ? "은행 적요에서 읽은 날짜입니다. 실제 작업·배송일과 다르면 수정하세요."
