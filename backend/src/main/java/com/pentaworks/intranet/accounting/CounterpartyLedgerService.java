@@ -129,9 +129,9 @@ public class CounterpartyLedgerService {
                 FROM standalone_invoices i
                 UNION ALL
                 SELECT a.id,DATE(a.settled_at),p.counterparty,p.title,
-                       IF(p.direction='IN','RECEIPT','PAYMENT'),a.allocated_amount,0,NULL
+                       'RECEIPT',a.allocated_amount,0,NULL
                 FROM plans p JOIN accounting_payment_allocations a ON a.ledger_entry_id=p.id AND a.status='CONFIRMED'
-                WHERE NOT EXISTS (SELECT 1 FROM accounting_counterparty_ledger l WHERE l.purchase_bank_id=a.bank_transaction_id AND l.voided=FALSE)
+                WHERE p.direction='IN'
                 UNION ALL
                 SELECT -b.id,DATE(b.trans_at),l.counterparty,b.description,'PAYMENT',b.withdraw_amount,0,NULL
                 FROM accounting_counterparty_ledger l JOIN accounting_bank_transactions b ON b.id=l.purchase_bank_id
