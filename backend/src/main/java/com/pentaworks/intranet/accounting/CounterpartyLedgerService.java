@@ -118,9 +118,12 @@ public class CounterpartyLedgerService {
                 WHERE m.invoice_count=1 AND m.receipt_count=1
             ), entries AS (
                 SELECT p.id,COALESCE(i.write_date,p.planned_date) entry_date,p.counterparty,p.title description,
-                       IF(p.direction='IN','SALE','PURCHASE') kind,COALESCE(i.total_amount,p.amount) amount,
-                       COALESCE(i.tax_amount,FLOOR(p.amount/11)) vat,p.document_id invoice_id
-                FROM plans p LEFT JOIN invoices i ON i.id=p.document_id
+                       'SALE' kind,COALESCE(i.total_amount,p.amount) amount,
+                       COALESCE(i.tax_amount,0) vat,p.document_id invoice_id
+                FROM plans p LEFT JOIN invoices i ON i.id=p.document_id WHERE p.direction='IN'
+                UNION ALL
+                SELECT l.id,l.entry_date,l.counterparty,l.description,'PURCHASE',l.amount,l.vat,NULL
+                FROM accounting_counterparty_ledger l WHERE l.kind='PURCHASE' AND l.purchase_approval IS NOT NULL AND l.voided=FALSE
                 UNION ALL
                 SELECT -i.id,i.write_date,i.customer_name,i.description,'SALE',i.total_amount,i.tax_amount,i.id
                 FROM standalone_invoices i
@@ -142,12 +145,14 @@ public class CounterpartyLedgerService {
 
     private List<Map<String,Object>> planRows(LocalDate from,LocalDate to) {
         return jdbc.queryForList(PLAN_ENTRIES+"""
-            SELECT e.id,DATE_FORMAT(entry_date,'%Y-%m-%d') date,counterparty,description,kind,amount,vat,
+            SELECT e.id,DATE_FORMAT(e.entry_date,'%Y-%m-%d') date,e.counterparty,e.description,e.kind,e.amount,e.vat,
                    e.invoice_id,i.status invoice_status,i.nts_state,i.deleted_at IS NOT NULL invoice_deleted,
-                   IF(kind='PURCHASE',1,0) deductible,
+                   COALESCE(l.deductible,0) deductible,
                    EXISTS (SELECT 1 FROM eligible_plans p WHERE p.id=e.id AND p.invoice_id=e.invoice_id AND e.kind='SALE') invoice_link_saved
-            FROM entries e LEFT JOIN accounting_tax_invoices i ON i.id=e.invoice_id WHERE entry_date>=? AND entry_date<?
-            ORDER BY entry_date,kind IN ('RECEIPT','PAYMENT'),e.id
+            FROM entries e LEFT JOIN accounting_tax_invoices i ON i.id=e.invoice_id
+            LEFT JOIN accounting_counterparty_ledger l ON e.kind='PURCHASE' AND l.id=e.id
+            WHERE e.entry_date>=? AND e.entry_date<?
+            ORDER BY e.entry_date,e.kind IN ('RECEIPT','PAYMENT'),e.id
             """,from,to);
     }
 
