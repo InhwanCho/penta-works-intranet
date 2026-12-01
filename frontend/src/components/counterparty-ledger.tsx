@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Link2, Pencil } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Link2, Pencil } from "lucide-react";
 import { invoiceDisplayStatus, invoiceStatusKey, type Invoice } from "@/lib/tax-invoices";
 import { monthBounds } from "@/lib/cash-planning";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
@@ -20,6 +20,11 @@ const kinds: Record<string,string> = { SALE: "매출", PURCHASE: "매입", RECEI
 export function CounterpartyLedger() {
  const today=seoulToday();
  const [year,setYear]=useState(Number(today.slice(0,4))),[quarter,setQuarter]=useState(Math.ceil(Number(today.slice(5,7))/3));
+ function moveQuarter(step:number) {
+  const index=year*4+quarter-1+step;
+  setYear(Math.floor(index/4));
+  setQuarter(index%4+1);
+ }
  const [party,setParty]=useState(""),[mode,setMode]=useState<"sales" | "purchases">("sales"),[editor,setEditor]=useState<LedgerRow|"new"|null>(null);
  const [linkRow,setLinkRow]=useState<LedgerRow|null>(null);
  const [batch,setBatch]=useState<Batch|null>(null);
@@ -73,7 +78,7 @@ export function CounterpartyLedger() {
  const paymentMonth=quarter===4?`${year+1}년 1월`:`${year}년 ${quarter*3+1}월`;
  return <div className="cash-workspace accounting-office ledger-workspace"><header className="cash-page-heading"><h1>거래처 원장 · 부가세</h1>{!plans&&<button className="cash-create" disabled={!data.data} onClick={()=>setEditor("new")}>거래 등록</button>}</header>
  <div className="ledger-toolbar">
- <div className="accounting-filter-bar"><label>자료 기준<select value={plans?"plans":"manual"} onChange={e=>{setPlans(e.target.value==="plans");setParty("");}}><option value="plans">입출금 계획 자동 원장</option><option value="manual">수동 등록 원장</option></select></label><label>연도 <input aria-label="원장 연도" type="number" min="2000" max="2100" value={year} onChange={e=>{const n=Number(e.target.value);if(n>=2000&&n<=2100)setYear(n);}} /></label><label>조회 분기<select aria-label="조회 분기" value={quarter} onChange={e=>setQuarter(Number(e.target.value))}>{[1,2,3,4].map(q=><option key={q} value={q}>{q}분기 ({q*3-2}~{q*3}월)</option>)}</select></label><button onClick={()=>void data.refetch()}>새로고침</button><button disabled={!data.data} onClick={()=>window.print()}>인쇄</button></div>
+ <div className="accounting-filter-bar"><label>자료 기준<select value={plans?"plans":"manual"} onChange={e=>{setPlans(e.target.value==="plans");setParty("");}}><option value="plans">입출금 계획 자동 원장</option><option value="manual">수동 등록 원장</option></select></label><label>연도 <input aria-label="원장 연도" type="number" min="2000" max="2100" value={year} onChange={e=>{const n=Number(e.target.value);if(n>=2000&&n<=2100)setYear(n);}} /></label><div className="accounting-month-field"><span>조회 분기</span><div className="cash-month"><button aria-label="이전 분기" disabled={year===2000&&quarter===1} onClick={()=>moveQuarter(-1)}><ChevronLeft /></button><select aria-label="조회 분기" value={quarter} onChange={e=>setQuarter(Number(e.target.value))}>{[1,2,3,4].map(q=><option key={q} value={q}>{q}분기 ({q*3-2}~{q*3}월)</option>)}</select><button aria-label="다음 분기" disabled={year===2100&&quarter===4} onClick={()=>moveQuarter(1)}><ChevronRight /></button></div></div><button onClick={()=>void data.refetch()}>새로고침</button><button disabled={!data.data} onClick={()=>window.print()}>인쇄</button></div>
  {data.data&&<p className="ledger-print-context">
    {data.data.from} ~ {data.data.to} · {plans?"입출금 계획 자동 원장":"수동 등록 원장"} · {ledgerType} · {party||"전체 거래처"}
  </p>}
