@@ -1,4 +1,5 @@
 "use client";
+import { SearchField } from "./search-field";
 
 import dynamic from "next/dynamic";
 import Image from "next/image";
@@ -59,7 +60,7 @@ export function RepairList({ rows, hospitalId }: { rows: RecordRow[]; hospitalId
     <div className="repair-view-switch" aria-label="목록 보기 방식"><button aria-pressed={view === "summary"} onClick={() => changeView("summary")}>요약 보기</button><button aria-pressed={view === "cards"} onClick={() => changeView("cards")}>카드 보기</button><button onClick={() => exportRepairCsv(records)}><FileDown /> CSV</button><button aria-pressed={showTrash} onClick={() => setShowTrash(!showTrash)}><Trash2 /> 휴지통</button></div>
     {showTrash && <section className="repair-trash"><div className="repair-trash-head"><div><h2>삭제된 서비스 기록</h2><p>삭제 후 30일이 지나면 자동으로 완전 삭제됩니다.</p></div><button onClick={() => setShowTrash(false)}><X /></button></div>{trashRows.map((row) => <article key={String(row.id)}><div><strong>{String(row.equipment_name)}</strong><span>{hospitalLabel(row)} · {repairDate(row.written_at)}</span></div><small>{trashDays(row.deleted_at)}일 후 자동삭제</small><button onClick={async () => { await api(`/repairs/${row.id}/restore`, { method: "PATCH" }); await trash.refetch(); }}><RotateCcw /> 복구</button><button className="danger" onClick={async () => { if (!window.confirm("이 기록을 완전히 삭제할까요? 사진과 점검표도 함께 삭제되며 복구할 수 없습니다.")) return; await api(`/repairs/${row.id}/purge`, { method: "DELETE" }); await trash.refetch(); }}><Trash2 /> 완전삭제</button></article>)}{!trashRows.length && <p className="repair-trash-empty">휴지통이 비어 있습니다.</p>}</section>}
     <div className="repair-toolbar">
-      <label className="repair-search"><Search aria-hidden /><span className="sr-only">수리기록 검색</span><input type="search" placeholder="병원, 장비, 작업 내용 검색" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+      <label className="repair-search"><Search aria-hidden /><span className="sr-only">수리기록 검색</span><SearchField aria-label="수리기록 검색" placeholder="병원, 장비, 작업 내용 검색" value={query} onValueChange={setQuery} /></label>
       <label className="repair-sort"><span className="sr-only">수리기록 정렬</span><select value={order} onChange={(event) => setOrder(event.target.value)}><option value="newest">작성일 최신순</option><option value="oldest">작성일 오래된순</option></select></label>
     </div>
     <div className="repair-filters" aria-label="수리 상태 필터">{statuses.map((item) => <button key={item.value} aria-pressed={status === item.value} onClick={() => setStatus(item.value)}>{item.label}<span>{item.value === "ALL" ? rows.length : rows.filter((row) => row.status === item.value).length}</span></button>)}</div>

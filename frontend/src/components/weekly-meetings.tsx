@@ -1,4 +1,5 @@
 "use client";
+import { SearchField } from "./search-field";
 
 import { useEffect, useRef, useState } from "react";
 import { meetingHtml, meetingText, splitMeeting, meetingReportPeriod } from "@/lib/meeting-content";
@@ -23,7 +24,7 @@ export default function WeeklyMeetings({ rows }: { rows: Row[] }) {
   }, [selected]);
   const filtered = rows.filter(row => `${row.title} ${meetingText(String(row.content_markdown ?? ""))} ${row.author_name}`.toLowerCase().includes(search.trim().toLowerCase()));
   return <div className="mreyes-meetings">
-    <div className="meeting-directory-heading"><p className="text-muted">MREyes 회의록 · 읽기 전용</p><input type="search" aria-label="회의록 검색" placeholder="제목 · 내용 · 작성자 검색" value={search} onChange={event => setSearch(event.target.value)} /></div>
+    <div className="meeting-directory-heading"><p className="text-muted">MREyes 회의록 · 읽기 전용</p><SearchField aria-label="회의록 검색" placeholder="제목 · 내용 · 작성자 검색" value={search} onValueChange={setSearch} /></div>
     <div className="meeting-list">{filtered.map(row => <button type="button" className="meeting-card" key={String(row.id)} aria-haspopup="dialog" onClick={event => { trigger.current = event.currentTarget; setSelected(row); }}>
       <div className="meeting-card-main"><h2>{String(row.title)}</h2>
         <div className="meeting-card-meta"><span>작성 {String(row.author_name ?? "")}</span><span className="meeting-card-period">지난주 보고 · {meetingReportPeriod(String(row.meeting_at))}</span></div>

@@ -265,14 +265,31 @@ public class AccountingService {
         return transactions(card,from,to,source,page,description,null,"",false,"");
     }
     public Map<String,Object> transactions(boolean card,LocalDate from,LocalDate to,Long source,int page,String description,List<Long> accounts,String direction,boolean ascending,String review) {
+        return transactions(card,from,to,source,page,description,accounts,direction,ascending,review,null,null,null);
+    }
+    public Map<String,Object> transactions(boolean card,LocalDate from,LocalDate to,Long source,int page,String description,
+            List<Long> accounts,String direction,boolean ascending,String review,List<String> statuses,BigDecimal minAmount,BigDecimal maxAmount) {
         String search=description==null?"":description.trim();
         if(search.length()>200)throw new IllegalArgumentException("적요 검색어는 200자 이내로 입력해주세요.");
         requireSchema();BarobillClient.checkDates(from,to);if(page<1 || page>10000)throw new IllegalArgumentException("페이지 번호가 올바르지 않습니다.");
         String table=card?"accounting_card_transactions":"accounting_bank_transactions",date=card?"approval_date":"trans_at",fk=card?"card_id":"bank_account_id";
         String filter=" WHERE t."+date+">=? AND t."+date+"<?"+(card?" AND t.removed_at IS NULL":"")+(source==null?"":" AND t."+fk+"=?");List<Object> params=new ArrayList<>(List.of(from,to.plusDays(1)));if(source!=null)params.add(source);
         if(accounts!=null && !accounts.isEmpty()) {
-            filter+=" AND t.bank_account_id IN ("+String.join(",",Collections.nCopies(accounts.size(),"?"))+")";
+            filter+=" AND t."+fk+" IN ("+String.join(",",Collections.nCopies(accounts.size(),"?"))+")";
             params.addAll(accounts);
+        }
+        if(card && statuses!=null && !statuses.isEmpty()) {
+            if(statuses.size()>50 || statuses.stream().anyMatch(status->status.length()>50))
+                throw new IllegalArgumentException("카드 상태를 확인해주세요.");
+            filter+=" AND COALESCE(t.approval_status,'') IN ("+String.join(",",Collections.nCopies(statuses.size(),"?"))+")";
+            params.addAll(statuses);
+        }
+        if(minAmount!=null && maxAmount!=null && minAmount.compareTo(maxAmount)>0)
+            throw new IllegalArgumentException("최대 금액은 최소 금액 이상으로 입력해주세요.");
+        if(minAmount!=null || maxAmount!=null) {
+            String amount=card?"t.net_approval_amount":"(t.deposit_amount+t.withdraw_amount)";
+            if(minAmount!=null){filter+=" AND "+amount+">=?";params.add(minAmount);}
+            if(maxAmount!=null){filter+=" AND "+amount+"<=?";params.add(maxAmount);}
         }
         filter+=switch(direction) {
             case "" -> "";
@@ -287,12 +304,16 @@ public class AccountingService {
             filter+=switch(review) {
                 case "checked" -> " AND "+checked;
                 case "pending" -> " AND NOT "+checked;
+                case "oneOff" -> " AND t.reviewed_without_plan=TRUE AND t.reviewed_by IS NOT NULL"
+                    + " AND COALESCE(t.classification,'')<>'INTERNAL_TRANSFER' AND NOT (t.withdraw_amount>0"
+                    + " AND EXISTS (SELECT 1 FROM accounting_vendor_work_rules r WHERE "+VendorWorkService.memoMatchSql()+"))";
                 default -> throw new IllegalArgumentException("확인 여부를 확인해주세요.");
             };
         }
         String order=ascending?" ASC":" DESC";
         if(!search.isEmpty()){
-            String searchColumn=card?"t.merchant_name":"t.description";
+            String searchColumn=card?"t.merchant_name":"oneOff".equals(review)
+                ? "CONCAT_WS(' ',t.description,t.counterparty_text,t.review_note)" : "t.description";
             filter+=" AND LOCATE(LOWER(?),LOWER(COALESCE("+searchColumn+",'')))>0";
             params.add(search);
         }

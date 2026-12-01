@@ -1,5 +1,5 @@
 "use client";
-import { useOfficePathname } from "./office-tab-context";
+import { useOfficePathname, useOfficeTabActive } from "./office-tab-context";
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -12,33 +12,38 @@ const ExecutionReview = dynamic(() => import("./execution-review").then(m => m.E
 const CounterpartyLedger = dynamic(() => import("./counterparty-ledger").then(m => m.CounterpartyLedger));
 
 function CardWorkspace() {
+  const active = useOfficeTabActive();
   const [bills,setBills]=useState(false);
+  const [billsOpened,setBillsOpened]=useState(false);
   useEffect(()=>{
-    const sync=()=>setBills(window.location.hash==="#bills");
-    sync();
-    window.addEventListener("hashchange",sync);
-    return ()=>window.removeEventListener("hashchange",sync);
+    if (window.location.hash==="#bills") { setBills(true);setBillsOpened(true); }
   },[]);
   return <section className="accounting-office cash-workspace card-workspace">
     <header className="cash-page-heading"><h1>카드내역 · 결제예정</h1></header>
     <div className="cash-segment" aria-label="카드 조회 구분">
       <button type="button" aria-pressed={!bills} className={!bills?"selected":""} onClick={()=>{setBills(false);window.history.replaceState(window.history.state,"",window.location.pathname+window.location.search);}}>카드 사용내역</button>
-      <button type="button" aria-pressed={bills} className={bills?"selected":""} onClick={()=>{setBills(true);window.history.replaceState(window.history.state,"","#bills");}}>결제예정</button>
+      <button type="button" aria-pressed={bills} className={bills?"selected":""} onClick={()=>{setBills(true);setBillsOpened(true);window.history.replaceState(window.history.state,"","#bills");}}>결제예정</button>
     </div>
-    {bills?<CashWorkspace view="bills"/>:<AccountingTransactions/>}
+    <div hidden={bills}><AccountingTransactions active={active && !bills} /></div>
+    {billsOpened && <div hidden={!bills}><CashWorkspace view="bills" visible={bills} /></div>}
   </section>;
 }
 
 function BankWorkspace() {
-  const [tracking, setTracking] = useState(false);
+  const active = useOfficeTabActive();
+  const [tab, setTab] = useState<"transactions" | "vendors" | "oneOff">("transactions");
   return <section className="accounting-office cash-workspace">
     <header className="accounting-section-head"><h2>은행거래</h2><Link className="accounting-back" href="/accounting/plans">입출금 확인 →</Link></header>
     <div className="cash-segment" aria-label="은행거래 조회 구분">
-      <button type="button" className={!tracking ? "selected" : ""} aria-pressed={!tracking} onClick={() => setTracking(false)}>은행거래 내역</button>
-      <button type="button" className={tracking ? "selected" : ""} aria-pressed={tracking} onClick={() => setTracking(true)}>업체별 작업·배송비</button>
+      <button type="button" className={tab==="transactions" ? "selected" : ""} aria-pressed={tab==="transactions"} onClick={() => setTab("transactions")}>은행거래 내역</button>
+      <button type="button" className={tab==="vendors" ? "selected" : ""} aria-pressed={tab==="vendors"} onClick={() => setTab("vendors")}>업체별 작업·배송비</button>
+      <button type="button" className={tab==="oneOff" ? "selected" : ""} aria-pressed={tab==="oneOff"} onClick={() => setTab("oneOff")}>일회성 거래</button>
     </div>
-    <div hidden={tracking}><AccountingTransactions compactHeader /></div>
-    {tracking && <VendorWorkTracking />}
+    <div hidden={tab!=="transactions"}><AccountingTransactions compactHeader active={active && tab==="transactions"} /></div>
+    <div hidden={tab!=="vendors"}><VendorWorkTracking active={active && tab==="vendors"} /></div>
+    <div hidden={tab!=="oneOff"}>
+      <AccountingTransactions compactHeader oneOff active={active && tab==="oneOff"} />
+    </div>
   </section>;
 }
 

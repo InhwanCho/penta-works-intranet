@@ -1,4 +1,5 @@
 "use client";
+import { SearchField } from "./search-field";
 import { useId, useState } from "react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
@@ -86,7 +87,7 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
           </div>
         </div>}
       <h3>1. 이 거래에 해당하는 계획을 선택하세요</h3><p className="cash-muted">추천 계획이 먼저 나옵니다. 연결된 계획은 기간과 관계없이 표시합니다. 합산·반환 거래도 해당 계획에서 확인할 수 있습니다.</p>
-      <div className="cash-list-filters"><label>계획 시작일<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label><label>계획 종료일<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label><label>계획 검색<input placeholder="계획명, 거래처" value={search} onChange={e => setSearch(e.target.value)} /></label></div>
+      <div className="cash-list-filters"><label>계획 시작일<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label><label>계획 종료일<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label><label>계획 검색<SearchField placeholder="계획명, 거래처" value={search} onValueChange={setSearch} /></label></div>
       {!valid && <p role="alert">계획 검색 기간은 200일 이내로 선택해주세요.</p>}
       <div className="cash-table-scroll review-match-scroll" tabIndex={0} role="region" aria-label="연결 가능한 계획">
         <table className="cash-table review-match-table">

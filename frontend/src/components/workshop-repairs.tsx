@@ -1,4 +1,5 @@
 "use client";
+import { SearchField } from "./search-field";
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -75,7 +76,7 @@ export default function WorkshopRepairs() {
       <div className="review-toolbar accounting-filter-bar">
         <label>
           검색
-          <input type="search" aria-label="수리 기록 검색" placeholder="장비·부품명, 병원, 작업 내용 검색" value={query} onChange={event => setQuery(event.target.value)} />
+          <SearchField aria-label="수리 기록 검색" placeholder="장비·부품명, 병원, 작업 내용 검색" value={query} onValueChange={setQuery} />
         </label>
       </div>
       <div className="review-tabs" role="group" aria-label="수리 기록 보기">

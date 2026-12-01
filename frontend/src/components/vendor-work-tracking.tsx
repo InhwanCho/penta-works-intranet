@@ -18,7 +18,7 @@ type Entry = {
 const rulePath = "/accounting/vendor-work/rules";
 const labels = { pending: "확인 대기", reviewed: "확인 완료", linked: "계획 연결" };
 
-export function VendorWorkTracking() {
+export function VendorWorkTracking({ active = true }: {active?: boolean}) {
   const [vendor, setVendor] = useState(emptyColumnFilter);
   const [workDate, setWorkDate] = useState(emptyColumnFilter);
   const [paidDate, setPaidDate] = useState(emptyColumnFilter);
@@ -27,7 +27,7 @@ export function VendorWorkTracking() {
   const [page, setPage] = useState(1);
   const [manage, setManage] = useState(false);
   const [review, setReview] = useState<Entry | null>(null);
-  const rules = useApiQuery<Rule[]>(rulePath);
+  const rules = useApiQuery<Rule[]>(rulePath, active);
   const query = new URLSearchParams({ month, page: String(page) });
   if (vendor.selected !== null) query.set("ruleIds", vendor.selected.join(",") || "0");
   if (status.selected !== null) query.set("states", status.selected.join(",") || "NONE");
@@ -54,7 +54,7 @@ export function VendorWorkTracking() {
   const vendorOptions = rules.data?.map(rule => ({ value: String(rule.id), label: rule.vendorName + (rule.active ? "" : " (사용 중지)") })) ?? [];
   const activeVendors = rules.data?.filter(rule => rule.active).map(rule => String(rule.id)) ?? [];
   const stateOptions = Object.entries(labels).map(([value, label]) => ({ value, label }));
-  const data = useApiQuery<{ rows: Entry[]; total: number }>(`/accounting/vendor-work?${query}`);
+  const data = useApiQuery<{ rows: Entry[]; total: number }>(`/accounting/vendor-work?${query}`, active);
   const entries = data.data?.rows ?? [];
 
   return <>

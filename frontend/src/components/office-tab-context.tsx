@@ -6,3 +6,6 @@ export function useOfficePathname() {
   const route = usePathname();
   return useContext(OfficeTabPath) ?? route;
 }
+export function useOfficeTabActive() {
+  return useOfficePathname() === usePathname();
+}

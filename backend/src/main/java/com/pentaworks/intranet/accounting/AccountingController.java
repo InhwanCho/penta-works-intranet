@@ -1,5 +1,6 @@
 package com.pentaworks.intranet.accounting;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.*;
 import org.springframework.http.HttpStatus;
@@ -41,8 +42,22 @@ public class AccountingController {
     public Object bankMemo(@PathVariable long id,@RequestBody BankMemo input,Authentication auth){
         return service.saveBankMemo(id,input.memo(),input.previousMemo(),service.user(auth.getName()));
     }
-    @GetMapping("/bank-transactions") public Object bankTransactions(@RequestParam LocalDate from,@RequestParam LocalDate to,@RequestParam(required=false) Long source,@RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="") String description,@RequestParam(required=false) List<Long> accounts,@RequestParam(defaultValue="") String direction,@RequestParam(defaultValue="false") boolean ascending,@RequestParam(defaultValue="") String review){return service.transactions(false,from,to,source,page,description,accounts,direction,ascending,review);}
-    @GetMapping("/card-transactions") public Object cardTransactions(@RequestParam LocalDate from,@RequestParam LocalDate to,@RequestParam(required=false) Long source,@RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="") String description){return service.transactions(true,from,to,source,page,description);}
+    @GetMapping("/bank-transactions") public Object bankTransactions(
+        @RequestParam LocalDate from,@RequestParam LocalDate to,@RequestParam(required=false) Long source,
+        @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="") String description,
+        @RequestParam(required=false) List<Long> accounts,@RequestParam(defaultValue="") String direction,
+        @RequestParam(defaultValue="false") boolean ascending,@RequestParam(defaultValue="") String review,
+        @RequestParam(required=false) BigDecimal minAmount,@RequestParam(required=false) BigDecimal maxAmount) {
+        return service.transactions(false,from,to,source,page,description,accounts,direction,ascending,review,null,minAmount,maxAmount);
+    }
+    @GetMapping("/card-transactions") public Object cardTransactions(
+        @RequestParam LocalDate from,@RequestParam LocalDate to,@RequestParam(required=false) Long source,
+        @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="") String description,
+        @RequestParam(required=false) List<Long> cards,@RequestParam(required=false) List<String> statuses,
+        @RequestParam(defaultValue="false") boolean ascending,
+        @RequestParam(required=false) BigDecimal minAmount,@RequestParam(required=false) BigDecimal maxAmount) {
+        return service.transactions(true,from,to,source,page,description,cards,"",ascending,"",statuses,minAmount,maxAmount);
+    }
     @PostMapping("/card-import/preview") public Object preview(@RequestParam("file") List<MultipartFile> files,@RequestParam String issuer) throws java.io.IOException {
         return service.cardPreview(parseCardFiles(files,issuer));
     }

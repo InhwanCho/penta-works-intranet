@@ -90,9 +90,6 @@ public class VendorWorkService {
         try { workMonth = month.isBlank() ? null : YearMonth.parse(month); }
         catch (DateTimeParseException error) { throw new IllegalArgumentException("작업월을 확인해주세요."); }
 
-        // A vendor's exact compact memo name is matched before a six- or eight-digit date.
-        String compactMemo = "LOWER(REGEXP_REPLACE(COALESCE(t.description,''), '[[:space:]]+', ''))";
-        String tail = "SUBSTRING(" + compactMemo + ", CHAR_LENGTH(r.memo_prefix)+1)";
         var matched = jdbc.query("""
             SELECT t.id, r.id rule_id, r.vendor_name, r.memo_prefix, r.active rule_active, t.description, t.trans_at, a.alias,
                    t.withdraw_amount, t.review_note, t.reviewed_without_plan,
@@ -100,11 +97,10 @@ public class VendorWorkService {
                           WHERE x.bank_transaction_id=t.id AND x.status='CONFIRMED') linked
             FROM accounting_bank_transactions t
             JOIN accounting_bank_accounts a ON a.id=t.bank_account_id
-            JOIN accounting_vendor_work_rules r ON BINARY LEFT(%1$s, CHAR_LENGTH(r.memo_prefix))=BINARY r.memo_prefix
-                 AND (%2$s='' OR %2$s REGEXP '^(20[0-9]{6}|[0-9]{6})$')
+            JOIN accounting_vendor_work_rules r ON %s
             WHERE t.withdraw_amount>0 AND a.currency='KRW' AND COALESCE(t.classification,'')<>'INTERNAL_TRANSFER'
             ORDER BY CHAR_LENGTH(r.memo_prefix) DESC
-            """.formatted(compactMemo, tail), (rs, n) -> {
+            """.formatted(memoMatchSql()), (rs, n) -> {
                 String description = rs.getString("description");
                 String note = rs.getString("review_note");
                 boolean reviewed = rs.getBoolean("reviewed_without_plan");
@@ -135,6 +131,14 @@ public class VendorWorkService {
             .toList();
         int offset = Math.min((page - 1) * 50, entries.size());
         return Map.of("rows", entries.subList(offset, Math.min(offset + 50, entries.size())), "total", entries.size());
+    }
+
+    static String memoMatchSql() {
+        // A vendor's exact compact memo name is matched before a six- or eight-digit date.
+        String compactMemo = "LOWER(REGEXP_REPLACE(COALESCE(t.description,''), '[[:space:]]+', ''))";
+        String tail = "SUBSTRING(" + compactMemo + ", CHAR_LENGTH(r.memo_prefix)+1)";
+        return "BINARY LEFT("+compactMemo+", CHAR_LENGTH(r.memo_prefix))=BINARY r.memo_prefix"
+            + " AND ("+tail+"='' OR "+tail+" REGEXP '^(20[0-9]{6}|[0-9]{6})$')";
     }
 
     private static boolean inRange(LocalDate date, LocalDate from, LocalDate to) {

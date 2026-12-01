@@ -1,4 +1,5 @@
 "use client";
+import { SearchField } from "./search-field";
 
 import dynamic from "next/dynamic";
 import { getQueryClient } from "@/lib/query-client";
@@ -344,7 +345,7 @@ function HospitalList({ rows, onOpen }: { rows: Row[]; onOpen: (id: number) => v
   const [keyword, setKeyword] = useState("");
   const filtered = useMemo(() => rows.filter(row => [row.name, row.region, row.address].some(value => String(value ?? "").toLowerCase().includes(keyword.trim().toLowerCase()))), [rows, keyword]);
   return <div className="hospital-directory">
-    <div className="directory-toolbar"><label className="search"><Search aria-hidden /><input type="search" aria-label="병원 검색" placeholder="병원명, 지역, 주소 검색" value={keyword} onChange={event => setKeyword(event.target.value)} /></label><span>{filtered.length}개 병원</span></div>
+    <div className="directory-toolbar"><label className="search"><Search aria-hidden /><SearchField aria-label="병원 검색" placeholder="병원명, 지역, 주소 검색" value={keyword} onValueChange={setKeyword} /></label><span>{filtered.length}개 병원</span></div>
     <div className="hospital-directory-grid">{filtered.map(row => <button className="hospital-directory-card" key={String(row.id)} onClick={() => onOpen(Number(row.id))}>
       <div className="hospital-directory-heading"><span className="hospital-directory-icon"><Building2 aria-hidden /></span><div><h3>{String(row.name)}</h3><p>{String(row.region || "지역 미등록")}</p></div><span aria-hidden>→</span></div>
       <p className="hospital-directory-address">{String(row.address || "주소 미등록")}</p>

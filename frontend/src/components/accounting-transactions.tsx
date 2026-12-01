@@ -1,14 +1,18 @@
 "use client";
-import { useResetListFilters } from "@/lib/use-reset-list-filters";
 import { CashDialog } from "./cash-dialog";
 import LoadingIndicator, { AccountingLoader } from "./loading-indicator";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { useOfficePathname } from "./office-tab-context";
-import { Landmark, CreditCard, Upload, History, Trash2, Undo2, ArrowLeft, Check, FileSpreadsheet, X } from "lucide-react";
+import { Landmark, CreditCard, Upload, History, Trash2, Undo2, ArrowLeft, Check, FileSpreadsheet } from "lucide-react";
 import { api } from "@/lib/api";
 import { minute } from "@/lib/accounting-format";
 import { useApiQuery } from "@/lib/use-api-query";
+import { SearchField } from "./search-field";
+import { TableColumnFilter, emptyColumnFilter } from "./table-column-filter";
+
+const cardStatuses = ["신규", "정상", "취소", "승인취소", "청구", "청구취소"].map(value => ({ value, label: value }));
+const bankDirections = [{ value:"IN", label:"입금" }, { value:"OUT", label:"출금" }];
 
 type Source = { id: number; alias: string; issuer?: string; bank_code?: string; bank_name?: string; account_num_masked?: string; card_num_masked?: string; last_sync_at?: string; last_sync_error?: string };
 type Row = Record<string, string | number | null>;
@@ -26,49 +30,83 @@ function defaultStartDate(date: string, bank: boolean) {
 function Mark({ code, bank = false }: { code: unknown; bank?: boolean }) { const name = String(code ?? ""); return <span className={`finance-mark ${name.toLowerCase()}`} aria-hidden>{bank ? <Landmark /> : <CreditCard />}<b>{({ IBK: "기업", HANA: "하나", BC: "BC" } as Record<string, string>)[name] ?? (bank ? "은행" : "카드")}</b></span>; }
 const formatResult = (r: Result) => `신규 ${r.inserted}건 · 갱신 ${r.updated}건 · 중복 ${r.unchanged}건`;
 
-export function AccountingTransactions({ compactHeader = false }: { compactHeader?: boolean }) {
+export function AccountingTransactions({ compactHeader = false, oneOff = false, active = true }: { compactHeader?: boolean; oneOff?: boolean; active?: boolean }) {
   const path = useOfficePathname();
   const bank = !path.startsWith("/accounting/cards");
   const upload = path === "/accounting/cards/upload";
-  const [from, setFrom] = useState(() => defaultStartDate(today(), bank));
-  const [to, setTo] = useState(today);
-  const [source, setSource] = useState("");
+  const fieldId = useId();
+  const [defaultDates] = useState(() => {
+    const date = today();
+    return { from: defaultStartDate(date, bank && !oneOff), to: date };
+  });
+  const [from, setFrom] = useState(defaultDates.from);
+  const [to, setTo] = useState(defaultDates.to);
+  const [dateSort, setDateSort] = useState(emptyColumnFilter.sort);
+  const [sourcesFilter, setSourcesFilter] = useState(emptyColumnFilter);
+  const [direction, setDirection] = useState(emptyColumnFilter);
+  const [cardStatus, setCardStatus] = useState(emptyColumnFilter);
+  const [amount, setAmount] = useState(emptyColumnFilter);
+  const source = sourcesFilter.selected?.length === 1 ? sourcesFilter.selected[0] : "";
   const [review,setReview]=useState("");
   const [description, setDescription] = useState("");
   const [descriptionDraft, setDescriptionDraft] = useState("");
-  const searchInput = useRef<HTMLInputElement>(null);
-  const searchId = bank ? "bank-description" : "card-merchant";
-  const searchLabel = bank ? "적요 검색" : "가맹점 검색";
+  const searchId = fieldId + "-search";
+  const sourceId = fieldId + "-source";
+  const searchLabel = oneOff ? "적요·확인 사유 검색" : bank ? "적요 검색" : "가맹점 검색";
   useEffect(()=>{
     const timer=window.setTimeout(()=>{setDescription(descriptionDraft.trim());setPage(1);},300);
     return ()=>window.clearTimeout(timer);
   },[descriptionDraft]);
   const [page, setPage] = useState(1);
-  useResetListFilters(() => {
-    const date = today();
-    setFrom(defaultStartDate(date, bank)); setTo(date); setSource("");
-    setReview("");
-    setDescriptionDraft(""); setDescription(""); setPage(1);
-  });
   const [management, setManagement] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [cardDetail, setCardDetail] = useState<Row | null>(null);
   const [memoRow, setMemoRow] = useState<Row | null>(null);
-  const status = useApiQuery<{ schemaReady: boolean; autoSyncEnabled: boolean; bankReady: boolean }>("/accounting/status");
+  const status = useApiQuery<{ schemaReady: boolean; autoSyncEnabled: boolean; bankReady: boolean }>("/accounting/status", active);
   const enabled = status.data?.schemaReady === true;
-  const accounts = useApiQuery<Source[]>("/accounting/bank-accounts", enabled && !upload && (bank || !!cardDetail));
-  const cards = useApiQuery<Source[]>("/accounting/cards", enabled && !bank && !upload);
+  const accounts = useApiQuery<Source[]>("/accounting/bank-accounts", active && enabled && !upload && (bank || !!cardDetail));
+  const cards = useApiQuery<Source[]>("/accounting/cards", active && enabled && !bank && !upload);
   const sources = bank ? accounts : cards;
   const validDates = !!from && !!to && to >= from && (Date.parse(to) - Date.parse(from)) / 86400000 < 200;
   const query = new URLSearchParams({ from, to, page: String(page), ...(source ? { source } : {}), ...(description ? { description } : {}) });
-  if (bank && review) query.set("review", review);
-  const transactions = useApiQuery<Transactions>(`/accounting/${bank ? "bank" : "card"}-transactions?${query}`, enabled && !upload && validDates);
+  if (oneOff || (bank && review)) query.set("review", oneOff ? "oneOff" : review);
+  if (dateSort === "asc") query.set("ascending", "true");
+  if (!source && sourcesFilter.selected !== null) query.set(bank ? "accounts" : "cards", sourcesFilter.selected.join(",") || "0");
+  if (bank && direction.selected !== null && direction.selected.length < 2) query.set("direction",direction.selected[0] ?? "NONE");
+  if (!bank && cardStatus.selected !== null) query.set("statuses", cardStatus.selected.join(",") || "NONE");
+  if (amount.from) query.set("minAmount", amount.from);
+  if (amount.to) query.set("maxAmount", amount.to);
+  const transactions = useApiQuery<Transactions>(`/accounting/${bank ? "bank" : "card"}-transactions?${query}`, active && enabled && !upload && validDates);
   const hintIds = bank ? transactions.data?.rows.map(r=>Number(r.id)).join(",") ?? "" : "";
-  const hints = useApiQuery<{id:number;linked:{id:number;title:string}[];recommended:{id:number;title:string;paired?:boolean}[]}[]>(`/accounting/cash/bank-hints?ids=${hintIds}`, bank && !!hintIds);
-  const uploads = useApiQuery<UploadRecord[]>("/accounting/card-uploads", enabled && management && !bank);
-  const removed = useApiQuery<Row[]>("/accounting/card-transactions/removed", enabled && management && !bank);
+  const hints = useApiQuery<{id:number;linked:{id:number;title:string}[];recommended:{id:number;title:string;paired?:boolean}[]}[]>(`/accounting/cash/bank-hints?ids=${hintIds}`, active && bank && !oneOff && !!hintIds);
+  const uploads = useApiQuery<UploadRecord[]>("/accounting/card-uploads", active && enabled && management && !bank);
+  const removed = useApiQuery<Row[]>("/accounting/card-transactions/removed", active && enabled && management && !bank);
+  const sourceOptions = (sources.data ?? []).map(item => ({
+    value:String(item.id), label:`${bank ? item.bank_name : item.alias} · ${item.account_num_masked ?? item.card_num_masked ?? ""}`,
+  }));
+  function renderHeader(label: string) {
+    switch (label) {
+      case "거래일시": case "사용일":
+        return <TableColumnFilter label={label} dates value={{
+          ...emptyColumnFilter, from:from===defaultDates.from?"":from, to:to===defaultDates.to?"":to, sort:dateSort,
+        }} onChange={next => {setFrom(next.from || defaultDates.from);setTo(next.to || defaultDates.to);setDateSort(next.sort);setPage(1);}} />;
+      case "계좌": case "카드":
+        return <TableColumnFilter label={label} value={sourcesFilter} options={sourceOptions}
+          onChange={next => {setSourcesFilter(next);setPage(1);}} />;
+      case "입출금":
+        return <TableColumnFilter label={label} value={direction} options={bankDirections}
+          onChange={next => {setDirection(next);setPage(1);}} />;
+      case "상태":
+        return <TableColumnFilter label={label} value={cardStatus} options={cardStatuses}
+          onChange={next => {setCardStatus(next);setPage(1);}} />;
+      case "거래 금액": case "순승인":
+        return <TableColumnFilter label={label} amounts allowNegative={!bank} value={amount}
+          onChange={next => {setAmount(next);setPage(1);}} />;
+      default:return label;
+    }
+  }
   async function act(action: () => Promise<string>) { setBusy(true); setError(""); setMessage(""); try { setMessage(await action()); } catch (e) { setError(e instanceof Error ? e.message : "처리하지 못했습니다."); } finally { setBusy(false); } }
   return <div className="accounting-dashboard accounting-workspace accounting-office"><div className="accounting-layout accounting-single-layout">
     <main className="accounting-work-main accounting-live">
@@ -76,38 +114,37 @@ export function AccountingTransactions({ compactHeader = false }: { compactHeade
       {status.data && !enabled && <p role="alert">회계 DB 업데이트가 필요합니다.</p>}
       {upload ? <CardUpload enabled={enabled} /> : <>
         {!compactHeader && <header className="accounting-section-head"><div><h2>{bank ? "은행거래" : "카드내역"}</h2></div>{bank && <Link className="accounting-back" href="/accounting/plans">입출금 확인 →</Link>}</header>}
-        <div className="accounting-filter-bar accounting-filter-spaced"><div className="accounting-source-field"><label htmlFor={bank ? "bank-source" : "card-source"}>{bank ? "조회 계좌" : "조회 카드"}</label><select id={bank ? "bank-source" : "card-source"} value={source} onChange={e => { setSource(e.target.value); setPage(1); }}><option value="">전체 {bank ? "계좌" : "카드"} ({sources.data?.length ?? 0})</option>{sources.data?.map(s => <option key={s.id} value={s.id}>{bank ? s.bank_name : s.alias} · {s.account_num_masked ?? s.card_num_masked}</option>)}</select></div>{bank && <label>확인 여부<select value={review} onChange={e=>{setReview(e.target.value);setPage(1);}}><option value="">전체</option><option value="checked">확인</option><option value="pending">미확인</option></select></label>}
+        <div className="accounting-filter-bar accounting-filter-spaced">
+          <div className={bank ? "accounting-source-field bank-source-field" : "accounting-source-field"}>
+            <label htmlFor={sourceId}>{bank ? "조회 계좌" : "조회 카드"}</label>
+            <select id={sourceId} value={source || (sourcesFilter.selected === null ? "" : "multiple")} onChange={event => {
+              setSourcesFilter({...emptyColumnFilter,selected:event.target.value ? [event.target.value] : null});
+              setPage(1);
+            }}>
+              <option value="">전체 {bank ? "계좌" : "카드"} ({sources.data?.length ?? 0})</option>
+              {sourcesFilter.selected !== null && !source && <option value="multiple" disabled>선택 {sourcesFilter.selected.length}개</option>}
+              {sources.data?.map(s => <option key={s.id} value={s.id}>{bank ? s.bank_name : s.alias} · {s.account_num_masked ?? s.card_num_masked}</option>)}
+            </select>
+          </div>
+          {bank && !oneOff && <label>확인 여부<select value={review} onChange={e=>{setReview(e.target.value);setPage(1);}}><option value="">전체</option><option value="checked">확인</option><option value="pending">미확인</option></select></label>}
           <form className="bank-description-search" onSubmit={event => {
             event.preventDefault();
             setDescription(descriptionDraft.trim());
             setPage(1);
           }}>
             <label htmlFor={searchId}>{searchLabel}</label>
-            <div className="cash-search">
-              <input ref={searchInput} id={searchId} type="search" maxLength={200}
-                placeholder={bank ? "예: BMW, 건강보험" : "가맹점명"} value={descriptionDraft}
-                onChange={event => {
-                  setDescriptionDraft(event.target.value);
-                  if (!event.target.value) {
-                    setDescription("");
-                    setPage(1);
-                  }
-                }} />
-              {descriptionDraft && <button type="button" className="cash-search-clear" aria-label={`${searchLabel}어 지우기`}
-                onClick={() => {
-                  searchInput.current?.focus();
-                  setDescriptionDraft("");
-                  setDescription("");
-                  setPage(1);
-                }}>
-                <X size={16} aria-hidden />
-              </button>}
-            </div>
+            <SearchField id={searchId} maxLength={200}
+              placeholder={oneOff ? "적요 또는 확인 사유" : bank ? "예: BMW, 건강보험" : "가맹점명"} value={descriptionDraft}
+              onValueChange={value => {
+                setDescriptionDraft(value);
+                if (!value) { setDescription(""); setPage(1); }
+              }} />
           </form>
           <label>시작일<input type="date" value={from} onChange={e => { setFrom(e.target.value); setPage(1); }} /></label><label>종료일<input type="date" value={to} onChange={e => { setTo(e.target.value); setPage(1); }} /></label>{!bank && <button className="accounting-history-toggle" onClick={() => setManagement(v => !v)}><History />{management ? "관리 닫기" : "업로드·삭제 관리"}</button>}{!bank && <Link className="accounting-primary-link" href="/accounting/cards/upload"><Upload />카드내역 업로드</Link>}
         </div>
+        {oneOff && <p className="cash-muted">계획 없이 확인 완료한 일회성 거래를 적요와 확인 사유로 찾아볼 수 있습니다.</p>}
         {sources.isError && <p role="alert" className="error">{sources.error.message}</p>}
-        {bank && <div className="accounting-filter-bar accounting-filter-actions"><button disabled={busy || !enabled || transactions.isFetching || !status.data?.bankReady} onClick={() => void act(async () => { const r = await api<{ count: number }>("/accounting/bank-accounts/refresh", { method: "POST" }); return `${r.count}개 계좌를 확인했습니다.`; })}>새로고침</button><button disabled={busy || !status.data?.bankReady || !source || !validDates} onClick={() => void act(async () => { const r = await api<Result>("/accounting/bank-transactions/sync", { method: "POST", body: JSON.stringify({ accountId: Number(source), from, to }) }); return formatResult(r); })}>{busy ? "수집 중…" : "선택 계좌·기간 수집"}</button><small>{source ? `마지막 수집 ${minute(accounts.data?.find(a => String(a.id) === source)?.last_sync_at)}` : "계좌를 선택하면 해당 기간을 수집할 수 있습니다."}</small></div>}
+        {bank && !oneOff && <div className="accounting-filter-bar accounting-filter-actions"><button disabled={busy || !enabled || transactions.isFetching || !status.data?.bankReady} onClick={() => void act(async () => { const r = await api<{ count: number }>("/accounting/bank-accounts/refresh", { method: "POST" }); return `${r.count}개 계좌를 확인했습니다.`; })}>새로고침</button><button disabled={busy || !status.data?.bankReady || !source || !validDates} onClick={() => void act(async () => { const r = await api<Result>("/accounting/bank-transactions/sync", { method: "POST", body: JSON.stringify({ accountId: Number(source), from, to }) }); return formatResult(r); })}>{busy ? "수집 중…" : "선택 계좌·기간 수집"}</button><small>{source ? `마지막 수집 ${minute(accounts.data?.find(a => String(a.id) === source)?.last_sync_at)}` : "계좌를 선택하면 해당 기간을 수집할 수 있습니다."}</small></div>}
         {bank && accounts.data?.filter(a => a.last_sync_error).map(a => <p key={a.id} role="alert" className="error">{a.bank_name}: {a.last_sync_error}</p>)}
         {!validDates && <p className="error" role="alert">조회 기간을 200일 이내로 선택해주세요.</p>}
         {error && <p role="alert" className="error">{error}</p>}{message && <p role="status" className="accounting-result">{message}</p>}
@@ -117,15 +154,15 @@ export function AccountingTransactions({ compactHeader = false }: { compactHeade
         {bank && hints.isError && <p className="cash-muted">계획 연결·추천 표시를 불러오지 못했습니다. 거래 내역은 정상 조회할 수 있습니다.</p>}
         {transactions.isError && <p role="alert" className="error">{transactions.error.message}</p>}{(status.isPending || (transactions.isPending && enabled && validDates)) && <AccountingLoader />}
         {transactions.data && validDates && <>
-          <div className="accounting-totals">{bank && description && <span>적요 ‘{description}’ 검색 결과</span>}<span>{transactions.data.total.toLocaleString()}건</span>{bank ? <><span>입금 <strong className="money-in">{money(transactions.data.summary.depositAmount)}</strong></span><span>출금 <strong>{money(transactions.data.summary.withdrawAmount)}</strong></span></> : <><span>순승인 합계 <strong>{money(transactions.data.summary.netAmount)}</strong></span>{transactions.data.summary.billedAmount != null && <span>청구금액 합계 <strong>{money(transactions.data.summary.billedAmount)}</strong></span>}</>}</div>
-          <div className="accounting-table-scroll"><table><thead><tr>{(bank ? ["거래일시", "입출금", "계좌", "적요", "입금", "출금", "거래후잔액"] : ["사용일", "카드", "가맹점", "순승인", "순매입", "청구금액", "상태", "청구월", "결제일", "결제계좌", "청구확정", "비고", "청구정보", ...(management ? ["관리"] : [])]).map(h => <th key={h} scope="col">{h}</th>)}</tr></thead><tbody>{transactions.data.rows.map(r => <tr key={r.id}>{bank ? <><td><time>{minute(r.trans_at)}</time></td><td>
+          <div className="accounting-totals">{bank && description && <span>‘{description}’ 검색 결과</span>}<span>{transactions.data.total.toLocaleString()}건</span>{bank ? <><span>입금 <strong className="money-in">{money(transactions.data.summary.depositAmount)}</strong></span><span>출금 <strong>{money(transactions.data.summary.withdrawAmount)}</strong></span></> : <><span>순승인 합계 <strong>{money(transactions.data.summary.netAmount)}</strong></span>{transactions.data.summary.billedAmount != null && <span>청구금액 합계 <strong>{money(transactions.data.summary.billedAmount)}</strong></span>}</>}</div>
+          <div className="accounting-table-scroll"><table><thead><tr>{(bank ? ["거래일시", "입출금", "계좌", "적요", "입금", "출금", "거래후잔액", ...(oneOff ? ["확인 사유"] : [])] : ["사용일", "카드", "가맹점", "순승인", "순매입", "청구금액", "상태", "청구월", "결제일", "결제계좌", "청구확정", "비고", "청구정보", ...(management ? ["관리"] : [])]).map(h => <th key={h} scope="col">{h === "입출금" ? <div className="bank-list-header-filters">{renderHeader(h)}{renderHeader("거래 금액")}</div> : renderHeader(h)}</th>)}</tr></thead><tbody>{transactions.data.rows.map(r => <tr key={r.id}>{bank ? <><td><time>{minute(r.trans_at)}</time></td><td>
             <span className={Number(r.deposit_amount) > 0 ? "money-in" : undefined}>{Number(r.deposit_amount) > 0 ? "입금" : "출금"}</span>
           </td><td><div className="finance-table-source"><Mark code={r.bank_code} bank /><span>{r.bank_name}<small>{r.account_num_masked}</small></span></div></td><td className="finance-description">
             <div className="bank-description-layout">
               <div>{r.description || r.counterparty_text || "—"}{r.description && r.counterparty_text && r.counterparty_text!==r.description && <small className="finance-subtext">거래처/입금자 · {r.counterparty_text}</small>}{r.user_memo && <small className="finance-subtext bank-user-memo">{r.user_memo}</small>}{hints.data?.find(h=>h.id===Number(r.id))?.linked.map(p=><small className="bank-plan-hint linked" key={`linked-${p.id}`}>연결 · {p.title}</small>)}{hints.data?.find(h=>h.id===Number(r.id))?.recommended.slice(0,2).map(p=><small className="bank-plan-hint recommended" key={`recommended-${p.id}`}>추천 후보 · {p.title}{p.paired && " · 2건 합산"}</small>)}</div>
               <button type="button" className="bank-memo-action" onClick={() => setMemoRow(r)}>{r.user_memo ? "메모 수정" : "메모 추가"}</button>
             </div>
-          </td><td className="number money-in">{Number(r.deposit_amount) ? money(r.deposit_amount) : "—"}</td><td className="number">{Number(r.withdraw_amount) ? money(r.withdraw_amount) : "—"}</td><td className="number">{money(r.balance_after)}</td></> : <><td>{r.approval_date}</td><td><div className="finance-table-source"><Mark code={r.issuer} /><span>{r.alias}<small>{r.card_num_masked}</small></span></div></td><td className="finance-description">{r.merchant_name}</td><td className="number">{money(r.net_approval_amount)}</td><td className="number">{money(r.net_purchase_amount)}</td><td className="number">{money(r.billed_amount)}</td><td><span className="finance-status">{r.approval_status}</span>{r.purchase_status && <small className="finance-subtext">{r.purchase_status}</small>}</td><td>{String(r.billing_month ?? "").slice(0, 7) || "—"}</td><td>{r.payment_date || "—"}</td><td>{r.payment_account || "미지정"}</td><td>{r.certainty === "CONFIRMED" ? "확정" : "미확정"}</td><td>{r.cash_memo || "—"}</td><td><button onClick={() => setCardDetail(r)}>수정</button></td>{management && <td><button className="finance-remove" disabled={busy} onClick={() => { if (!window.confirm("이 거래를 목록에서 제거할까요? 제거한 거래에서 복원할 수 있습니다.")) return; void act(async () => { await api(`/accounting/card-transactions/${r.id}`, { method: "DELETE" }); return "거래를 제거했습니다. 관리 화면에서 복원할 수 있습니다."; }); }}><Trash2 />제거</button></td>}</>}</tr>)}</tbody></table>{!transactions.data.total && <div className="finance-empty">{bank ? <Landmark /> : <CreditCard />}<strong>조회 기간의 내역이 없습니다.</strong><span>{bank ? "수집 완료 후 자동으로 반영됩니다." : "카드내역 파일을 업로드하면 여기에 표시됩니다."}</span>{!bank && <Link href="/accounting/cards/upload">카드내역 업로드 →</Link>}</div>}</div>
+          </td><td className="number money-in">{Number(r.deposit_amount) ? money(r.deposit_amount) : "—"}</td><td className="number">{Number(r.withdraw_amount) ? money(r.withdraw_amount) : "—"}</td><td className="number">{money(r.balance_after)}</td>{oneOff && <td className="finance-description">{r.review_note || "—"}<small>{minute(r.reviewed_at)}</small></td>}</> : <><td>{r.approval_date}</td><td><div className="finance-table-source"><Mark code={r.issuer} /><span>{r.alias}<small>{r.card_num_masked}</small></span></div></td><td className="finance-description">{r.merchant_name}</td><td className="number">{money(r.net_approval_amount)}</td><td className="number">{money(r.net_purchase_amount)}</td><td className="number">{money(r.billed_amount)}</td><td><span className="finance-status">{r.approval_status}</span>{r.purchase_status && <small className="finance-subtext">{r.purchase_status}</small>}</td><td>{String(r.billing_month ?? "").slice(0, 7) || "—"}</td><td>{r.payment_date || "—"}</td><td>{r.payment_account || "미지정"}</td><td>{r.certainty === "CONFIRMED" ? "확정" : "미확정"}</td><td>{r.cash_memo || "—"}</td><td><button onClick={() => setCardDetail(r)}>수정</button></td>{management && <td><button className="finance-remove" disabled={busy} onClick={() => { if (!window.confirm("이 거래를 목록에서 제거할까요? 제거한 거래에서 복원할 수 있습니다.")) return; void act(async () => { await api(`/accounting/card-transactions/${r.id}`, { method: "DELETE" }); return "거래를 제거했습니다. 관리 화면에서 복원할 수 있습니다."; }); }}><Trash2 />제거</button></td>}</>}</tr>)}</tbody></table>{!transactions.data.total && <div className="finance-empty">{bank ? <Landmark /> : <CreditCard />}<strong>{oneOff ? "조건에 맞는 일회성 거래가 없습니다." : "조건에 맞는 내역이 없습니다."}</strong>{!oneOff && <span>{bank ? "수집 완료 후 자동으로 반영됩니다." : "카드내역 파일을 업로드하면 여기에 표시됩니다."}</span>}{!bank && <Link href="/accounting/cards/upload">카드내역 업로드 →</Link>}</div>}</div>
           {transactions.data.total > 50 && <div className="accounting-pagination"><button disabled={page <= 1 || busy} onClick={() => setPage(p => p - 1)}>이전</button><span>{page} / {Math.ceil(transactions.data.total / 50)}</span><button disabled={page * 50 >= transactions.data.total || busy} onClick={() => setPage(p => p + 1)}>다음</button></div>}
         </>}
       </>}

@@ -1,11 +1,11 @@
 "use client";
-import { useResetListFilters } from "@/lib/use-reset-list-filters";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Link2, Pencil } from "lucide-react";
 import { invoiceDisplayStatus, invoiceStatusKey, type Invoice } from "@/lib/tax-invoices";
 import { monthBounds } from "@/lib/cash-planning";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
+import { SearchField } from "./search-field";
 import { CashDialog } from "./cash-dialog";
 import { api } from "@/lib/api";
 import { useApiQuery } from "@/lib/use-api-query";
@@ -21,7 +21,6 @@ export function CounterpartyLedger() {
  const today=seoulToday();
  const [year,setYear]=useState(Number(today.slice(0,4))),[quarter,setQuarter]=useState(Math.ceil(Number(today.slice(5,7))/3));
  const [party,setParty]=useState(""),[mode,setMode]=useState("sales"),[editor,setEditor]=useState<LedgerRow|"new"|null>(null);
- useResetListFilters(()=>{const date=seoulToday();setYear(Number(date.slice(0,4)));setQuarter(Math.ceil(Number(date.slice(5,7))/3));setParty("");setMode("sales");});
  const [linkRow,setLinkRow]=useState<LedgerRow|null>(null);
  const [batch,setBatch]=useState<Batch|null>(null);
  const [batchMessage,setBatchMessage]=useState("");
@@ -216,7 +215,7 @@ function LedgerInvoicePicker({row,plans,close,saved}:{row:LedgerRow;plans:boolea
  return <CashDialog title="세금계산서 연결" onClose={close} closeDisabled={busy}>
    <p><strong>{row.counterparty}</strong> · {row.description} · {money(row.amount)}</p>
    <div className="accounting-filter-bar ledger-invoice-filters"><label>작성월<input type="month" value={month} onChange={e=>{setMonth(e.target.value);setPage(1);}}/></label>
-   <label>공급받는자<input autoFocus value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/></label></div>
+   <label>공급받는자<SearchField aria-label="공급받는자" autoFocus value={search} onValueChange={value=>{setSearch(value);setPage(1);}}/></label></div>
    {query.isFetching&&<AccountingLoader/>}{query.isError&&<p role="alert">{query.error.message}</p>}
    {month&&query.isSuccess&&<div className="cash-table-scroll"><table className="cash-table"><thead><tr>{["작성일","공급받는자","합계금액","연결"].map(h=><th key={h}>{h}</th>)}</tr></thead>
    <tbody>{invoices.map(i=><tr key={i.id}><td>{i.write_date}</td><td><Link href={`/accounting/tax-invoices/${i.id}`} target="_blank">{i.customer_name} ↗</Link></td><td>{money(i.total_amount)}</td><td><button disabled={busy||i.id===row.invoice_id} onClick={()=>void save(i.id)}>{i.id===row.invoice_id?"연결됨":"선택"}</button></td></tr>)}
