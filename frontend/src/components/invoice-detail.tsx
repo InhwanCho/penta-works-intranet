@@ -48,9 +48,12 @@ export function InvoiceDetail({invoice}: {invoice: Invoice}) {
     <header><div><h2>{invoice.original_id ? "수정" : ""}{doc.taxType === 3 ? "계산서" : doc.taxType === 2 ? "영세율 세금계산서" : "세금계산서"}</h2>
 </div>
       <strong className={`tax-badge ${invoiceStatusKey(invoice).toLowerCase()}`}>{invoice.environment === "test" && "테스트 · "}{invoiceDisplayStatus(invoice)}</strong></header>
-    <div className="invoice-identifiers"><div>국세청 승인번호 <b>{invoice.nts_key || "미확인"}</b></div>{invoice.issued_minute && <div>바로빌 발급 시각 <b>{invoice.issued_minute}</b></div>}<div>관리번호 <b>{invoice.mgt_key}</b></div></div>
+    <div className="invoice-identifiers"><div>국세청 승인번호 <b>{invoice.nts_key || "미확인"}</b></div>
+      {invoice.environment === "hometax" ? <><div>홈택스 발급일 <b>{invoice.issued_minute}</b></div><div>국세청 전송일 <b>{invoice.ntsTransmittedDate}</b></div></>
+        : <>{invoice.issued_minute && <div>바로빌 발급 시각 <b>{invoice.issued_minute}</b></div>}<div>관리번호 <b>{invoice.mgt_key}</b></div></>}
+    </div>
     {invoice.status === "SCHEDULED" && <p><strong>예약 발급　{invoice.scheduled_date} 오전 2시 (한국시간)</strong></p>}
-    <p>바로빌 <b>{stateLabel(invoice.remote_state,barobill)}</b> · 국세청 <b>{stateLabel(invoice.nts_state,nts)}</b></p>
+    {invoice.environment === "hometax" ? <p>홈택스 기존 발급 내역</p> : <p>바로빌 <b>{stateLabel(invoice.remote_state,barobill)}</b> · 국세청 <b>{stateLabel(invoice.nts_state,nts)}</b></p>}
     {reason && <p className="invoice-reason">{reason}</p>}
     <div className="invoice-parties">
       <PartyTable parties={parties} className="party-wide" />
@@ -62,12 +65,13 @@ export function InvoiceDetail({invoice}: {invoice: Invoice}) {
     ].map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     <div className="invoice-lines"><table><thead><tr>{["공급일자","품목","규격","수량","단가(원)","공급가액","세액","합계금액","비고"].map(label => <th key={label}>{label}</th>)}</tr></thead>
       <tbody>{doc.items.map((item,i) => {
-        const amount = lineAmounts(item,doc.taxType);
+        const historical = invoice.historicalAmounts?.[i];
+        const amount = historical ? {supply:BigInt(historical.supply),tax:BigInt(historical.tax)} : lineAmounts(item,doc.taxType);
         const sign = BigInt(invoice.correction_sign ?? 1);
         const supply = amount.supply * sign;
         const tax = amount.tax * sign;
         return <tr key={i}><td>{item.date}</td><td>{item.name}</td><td>{item.specification}</td><td>{invoice.correction_sign===-1?"−":""}{item.quantity}</td>
-          <td>{netUnitPriceText(item, amount.supply)}</td>
+          <td>{historical ? item.unitPrice ?? "—" : netUnitPriceText(item, amount.supply)}</td>
           <td>{supply.toLocaleString("ko-KR")}</td><td>{tax.toLocaleString("ko-KR")}</td>
           <td>{(supply + tax).toLocaleString("ko-KR")}</td><td>{item.note}</td></tr>;
       })}</tbody></table></div>

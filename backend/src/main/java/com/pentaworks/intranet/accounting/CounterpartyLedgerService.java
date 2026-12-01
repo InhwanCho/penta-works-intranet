@@ -46,9 +46,10 @@ public class CounterpartyLedgerService {
             WITH eligible_plans AS (
                 SELECT e.id,e.title,e.direction,e.amount,e.planned_date,p.invoice_id,
                        COALESCE(NULLIF(TRIM(p.counterparty_name),''),'거래처 미지정') counterparty,
-                       (p.certainty='CONFIRMED' OR p.execution_confirmed OR EXISTS (
+                       (p.certainty='CONFIRMED' OR p.execution_confirmed OR COALESCE(invoice.environment,'')='hometax' OR EXISTS (
                            SELECT 1 FROM accounting_payment_allocations a WHERE a.ledger_entry_id=e.id AND a.status='CONFIRMED')) in_ledger
                 FROM accounting_cash_plans p JOIN accounting_ledger_entries e ON e.id=p.ledger_entry_id
+                LEFT JOIN accounting_tax_invoices invoice ON invoice.id=p.invoice_id
                 WHERE e.status<>'VOID' AND p.card_issuer IS NULL
                   AND CONCAT(p.category_name,' ',e.title) NOT REGEXP '급여|상여|퇴직금|4대보험|사대보험|차입금|대출|예수금|내부이체|계좌간이체|카드대금|법인세|원천세|부가세 납부|부가세 환급'
             )
@@ -58,8 +59,15 @@ public class CounterpartyLedgerService {
                 SELECT * FROM eligible_plans WHERE in_ledger
             ), entries AS (
                 SELECT p.id,p.planned_date entry_date,p.counterparty,p.title description,
-                       IF(p.direction='IN','SALE','PURCHASE') kind,p.amount,FLOOR(p.amount/11) vat,p.invoice_id
-                FROM plans p
+                       IF(p.direction='IN','SALE','PURCHASE') kind,p.amount,
+                       CASE WHEN invoice.environment='hometax' THEN invoice.tax_amount ELSE FLOOR(p.amount/11) END vat,p.invoice_id
+                FROM plans p LEFT JOIN accounting_tax_invoices invoice ON invoice.id=p.invoice_id
+                UNION ALL
+                SELECT -i.id,i.write_date,i.customer_name,JSON_UNQUOTE(JSON_EXTRACT(i.document_json,'$.items[0].name')),
+                       'SALE',i.total_amount,i.tax_amount,i.id
+                FROM accounting_tax_invoices i
+                WHERE i.environment='hometax' AND i.status='ISSUED' AND i.deleted_at IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM plans p WHERE p.invoice_id=i.id)
                 UNION ALL
                 SELECT a.id,DATE(a.settled_at),p.counterparty,p.title,
                        IF(p.direction='IN','RECEIPT','PAYMENT'),a.allocated_amount,0,NULL
@@ -190,6 +198,23 @@ public class CounterpartyLedgerService {
         }
         for(var link:batch.links()) linkInvoice(link.rowId(),batch.plans(),link.invoiceId(),null,user);
         return Map.of("linked",batch.links().size());
+    }
+
+    int linkHistoricalPlans(Map<Long,LocalDate> documents,long user) {
+        int linked=0;
+        var starts=new TreeSet<LocalDate>();
+        for(LocalDate date:documents.values()) starts.add(LocalDate.of(date.getYear(),(date.getMonthValue()-1)/3*3+1,1));
+        for(LocalDate from:starts) {
+            var to=from.plusMonths(3);
+            var recommendations=recommendInvoices(planInvoiceCandidates(from,to),from,to).stream()
+                .filter(item->documents.containsKey(item.invoice().id()))
+                .map(item->new RecommendedLink(item.rowId(),item.invoice().id())).toList();
+            if(!recommendations.isEmpty()) {
+                linkRecommendedInvoices(new InvoiceBatch(from.getYear(),(from.getMonthValue()-1)/3+1,true,recommendations),user);
+                linked+=recommendations.size();
+            }
+        }
+        return linked;
     }
 
     private static IllegalArgumentException staleRecommendation() {

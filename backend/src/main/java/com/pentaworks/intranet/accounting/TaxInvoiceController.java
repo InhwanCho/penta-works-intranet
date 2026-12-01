@@ -10,7 +10,10 @@ import org.springframework.web.bind.annotation.*;
 public class TaxInvoiceController {
     private final TaxInvoiceService service;
     private final AccountingService accounting;
-    public TaxInvoiceController(TaxInvoiceService service,AccountingService accounting){this.service=service;this.accounting=accounting;}
+    private final CounterpartyLedgerService ledger;
+    public TaxInvoiceController(TaxInvoiceService service,AccountingService accounting,CounterpartyLedgerService ledger){
+        this.service=service;this.accounting=accounting;this.ledger=ledger;
+    }
     @GetMapping("/settings") public Object settings(){return service.settings();}
     public record IssuerRequest(TaxInvoiceDocument.Party issuer,int version){}
     @PutMapping("/settings") public Object settings(@RequestBody IssuerRequest req,Authentication auth){if(req.issuer()==null)throw new IllegalArgumentException("공급자 정보를 입력해주세요.");return service.saveIssuer(req.issuer(),req.version(),accounting.user(auth.getName()));}
@@ -25,6 +28,17 @@ public class TaxInvoiceController {
     @PostMapping("/customers") public Object saveCustomer(@RequestBody CustomerRequest req,Authentication auth){return service.saveCustomer(req.party(),req.version(),accounting.user(auth.getName()));}
     @GetMapping("/products") public Object products(@RequestParam(defaultValue="") String keyword){if(keyword.length()>100)throw new IllegalArgumentException("검색어는 100자 이내로 입력해주세요.");return service.products(keyword);}
     @GetMapping public Object list(@RequestParam LocalDate from,@RequestParam LocalDate to,@RequestParam(defaultValue="") String keyword,@RequestParam(defaultValue="") String status,@RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="") String condition,@RequestParam(defaultValue="") String states,@RequestParam(defaultValue="false") boolean ascending){return service.list(from,to,keyword,status,page,condition,states,ascending);}
+    @org.springframework.transaction.annotation.Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    @PostMapping("/historical-sales") public Object importHistoricalSales(
+            @RequestParam("file") org.springframework.web.multipart.MultipartFile file,@RequestParam(defaultValue="false") boolean linkPlans,Authentication auth) throws java.io.IOException {
+        if(file.isEmpty() || file.getSize()>5_000_000) throw new IllegalArgumentException("5MB 이하의 홈택스 매출 XLS 파일을 선택해주세요.");
+        long user=accounting.user(auth.getName());
+        try(var input=file.getInputStream()) {
+            var imported=service.importHistoricalSales(input,user);
+            int linked=linkPlans?ledger.linkHistoricalPlans(imported.documents(),user):0;
+            return Map.of("added",imported.added(),"existing",imported.existing(),"linked",linked);
+        }
+    }
     @GetMapping("/{id}") public Object detail(@PathVariable long id){return service.detail(id);}
     public record SaveRequest(String requestKey,int version,TaxInvoiceDocument document,TaxInvoiceDocument.Party issuer){}
     @PostMapping public Object create(@RequestBody SaveRequest req,Authentication auth){return save(null,req,auth);}

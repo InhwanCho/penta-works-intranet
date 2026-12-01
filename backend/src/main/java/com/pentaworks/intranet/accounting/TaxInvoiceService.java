@@ -64,7 +64,7 @@ public class TaxInvoiceService {
                            CASE WHEN customer_business_no='' THEN customer_name ELSE '' END
                        ORDER BY updated_at DESC,id DESC
                    ) AS recipient_rank
-            FROM accounting_tax_invoices WHERE customer_name LIKE ? OR customer_business_no LIKE ?
+            FROM accounting_tax_invoices WHERE (environment IS NULL OR environment<>'hometax') AND (customer_name LIKE ? OR customer_business_no LIKE ?)
         ), history AS (
             SELECT id,name,business_no,party_json FROM invoice_matches h WHERE recipient_rank=1
                 AND NOT EXISTS (
@@ -131,7 +131,7 @@ public class TaxInvoiceService {
 
     public List<TaxInvoiceDocument.Item> products(String keyword){
         require();var result=new ArrayList<TaxInvoiceDocument.Item>();Set<String> seen=new HashSet<>();
-        for(var row:jdbc.queryForList("SELECT document_json FROM accounting_tax_invoices ORDER BY id DESC LIMIT 200")){
+        for(var row:jdbc.queryForList("SELECT document_json FROM accounting_tax_invoices WHERE environment IS NULL OR environment<>'hometax' ORDER BY id DESC LIMIT 200")){
             for(var item:read(row.get("document_json"),TaxInvoiceDocument.class).items()){
                 if(item.name().toLowerCase(Locale.ROOT).contains(keyword.toLowerCase(Locale.ROOT))&&seen.add(item.name()+"|"+item.specification()))result.add(item);
                 if(result.size()==40)return result;
@@ -139,12 +139,49 @@ public class TaxInvoiceService {
         }
         return result;
     }
+    private static final String LIST_DATE = "CASE WHEN environment='hometax' THEN write_date ELSE created_at END";
+    public record HistoricalImport(int added,int existing,Map<Long,LocalDate> documents) {}
+    public HistoricalImport importHistoricalSales(java.io.InputStream input,long user) {
+        require();
+        var sales=HistoricalSalesWorkbook.read(input);
+        return tx.execute(t -> {
+            String corp = jdbc.queryForObject("SELECT JSON_UNQUOTE(JSON_EXTRACT(profile_json,'$.corpNum')) FROM accounting_invoice_issuer WHERE id=1 FOR UPDATE",String.class);
+            int added=0;
+            var documents=new LinkedHashMap<Long,LocalDate>();
+            for(var sale:sales) {
+                if(!Objects.equals(corp,sale.issuer().corpNum())) throw new IllegalArgumentException("파일의 공급자 사업자번호를 확인해주세요.");
+                var existing=jdbc.queryForList("SELECT id,environment FROM accounting_tax_invoices WHERE REPLACE(nts_key,'-','')=?",sale.approval().replace("-",""));
+                if(!existing.isEmpty()) {
+                    if(existing.size()==1 && "hometax".equals(existing.get(0).get("environment")))
+                        documents.put(((Number)existing.get(0).get("id")).longValue(),sale.document().writeDate());
+                    continue;
+                }
+                var request=UUID.nameUUIDFromBytes(("hometax-sales:"+sale.approval()).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+                var document=sale.document();
+                com.fasterxml.jackson.databind.node.ObjectNode stored=mapper.valueToTree(document);
+                stored.set("historicalAmounts",mapper.valueToTree(sale.itemAmounts()));
+                stored.put("transmittedDate",sale.transmitted().toString());
+                jdbc.update("""
+                    INSERT INTO accounting_tax_invoices(request_key,mgt_key,write_date,customer_name,customer_business_no,issuer_json,document_json,
+                        supply_amount,tax_amount,total_amount,status,environment,nts_state,nts_key,issued_at,created_by,updated_by)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,'ISSUED','hometax','4',?,?,?,?)
+                    """,request,"HT"+request.replace("-","").substring(0,22),document.writeDate(),document.customer().corpName(),
+                    document.customer().corpNum(),json(sale.issuer()),json(stored),sale.supply(),sale.tax(),sale.total(),
+                    sale.approval(),sale.issued().atStartOfDay(),user,user);
+                long id=jdbc.queryForObject("SELECT id FROM accounting_tax_invoices WHERE request_key=?",Long.class,request);
+                audit(user,"CREATE","HOMETAX_SALE",id);
+                documents.put(id,document.writeDate());
+                added++;
+            }
+            return new HistoricalImport(added,sales.size()-added,documents);
+        });
+    }
     public Map<String,Object> list(LocalDate from,LocalDate to,String keyword,String status,int page){return list(from,to,keyword,status,page,"");}
     public Map<String,Object> list(LocalDate from,LocalDate to,String keyword,String status,int page,String condition){return list(from,to,keyword,status,page,condition,"",false);}
     public Map<String,Object> list(LocalDate from,LocalDate to,String keyword,String status,int page,String condition,String states,boolean ascending){require();BarobillClient.checkDates(from,to);if(page<1||page>10000||keyword.length()>200||!Set.of("","DRAFT","ISSUED","FAILED","UNKNOWN","SENDING","SCHEDULED","CORRECTION_READY","CANCELLED").contains(status))throw new IllegalArgumentException("조회 조건을 확인해주세요.");
         String column=switch(condition){case "corpName"->"customer_name";case "corpNum"->"customer_business_no";case "mgtNum"->"CONVERT(mgt_key USING utf8mb4)";case ""->null;default->throw new IllegalArgumentException("검색 조건을 확인해주세요.");};
         String search=column==null?"(customer_name LIKE ? OR customer_business_no LIKE ? OR CONVERT(mgt_key USING utf8mb4) LIKE ?)":column+" LIKE ?";
-        String where=" WHERE deleted_at IS NULL AND status<>'CANCELLED' AND created_at >= ? AND created_at < DATE_ADD(?, INTERVAL 1 DAY) AND "+search+" AND (?='' OR status=?)";String q="%"+keyword.trim()+"%";Object[] params=column==null?new Object[]{from,to,q,q,q,status,status}:new Object[]{from,to,q,status,status};
+        String where=" WHERE deleted_at IS NULL AND status<>'CANCELLED' AND ("+LIST_DATE+") >= ? AND ("+LIST_DATE+") < DATE_ADD(?, INTERVAL 1 DAY) AND "+search+" AND (?='' OR status=?)";String q="%"+keyword.trim()+"%";Object[] params=column==null?new Object[]{from,to,q,q,q,status,status}:new Object[]{from,to,q,status,status};
         if (!states.isEmpty()) {
             var selected = Arrays.asList(states.split(",", -1));
             if (!Set.of("NONE","DRAFT","SCHEDULED","SENDING","ISSUED","TRANSMITTED","FAILED","UNKNOWN","CORRECTION_READY").containsAll(selected))
@@ -155,7 +192,7 @@ public class TaxInvoiceService {
             filtered.addAll(selected);
             params = filtered.toArray();
         }
-        String order = ascending ? " ORDER BY created_at ASC,id ASC" : " ORDER BY created_at DESC,id DESC";
+        String order = " ORDER BY ("+LIST_DATE+")"+(ascending?" ASC,id ASC":" DESC,id DESC");
         var args=new ArrayList<Object>(Arrays.asList(params));args.add((page-1)*30);
         var rows=jdbc.queryForList("SELECT id,original_id,correction_code,mgt_key,write_date,scheduled_date,DATE_FORMAT(created_at,'%Y-%m-%d %H:%i') AS created_minute,DATE_FORMAT(issued_at,'%Y-%m-%d') AS issue_day,customer_name,JSON_UNQUOTE(JSON_EXTRACT(document_json,'$.customer.addr')) AS customer_address,customer_business_no,supply_amount,tax_amount,total_amount,status,environment,nts_state,nts_key,error_message,version FROM accounting_tax_invoices"+where+order+" LIMIT 30 OFFSET ?",args.toArray());
         for (var row : rows) {
@@ -173,7 +210,14 @@ public class TaxInvoiceService {
         return Map.of("rows",rows,"total",jdbc.queryForObject("SELECT COUNT(*) FROM accounting_tax_invoices"+where,Long.class,params));
     }
     public Map<String,Object> detail(long id){return detail(id,false);}
-    private Map<String,Object> detail(long id,boolean includeDeleted){require();var rows=jdbc.queryForList("SELECT *,DATE_FORMAT(issued_at,'%Y-%m-%d %H:%i') AS issued_minute FROM accounting_tax_invoices WHERE id=?"+(includeDeleted?"":" AND deleted_at IS NULL"),id);if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"세금계산서를 찾을 수 없습니다.");var row=rows.get(0);row.put("issuer",read(row.remove("issuer_json"),TaxInvoiceDocument.Party.class));row.put("document",read(row.remove("document_json"),TaxInvoiceDocument.class));row.remove("request_key");
+    private Map<String,Object> detail(long id,boolean includeDeleted){require();var rows=jdbc.queryForList("SELECT *,DATE_FORMAT(issued_at,'%Y-%m-%d %H:%i') AS issued_minute FROM accounting_tax_invoices WHERE id=?"+(includeDeleted?"":" AND deleted_at IS NULL"),id);if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"세금계산서를 찾을 수 없습니다.");var row=rows.get(0);row.put("issuer",read(row.remove("issuer_json"),TaxInvoiceDocument.Party.class));var stored=row.remove("document_json");
+        if ("hometax".equals(row.get("environment"))) {
+            var document=read(stored,com.fasterxml.jackson.databind.node.ObjectNode.class);
+            row.put("historicalAmounts",document.remove("historicalAmounts"));
+            row.put("ntsTransmittedDate",document.remove("transmittedDate"));
+            row.put("document",read(json(document),TaxInvoiceDocument.class));
+            row.put("issued_minute",String.valueOf(row.get("issued_minute")).substring(0,10));
+        } else row.put("document",read(stored,TaxInvoiceDocument.class));row.remove("request_key");
         row.put("corrections",jdbc.queryForList("SELECT id,correction_group,correction_part,correction_code,status,total_amount,deleted_at IS NOT NULL AS deleted FROM accounting_tax_invoices WHERE original_id=? ORDER BY id",id));
         return row;}
     public Map<String,Object> save(Long id,String requestKey,int version,TaxInvoiceDocument document,long user){return save(id,requestKey,version,document,null,user);}
@@ -318,7 +362,7 @@ public class TaxInvoiceService {
     }
     public List<InvoiceCorrection.Part> previewCorrection(long id,InvoiceCorrection req) {
         var row=detail(id);
-        if(!"ISSUED".equals(row.get("status")) || !"4".equals(row.get("nts_state")) || ((Number)row.get("correction_sign")).intValue()<0)
+        if("hometax".equals(row.get("environment")) || !"ISSUED".equals(row.get("status")) || !"4".equals(row.get("nts_state")) || ((Number)row.get("correction_sign")).intValue()<0)
             throw new IllegalArgumentException("국세청 전송 완료된 양수 원본을 확인해주세요.");
         return req.plan((TaxInvoiceDocument)row.get("document"));
     }

@@ -85,7 +85,7 @@ export function CounterpartyLedger() {
        <dt>{totals.net<0?"환급":"납부"} 예상 차액</dt><dd><strong>{money(Math.abs(totals.net))}</strong></dd>
        <dt>납부 준비월</dt><dd>{paymentMonth}</dd></dl>
      </section>
-     <section><h3>계산 기준</h3><p>{plans?"확정 계획과 실적이 연결된 계획을 예정일 기준으로 집계합니다. 입금 계획은 매출, 출금 계획은 공제 가능 매입으로 가정해 합계금액의 1/11(원 미만 버림)을 예상 세액으로 표시합니다. 카드 결제대금 및 급여·대출 등으로 식별한 항목은 제외합니다. 수금·지급은 연결한 은행 실적만 실제 날짜와 금액으로 반영합니다.":"등록한 거래 전체 기준의 단순 추정입니다. 매출·매입의 부가세만 집계하며 수금·지급은 세액을 늘리지 않습니다. 예정고지·기납부세액·가산세·기타 공제는 반영하지 않았습니다. 은행 입출금 및 세금계산서 화면의 자료는 자동 합산되지 않으므로 증빙별로 한 번씩 등록하세요. 매입 공제 여부는 증빙을 확인해 지정하세요."} <a href="https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7693&mi=2310" target="_blank" rel="noreferrer">국세청 계산 기준</a></p></section>
+     <section><h3>계산 기준</h3><p>{plans?"확정 계획과 실적이 연결된 계획을 예정일 기준으로 집계합니다. 홈택스에서 등록한 매출은 발급 기록의 세액을 반영합니다. 나머지 입금 계획은 매출, 출금 계획은 공제 가능 매입으로 가정해 합계금액의 1/11(원 미만 버림)을 예상 세액으로 표시합니다. 카드 결제대금 및 급여·대출 등으로 식별한 항목은 제외합니다. 수금·지급은 연결한 은행 실적만 실제 날짜와 금액으로 반영합니다.":"등록한 거래 전체 기준의 단순 추정입니다. 매출·매입의 부가세만 집계하며 수금·지급은 세액을 늘리지 않습니다. 예정고지·기납부세액·가산세·기타 공제는 반영하지 않았습니다. 은행 입출금 및 세금계산서 화면의 자료는 자동 합산되지 않으므로 증빙별로 한 번씩 등록하세요. 매입 공제 여부는 증빙을 확인해 지정하세요."} <a href="https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7693&mi=2310" target="_blank" rel="noreferrer">국세청 계산 기준</a></p></section>
    </div>
  </CashDialog>}
  {data.isError&&<p role="alert">{data.error.message}</p>}{data.isPending&&<AccountingLoader />}
@@ -118,7 +118,7 @@ export function CounterpartyLedger() {
          data-state={invoiceStatusKey({status:r.invoice_status!,nts_state:r.nts_state??null})}>
          {invoiceDisplayStatus({status:r.invoice_status!,nts_state:r.nts_state??null})}<ArrowUpRight className="ledger-screen-only" aria-hidden />
        </Link>
-       <button type="button" className="ledger-invoice-edit" aria-label="연결 변경" title="연결 변경" onClick={()=>setLinkRow(r)}><Pencil aria-hidden /></button>
+       {r.id > 0 && <button type="button" className="ledger-invoice-edit" aria-label="연결 변경" title="연결 변경" onClick={()=>setLinkRow(r)}><Pencil aria-hidden /></button>}
      </> : <>
        <button type="button" className="ledger-invoice-connect" onClick={()=>setLinkRow(r)}>
          <Link2 aria-hidden />{r.invoice_deleted?"다시 연결":"연결하기"}

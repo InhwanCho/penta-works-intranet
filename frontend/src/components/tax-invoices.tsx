@@ -35,6 +35,7 @@ export function TaxInvoices() {
   const pathname = useOfficePathname();
   const isDetail = pathname.startsWith(base + "/");
   const detail = useApiQuery<Invoice>(pathname, isDetail);
+  const [importSalesOpen, setImportSalesOpen] = useState(false);
   const [localSelection, setSelected] = useState<Invoice | "new" | null>(null);
   const selected = isDetail ? detail.data ?? null : localSelection;
   const autoSyncPath = useRef("");
@@ -145,7 +146,7 @@ export function TaxInvoices() {
             setToast({tone:"warning", text:row.error_message || "취소 결과를 확인해주세요."});
           }
         })}>발급취소</button>}
-        {selected.status==="ISSUED" && String(selected.nts_state)==="4" && selected.correction_sign!==-1 && <button disabled={busy} onClick={()=>setCorrectId(selected.id)}>수정발급</button>}
+        {selected.environment!=="hometax" && selected.status==="ISSUED" && String(selected.nts_state)==="4" && selected.correction_sign!==-1 && <button disabled={busy} onClick={()=>setCorrectId(selected.id)}>수정발급</button>}
         <button onClick={() => window.print()}><Printer size={16} />인쇄 / PDF 저장</button>
       </div>
       {selected.status === "SCHEDULED" && reschedule !== null && <Modal title="예약일 변경" close={() => setReschedule(null)} actions={<button disabled={busy || reschedule < earliestInvoiceScheduleDate()} type="button" onClick={() => void act(async () => {
@@ -196,13 +197,18 @@ export function TaxInvoices() {
           </div>
         </AccountingMonthNavigation>
         <span className="tax-toolbar-spacer" />
+        <button type="button" onClick={() => setImportSalesOpen(true)}>홈택스 매출 등록</button>
         <button type="button" className="tax-green" disabled={!settings.data || busy} onClick={create}><Plus size={16} />세금계산서 발행</button>
       </form>
+      {importSalesOpen && <HistoricalSalesImport close={() => setImportSalesOpen(false)} saved={result => {
+        setImportSalesOpen(false);
+        setToast({tone:"success",text:`홈택스 매출 ${result.added}건 등록 · 기존 ${result.existing}건 · 계획 연결 ${result.linked}건`});
+      }} />}
       {!validDates && <p className="error" role="alert">조회 기간을 200일 이내로 선택해주세요.</p>}{list.isError && <p className="error" role="alert">{list.error.message}</p>}{list.isLoading && validDates && <AccountingLoader label="세금계산서를 불러오는 중" />}
       {list.data && validDates && <><div className="tax-list"><div className="tax-list-scroll"><table><thead><tr><th scope="col">번호</th><th>공급받는자</th><th>합계금액</th>
         <th><TableColumnFilter label="상태" value={status} options={[...Object.entries(invoiceStatuses).filter(([id]) => id !== "CANCELLED"), ["TRANSMITTED","국세청 전송 완료"]].map(([value,label]) => ({value,label}))} onChange={value => { setStatus(value); setPage(1); }} /></th>
         <th><TableColumnFilter label="작성일자" dates options={[]} value={{...emptyColumnFilter, from: from === monthStart ? "" : from, to: to === today ? "" : to, sort}} onChange={value => { setFrom(value.from || monthStart); setTo(value.to || today); setSort(value.sort); setPage(1); }} /></th>
-        <th>상세</th></tr></thead><tbody>{list.data.rows.map((row, index) => <tr key={row.id} onDoubleClick={event => { if (!(event.target as Element).closest("a")) { setEditingId(null); router.push(base + "/" + row.id); } }}><td className="invoice-sequence">{sort === "asc" ? (page - 1) * 30 + index + 1 : list.data!.total - (page - 1) * 30 - index}</td><td>{row.customer_name}{row.customer_address && <small>{recipientRegion(row.customer_address)}</small>}<small>{formatBusinessNo(row.customer_business_no ?? "")}</small></td><td className="number">{invoiceMoney(row.total_amount)}</td><td className="tax-status-cell"><span className={`tax-badge ${invoiceStatusKey(row).toLowerCase()}`}>{row.original_id?"수정 · ":""}{invoiceDisplayStatus(row)}</span>{row.status === "SCHEDULED" && <small>{row.scheduled_date} 오전 2시</small>}{invoiceStatusDetail(row) && <small>{invoiceStatusDetail(row)}</small>}{row.environment === "test" && <small>테스트</small>}</td><td>{row.created_minute}{row.nts_expected && <small title="바로빌 익영업일 자동전송 설정 기준">국세청 전송 예정 {row.nts_expected}</small>}</td><td><Link href={base + "/" + row.id} onClick={() => setEditingId(null)}>상세보기</Link></td></tr>)}</tbody></table></div>
+        <th>상세</th></tr></thead><tbody>{list.data.rows.map((row, index) => <tr key={row.id} onDoubleClick={event => { if (!(event.target as Element).closest("a")) { setEditingId(null); router.push(base + "/" + row.id); } }}><td className="invoice-sequence">{sort === "asc" ? (page - 1) * 30 + index + 1 : list.data!.total - (page - 1) * 30 - index}</td><td>{row.customer_name}{row.customer_address && <small>{recipientRegion(row.customer_address)}</small>}<small>{formatBusinessNo(row.customer_business_no ?? "")}</small></td><td className="number">{invoiceMoney(row.total_amount)}</td><td className="tax-status-cell"><span className={`tax-badge ${invoiceStatusKey(row).toLowerCase()}`}>{row.original_id?"수정 · ":""}{invoiceDisplayStatus(row)}</span>{row.status === "SCHEDULED" && <small>{row.scheduled_date} 오전 2시</small>}{invoiceStatusDetail(row) && <small>{invoiceStatusDetail(row)}</small>}{row.environment === "test" && <small>테스트</small>}</td><td>{row.environment === "hometax" ? row.write_date : row.created_minute}{row.nts_expected && <small title="바로빌 익영업일 자동전송 설정 기준">국세청 전송 예정 {row.nts_expected}</small>}</td><td><Link href={base + "/" + row.id} onClick={() => setEditingId(null)}>상세보기</Link></td></tr>)}</tbody></table></div>
         {!list.data.total && <div className="tax-empty"><FileText size={24} /><strong>발행된 세금계산서가 없습니다</strong><p>‘세금계산서 발행’으로 작성을 시작하세요.</p></div>}
         <div className="tax-pagination"><span>총 {list.data.total.toLocaleString()}건</span><div><button disabled={page <= 1 || busy} onClick={() => setPage(p => p - 1)}>이전</button><span>{page} / {Math.max(1, Math.ceil(list.data.total / 30))}</span><button disabled={page * 30 >= list.data.total || busy} onClick={() => setPage(p => p + 1)}>다음</button></div></div>
       </div></>}
@@ -324,6 +330,31 @@ function PartyCard({ value, onChange, title, tone, locked = false }: { value: Pa
       onChange={e => onChange?.({ ...value, [field.key]: field.key === "corpNum" ? e.target.value.replace(/[^0-9]/g, "").slice(0, 10) : e.target.value })} placeholder={locked ? undefined : field.placeholder} /></div></Fragment>)}</div>)}</div>
   </section>;
 }
+function HistoricalSalesImport({ close, saved }: { close: () => void; saved: (result: { added: number; existing: number; linked: number }) => void }) {
+  const [file, setFile] = useState<File>();
+  const [linkPlans, setLinkPlans] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function save() {
+    if (!file || busy) return;
+    setBusy(true);
+    setError("");
+    const body = new FormData();
+    body.append("file",file);
+    try { saved(await api<{ added: number; existing: number; linked: number }>(base + "/historical-sales?linkPlans=" + linkPlans, {method:"POST",body})); }
+    catch (failure) { setError(failure instanceof Error ? failure.message : "매출을 등록하지 못했습니다."); }
+    finally { setBusy(false); }
+  }
+  return <Modal title="홈택스 기존 매출 등록" close={() => { if (!busy) close(); }} actions={
+    <button type="button" className="tax-primary" disabled={!file || busy} onClick={() => void save()}>{busy ? "등록 중…" : "기존 매출 등록"}</button>
+  }>
+    <p>홈택스 매출 XLS에서 인터넷발급 내역을 가져옵니다. 승인번호가 같은 건은 건너뜁니다.</p>
+    <label>홈택스 매출 XLS<input type="file" accept=".xls" disabled={busy} onChange={event => setFile(event.target.files?.[0])} /></label>
+    <label className="cash-check"><input type="checkbox" disabled={busy} checked={linkPlans} onChange={event => setLinkPlans(event.target.checked)} />거래처·월·금액이 일치하는 입금 계획 연결</label>
+    {error && <p role="alert" className="error">{error}</p>}
+  </Modal>;
+}
+
 function Modal({ title, close, children, actions }: {
   title: string; close: () => void; children: ReactNode; actions?: ReactNode;
 }) {
