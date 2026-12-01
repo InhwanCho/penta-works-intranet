@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { minute } from "@/lib/accounting-format";
-import { cashMoney as money } from "@/lib/cash-planning";
+import { cashMoney as money, seoulToday, shiftMonth } from "@/lib/cash-planning";
 import { useApiQuery } from "@/lib/use-api-query";
+import { AccountingMonthNavigation } from "./accounting-month-navigation";
 import { BankExecutionReview } from "./bank-execution-review";
 import { TableColumnFilter, emptyColumnFilter, type ColumnFilterValue } from "./table-column-filter";
 import { CashDialog } from "./cash-dialog";
@@ -38,6 +39,17 @@ export function VendorWorkTracking({ active = true }: {active?: boolean}) {
   if (workDate.sort) query.set("order", workDate.sort === "asc" ? "workAsc" : "workDesc");
   if (paidDate.sort) query.set("order", paidDate.sort === "asc" ? "paidAsc" : "paidDesc");
 
+  function changeMonth(next: string) {
+    setMonth(next);
+    if (next) setWorkDate(previous => ({ ...previous, from: "", to: "" }));
+    setPage(1);
+  }
+
+  function moveMonth(offset: -1 | 1) {
+    const anchor = month || (workDate.to || workDate.from || seoulToday()).slice(0, 7);
+    changeMonth(shiftMonth(anchor, offset));
+  }
+
   function changeWorkDate(next: ColumnFilterValue) {
     setWorkDate(next);
     if (next.from || next.to) setMonth("");
@@ -59,12 +71,10 @@ export function VendorWorkTracking({ active = true }: {active?: boolean}) {
 
   return <>
     <div className="accounting-filter-bar accounting-filter-spaced">
-      <label>작업월<input type="month" value={month} onChange={event => {
-        setMonth(event.target.value);
-        if (event.target.value) setWorkDate(previous => ({ ...previous, from: "", to: "" }));
-        setPage(1);
-      }} /></label>
-      {month && <button type="button" onClick={() => { setMonth(""); setPage(1); }}>전체 작업월</button>}
+      <AccountingMonthNavigation label="작업월 이동" onMove={moveMonth}>
+        <label>작업월<input type="month" value={month} onChange={event => changeMonth(event.target.value)} /></label>
+      </AccountingMonthNavigation>
+      {month && <button type="button" onClick={() => changeMonth("")}>전체 작업월</button>}
       <button type="button" className="cash-create" onClick={() => setManage(true)}>추적 업체 관리</button>
     </div>
     {rules.isError && <p className="cash-error" role="alert">{rules.error.message}</p>}

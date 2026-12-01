@@ -518,6 +518,15 @@ html[data-theme] .office-frame .accounting-office .accounting-filter-bar :is(inp
 html[data-theme] .office-frame .accounting-office .accounting-filter-bar :is(.accounting-source-field select,.bank-description-search input) { width:100%; }
 .office-frame .accounting-office .accounting-filter-bar input[type=number] { width:90px; }
 .office-frame .accounting-office .accounting-filter-bar .cash-month { flex-wrap:wrap; gap:6px; }
+.office-frame .accounting-office .accounting-month-navigation {
+  display:grid; grid-template-columns:32px minmax(0, 1fr) 32px;
+  align-items:end; gap:6px; min-width:0; max-width:100%;
+}
+.office-frame .accounting-office .accounting-date-range {
+  display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px;
+}
+.office-frame .accounting-office .accounting-month-navigation label { display:grid; gap:6px; min-width:0; }
+html[data-theme] .office-frame .accounting-office .accounting-month-navigation > button { width:32px; padding:0; }
 .office-frame .accounting-office .accounting-filter-bar small { color:var(--muted); }
 @media print {
   .office-frame .accounting-office .accounting-filter-bar { display:none; }

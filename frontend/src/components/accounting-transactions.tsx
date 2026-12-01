@@ -7,7 +7,9 @@ import { useOfficePathname } from "./office-tab-context";
 import { Landmark, CreditCard, Upload, History, Trash2, Undo2, ArrowLeft, Check, FileSpreadsheet } from "lucide-react";
 import { api } from "@/lib/api";
 import { minute } from "@/lib/accounting-format";
+import { monthBounds, seoulToday, shiftMonth } from "@/lib/cash-planning";
 import { useApiQuery } from "@/lib/use-api-query";
+import { AccountingMonthNavigation } from "./accounting-month-navigation";
 import { SearchField } from "./search-field";
 import { TableColumnFilter, emptyColumnFilter } from "./table-column-filter";
 
@@ -22,7 +24,6 @@ type Preview = Result & { departments?: Record<string, number>; bill?: {statemen
 type UploadRecord = { legacy_baseline: boolean | number; id: number; filename: string; issuer: string; row_count: number; inserted_count: number; updated_count: number; status: string; created_at: string };
 const money = (v: unknown) => v === null || v === undefined ? "—" : `${Number(v).toLocaleString("ko-KR", { maximumFractionDigits: 2 })}원`;
 
-function today() { return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date()); }
 function defaultStartDate(date: string, bank: boolean) {
   const [year, month] = date.split("-").map(Number);
   return new Date(Date.UTC(year, bank ? month - 1 : month - 2, 1)).toISOString().slice(0, 10);
@@ -36,7 +37,7 @@ export function AccountingTransactions({ compactHeader = false, oneOff = false, 
   const upload = path === "/accounting/cards/upload";
   const fieldId = useId();
   const [defaultDates] = useState(() => {
-    const date = today();
+    const date = seoulToday();
     return { from: defaultStartDate(date, bank && !oneOff), to: date };
   });
   const [from, setFrom] = useState(defaultDates.from);
@@ -86,6 +87,13 @@ export function AccountingTransactions({ compactHeader = false, oneOff = false, 
   const sourceOptions = (sources.data ?? []).map(item => ({
     value:String(item.id), label:`${bank ? item.bank_name : item.alias} · ${item.account_num_masked ?? item.card_num_masked ?? ""}`,
   }));
+  function moveMonth(offset: -1 | 1) {
+    const anchor = (to || from || defaultDates.to).slice(0, 7);
+    const next = monthBounds(shiftMonth(anchor, offset));
+    setFrom(next.from);
+    setTo(next.to);
+    setPage(1);
+  }
   function renderHeader(label: string) {
     switch (label) {
       case "거래일시": case "사용일":
@@ -140,7 +148,13 @@ export function AccountingTransactions({ compactHeader = false, oneOff = false, 
                 if (!value) { setDescription(""); setPage(1); }
               }} />
           </form>
-          <label>시작일<input type="date" value={from} onChange={e => { setFrom(e.target.value); setPage(1); }} /></label><label>종료일<input type="date" value={to} onChange={e => { setTo(e.target.value); setPage(1); }} /></label>{!bank && <button className="accounting-history-toggle" onClick={() => setManagement(v => !v)}><History />{management ? "관리 닫기" : "업로드·삭제 관리"}</button>}{!bank && <Link className="accounting-primary-link" href="/accounting/cards/upload"><Upload />카드내역 업로드</Link>}
+          <AccountingMonthNavigation label="조회 기간" onMove={moveMonth}>
+            <div className="accounting-date-range">
+              <label>시작일<input type="date" value={from} onChange={e => { setFrom(e.target.value); setPage(1); }} /></label>
+              <label>종료일<input type="date" value={to} onChange={e => { setTo(e.target.value); setPage(1); }} /></label>
+            </div>
+          </AccountingMonthNavigation>
+          {!bank && <button className="accounting-history-toggle" onClick={() => setManagement(v => !v)}><History />{management ? "관리 닫기" : "업로드·삭제 관리"}</button>}{!bank && <Link className="accounting-primary-link" href="/accounting/cards/upload"><Upload />카드내역 업로드</Link>}
         </div>
         {oneOff && <p className="cash-muted">계획 없이 확인 완료한 일회성 거래를 적요와 확인 사유로 찾아볼 수 있습니다.</p>}
         {sources.isError && <p role="alert" className="error">{sources.error.message}</p>}
