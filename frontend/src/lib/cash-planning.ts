@@ -21,6 +21,11 @@ export function planStatus(plan: CashPlan, today = seoulToday()) {
   return "예정 · 확인 대기";
 }
 export const hasPendingAmount = (plan: CashPlan) => Number(plan.amount) === 0;
+export function matchesPlanAmount(plan: CashPlan, { from, to }: { from: string; to: string }) {
+  if (!from && !to) return true;
+  const amount = Number(plan.amount);
+  return !hasPendingAmount(plan) && (!from || amount >= Number(from)) && (!to || amount <= Number(to));
+}
 export const isOpenPlan = (plan: CashPlan) => plan.status !== "VOID" && !plan.execution_confirmed && (plan.execution_confirmed !== undefined || hasPendingAmount(plan) || Number(plan.remaining) > 0);
 
 export const needsIncomeCheck = (plan: CashPlan, today: string) =>

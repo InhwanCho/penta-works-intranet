@@ -4,10 +4,11 @@ import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { useApiQuery } from "@/lib/use-api-query";
 import { api } from "@/lib/api";
-import { cashMoney as money, shiftDate, planStatus, type CashPlan } from "@/lib/cash-planning";
+import { cashMoney as money, shiftDate, planStatus, hasPendingAmount, matchesPlanAmount, type CashPlan } from "@/lib/cash-planning";
 import { connectionReason, minute } from "@/lib/accounting-format";
 import { ExecutionEditor } from "./execution-editor";
 import { AccountingLoader } from "./loading-indicator";
+import { TableColumnFilter, emptyColumnFilter } from "./table-column-filter";
 
 type BankReviewData = {
   suggestedWorkDate?: string;
@@ -19,6 +20,8 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
   const [from, setFrom] = useState(shiftDate(date, -45));
   const [to, setTo] = useState(shiftDate(date, 45));
   const [search, setSearch] = useState("");
+  const [plannedDate, setPlannedDate] = useState(emptyColumnFilter);
+  const [amount, setAmount] = useState(emptyColumnFilter);
   const [selected, setSelected] = useState<CashPlan | null>(null);
   const [noteOverride, setNoteOverride] = useState<string | null>(null);
   const [workDateOverride, setWorkDateOverride] = useState<string | null>(null);
@@ -43,7 +46,17 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
     catch(e) { setError(e instanceof Error ? e.message : "저장하지 못했습니다."); } finally { setBusy(false); }
   }
   if (selected && bank) return <><button type="button" onClick={e => { if (!e.currentTarget.parentElement?.querySelector('form[aria-busy="true"]')) setSelected(null); }}>← 거래의 계획 목록으로</button><ExecutionEditor key={selected.id} plan={selected} initialTransaction={bank} onCompleted={onCompleted} /></>;
-  const shownPlans = data.data?.plans.filter(p => `${p.title} ${p.counterparty_name}`.includes(search)) ?? [];
+  const shownPlans = data.data?.plans.filter(p =>
+    `${p.title} ${p.counterparty_name}`.includes(search) &&
+    (!plannedDate.from || p.planned_date >= plannedDate.from) &&
+    (!plannedDate.to || p.planned_date <= plannedDate.to) &&
+    matchesPlanAmount(p, amount)
+  ) ?? [];
+  if (plannedDate.sort) {
+    const order = plannedDate.sort === "asc" ? 1 : -1;
+    shownPlans.sort((a, b) => order * a.planned_date.localeCompare(b.planned_date));
+  }
+  const filtered = search || plannedDate.from || plannedDate.to || amount.from || amount.to;
   return <div className="cash-match">
     {data.isLoading && <AccountingLoader label="연결할 계획을 찾는 중" />}{data.isError && <p role="alert" className="cash-error">{data.error.message}</p>}
     {bank && <><div className="cash-match-summary"><strong>{bank.description || "은행거래"}</strong><span>{minute(bank.trans_at)} · {bank.account_name} · {Number(bank.deposit_amount) ? "입금" : "출금"} {money(Number(bank.deposit_amount) + Number(bank.withdraw_amount))}</span><small>미연결 금액 {money(bank.available)}</small></div>
@@ -77,17 +90,17 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
       {!valid && <p role="alert">계획 검색 기간은 200일 이내로 선택해주세요.</p>}
       <div className="cash-table-scroll review-match-scroll" tabIndex={0} role="region" aria-label="연결 가능한 계획">
         <table className="cash-table review-match-table">
-          <thead><tr><th scope="col">예정일</th><th scope="col">계획명</th><th scope="col" className="number">예상 금액</th><th scope="col">상태</th><th scope="col">연결 근거</th><th scope="col">선택</th></tr></thead>
+          <thead><tr><th scope="col"><TableColumnFilter label="예정일" dates value={plannedDate} onChange={setPlannedDate} /></th><th scope="col">계획명</th><th scope="col" className="number"><TableColumnFilter label="예상 금액" amounts value={amount} onChange={setAmount} /></th><th scope="col">상태</th><th scope="col">연결 근거</th><th scope="col">선택</th></tr></thead>
           <tbody>{shownPlans.map(p => (
             <tr key={p.id}>
-              <td>{p.planned_date}</td><td><strong>{p.title}</strong></td><td className="number">{money(p.amount)}</td><td>{planStatus(p)}</td>
+              <td>{p.planned_date}</td><td><strong>{p.title}</strong></td><td className="number">{hasPendingAmount(p) ? "금액 미정" : money(p.amount)}</td><td>{planStatus(p)}</td>
               <td>{Number(p.linked_amount) !== 0 ? `이 거래와 연결됨 · ${money(p.linked_amount)}` : connectionReason(p.match_reason)}</td>
               <td><button type="button" disabled={data.isFetching} onClick={() => setSelected(p)}>{Number(p.linked_amount) !== 0 ? "연결 내역·확인" : p.recommended ? "추천 계획 확인" : "이 계획 선택"}</button></td>
             </tr>
           ))}</tbody>
         </table>
       </div>
-      {data.data && shownPlans.length === 0 && <p>{search ? "검색 조건에 맞는 계획이 없습니다." : "조회 기간에 연결할 계획이 없습니다. 기간을 넓히거나 계획을 등록하세요."}</p>}
+      {data.data && shownPlans.length === 0 && <p>{filtered ? "검색·필터 조건에 맞는 계획이 없습니다." : "조회 기간에 연결할 계획이 없습니다. 기간을 넓히거나 계획을 등록하세요."}</p>}
       <Link href="/accounting/plans">새 입출금 계획 등록 →</Link>
     </>}</>}
   </div>;
