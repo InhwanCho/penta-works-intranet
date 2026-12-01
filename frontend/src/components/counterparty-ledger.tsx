@@ -85,7 +85,7 @@ export function CounterpartyLedger() {
        <dt>{totals.net<0?"환급":"납부"} 예상 차액</dt><dd><strong>{money(Math.abs(totals.net))}</strong></dd>
        <dt>납부 준비월</dt><dd>{paymentMonth}</dd></dl>
      </section>
-     <section><h3>계산 기준</h3><p>{plans?"확정 계획과 실적이 연결된 계획을 예정일 기준으로 집계합니다. 홈택스에서 등록한 매출은 발급 기록의 세액을 반영합니다. 나머지 입금 계획은 매출, 출금 계획은 공제 가능 매입으로 가정해 합계금액의 1/11(원 미만 버림)을 예상 세액으로 표시합니다. 카드 결제대금 및 급여·대출 등으로 식별한 항목은 제외합니다. 수금·지급은 연결한 은행 실적만 실제 날짜와 금액으로 반영합니다.":"등록한 거래 전체 기준의 단순 추정입니다. 매출·매입의 부가세만 집계하며 수금·지급은 세액을 늘리지 않습니다. 예정고지·기납부세액·가산세·기타 공제는 반영하지 않았습니다. 은행 입출금 및 세금계산서 화면의 자료는 자동 합산되지 않으므로 증빙별로 한 번씩 등록하세요. 매입 공제 여부는 증빙을 확인해 지정하세요."} <a href="https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7693&mi=2310" target="_blank" rel="noreferrer">국세청 계산 기준</a></p></section>
+     <section><h3>계산 기준</h3><p>{plans?"국세청 전송이 완료된 매출은 세금계산서의 작성일과 세액을 반영합니다. 같은 거래처·월·금액의 입금 계획과 일치하면 한 번만 집계합니다. 계획 없이 확인한 입금도 세금계산서와 한 쌍으로 일치하면 수금에 포함합니다. 나머지 확정 계획의 예상 세액은 합계금액의 1/11(원 미만 버림)입니다. 카드 결제대금 및 급여·대출 등은 제외합니다.":"등록한 거래 전체 기준의 단순 추정입니다. 매출·매입의 부가세만 집계하며 수금·지급은 세액을 늘리지 않습니다. 예정고지·기납부세액·가산세·기타 공제는 반영하지 않았습니다. 은행 입출금 및 세금계산서 화면의 자료는 자동 합산되지 않으므로 증빙별로 한 번씩 등록하세요. 매입 공제 여부는 증빙을 확인해 지정하세요."} <a href="https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7693&mi=2310" target="_blank" rel="noreferrer">국세청 계산 기준</a></p></section>
    </div>
  </CashDialog>}
  {data.isError&&<p role="alert">{data.error.message}</p>}{data.isPending&&<AccountingLoader />}
@@ -95,7 +95,7 @@ export function CounterpartyLedger() {
    onClick={()=>{setBatchMessage("");setBatch({candidates:recommendations,year,quarter,plans,party});}}>세금계산서 일괄 연결{recommendations.length > 0 && ` (${recommendations.length}건)`}</button>}
  </div></div>
  {batchMessage && <p role="status">{batchMessage}</p>}
- {!ledger.parties.length&&<p className="cash-empty">{plans?"이 기간에 반영할 확정 계획이나 연결 실적이 없습니다.":"등록된 거래가 없습니다."}</p>}
+ {!ledger.parties.length&&<p className="cash-empty">{plans?"이 기간에 반영할 세금계산서나 확정 계획이 없습니다.":"등록된 거래가 없습니다."}</p>}
  {ledger.parties.map(name=>{
   const entries=ledger.byParty.get(name)??[],opening=ledger.opening.get(name);
   let balance=Number(mode==="sales"?opening?.receivable??0:opening?.payable??0),debits=0,credits=0;
@@ -118,7 +118,7 @@ export function CounterpartyLedger() {
          data-state={invoiceStatusKey({status:r.invoice_status!,nts_state:r.nts_state??null})}>
          {invoiceDisplayStatus({status:r.invoice_status!,nts_state:r.nts_state??null})}<ArrowUpRight className="ledger-screen-only" aria-hidden />
        </Link>
-       {r.id > 0 && <button type="button" className="ledger-invoice-edit" aria-label="연결 변경" title="연결 변경" onClick={()=>setLinkRow(r)}><Pencil aria-hidden /></button>}
+       {r.id > 0 && (!plans || r.invoice_link_saved == null || Boolean(r.invoice_link_saved)) && <button type="button" className="ledger-invoice-edit" aria-label="연결 변경" title="연결 변경" onClick={()=>setLinkRow(r)}><Pencil aria-hidden /></button>}
      </> : <>
        <button type="button" className="ledger-invoice-connect" onClick={()=>setLinkRow(r)}>
          <Link2 aria-hidden />{r.invoice_deleted?"다시 연결":"연결하기"}

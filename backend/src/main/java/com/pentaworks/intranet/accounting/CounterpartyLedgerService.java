@@ -54,35 +54,87 @@ public class CounterpartyLedgerService {
                   AND CONCAT(p.category_name,' ',e.title) NOT REGEXP '급여|상여|퇴직금|4대보험|사대보험|차입금|대출|예수금|내부이체|계좌간이체|카드대금|법인세|원천세|부가세 납부|부가세 환급'
             )
             """;
+    // Keep these aliases aligned with the invoice recommendation rules below.
+    private static String ledgerPartyKey(String name,String address) {
+        String key="LOWER(REGEXP_REPLACE("+name+", '[[:space:]]+', ''))";
+        return """
+            CASE %1$s
+                WHEN '백산의료재단(k마디)' THEN '백산의료재단'
+                WHEN '의료법인삼환의료재단대천중앙병원' THEN '대천중앙병원'
+                WHEN '으랏차정형외과의원' THEN '으랏차정형외과'
+                WHEN '참잘함한방병원' THEN CASE
+                    WHEN %2$s REGEXP '^(경기도[[:space:]]+)?수원시([[:space:]]|$)' THEN '참잘함한방(수원)'
+                    WHEN %2$s REGEXP '^서울(특별시|시)?[[:space:]]+강동구([[:space:]]|$)' THEN '참잘함한방(강동)'
+                    ELSE %1$s END
+                ELSE %1$s END
+            """.formatted(key,address);
+    }
+
     private static final String PLAN_ENTRIES=PLAN_SOURCE+"""
-            , plans AS (
-                SELECT * FROM eligible_plans WHERE in_ledger
-            ), entries AS (
-                SELECT p.id,p.planned_date entry_date,p.counterparty,p.title description,
-                       IF(p.direction='IN','SALE','PURCHASE') kind,p.amount,
-                       CASE WHEN invoice.environment='hometax' THEN invoice.tax_amount ELSE FLOOR(p.amount/11) END vat,p.invoice_id
-                FROM plans p LEFT JOIN accounting_tax_invoices invoice ON invoice.id=p.invoice_id
-                UNION ALL
-                SELECT -i.id,i.write_date,i.customer_name,JSON_UNQUOTE(JSON_EXTRACT(i.document_json,'$.items[0].name')),
-                       'SALE',i.total_amount,i.tax_amount,i.id
+            , invoices AS (
+                SELECT i.id,i.write_date,i.customer_name,i.total_amount,i.tax_amount,i.original_id,
+                       COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(i.document_json,'$.items[0].name')),''),'세금계산서') description,
+                       %s party_key
                 FROM accounting_tax_invoices i
-                WHERE i.status='ISSUED' AND i.deleted_at IS NULL
-                  AND (i.environment='hometax' OR EXISTS (
-                      SELECT 1 FROM accounting_bank_transactions b WHERE b.review_invoice_id=i.id AND b.reviewed_without_plan=TRUE))
+                WHERE i.status='ISSUED' AND i.nts_state='4' AND i.environment<>'test' AND i.deleted_at IS NULL
                   AND NOT EXISTS (SELECT 1 FROM accounting_counterparty_ledger l WHERE l.invoice_id=i.id AND l.voided=FALSE)
-                  AND NOT EXISTS (SELECT 1 FROM plans p WHERE p.invoice_id=i.id)
+            ), plan_matches AS (
+                SELECT p.id plan_id,i.id invoice_id,
+                       COUNT(*) OVER (PARTITION BY p.id) invoice_count,
+                       COUNT(*) OVER (PARTITION BY i.id) plan_count
+                FROM eligible_plans p JOIN invoices i
+                  ON i.original_id IS NULL AND p.invoice_id IS NULL AND p.direction='IN'
+                  AND p.amount=i.total_amount AND EXTRACT(YEAR_MONTH FROM p.planned_date)=EXTRACT(YEAR_MONTH FROM i.write_date)
+                  AND i.party_key=%s
+                WHERE NOT EXISTS (SELECT 1 FROM eligible_plans linked WHERE linked.invoice_id=i.id)
+                  AND NOT EXISTS (SELECT 1 FROM accounting_bank_transactions b WHERE b.review_invoice_id=i.id)
+            ), plans AS (
+                SELECT p.*,COALESCE(p.invoice_id,m.invoice_id) document_id
+                FROM eligible_plans p LEFT JOIN plan_matches m ON m.plan_id=p.id AND m.invoice_count=1 AND m.plan_count=1
+                WHERE p.in_ledger OR m.invoice_id IS NOT NULL OR EXISTS (SELECT 1 FROM invoices i WHERE i.id=p.invoice_id)
+            ), standalone_invoices AS (
+                SELECT i.* FROM invoices i
+                WHERE NOT EXISTS (SELECT 1 FROM plans p WHERE p.document_id=i.id)
+            ), receipt_matches AS (
+                SELECT b.id bank_id,i.id invoice_id,
+                       COUNT(*) OVER (PARTITION BY b.id) invoice_count,
+                       COUNT(*) OVER (PARTITION BY i.id) receipt_count
+                FROM accounting_bank_transactions b JOIN accounting_bank_accounts ba ON ba.id=b.bank_account_id
+                JOIN standalone_invoices i
+                  ON i.original_id IS NULL AND i.total_amount=b.deposit_amount AND b.deposit_amount>0
+                  AND EXTRACT(YEAR_MONTH FROM b.trans_at)=EXTRACT(YEAR_MONTH FROM i.write_date)
+                  AND i.party_key IN (%s,%s)
+                WHERE b.reviewed_without_plan=TRUE AND b.review_invoice_id IS NULL AND b.reviewed_by IS NOT NULL
+                  AND b.classification<>'INTERNAL_TRANSFER' AND ba.currency='KRW'
+                  AND NOT EXISTS (SELECT 1 FROM accounting_bank_transactions linked WHERE linked.review_invoice_id=i.id)
+                  AND NOT EXISTS (SELECT 1 FROM accounting_tax_invoices c WHERE c.original_id=i.id AND c.status='ISSUED' AND c.deleted_at IS NULL)
+            ), standalone_receipts AS (
+                SELECT b.id,b.trans_at,b.deposit_amount,b.review_invoice_id invoice_id
+                FROM accounting_bank_transactions b
+                WHERE b.reviewed_without_plan=TRUE AND b.review_invoice_id IS NOT NULL
+                UNION ALL
+                SELECT b.id,b.trans_at,b.deposit_amount,m.invoice_id
+                FROM receipt_matches m JOIN accounting_bank_transactions b ON b.id=m.bank_id
+                WHERE m.invoice_count=1 AND m.receipt_count=1
+            ), entries AS (
+                SELECT p.id,COALESCE(i.write_date,p.planned_date) entry_date,p.counterparty,p.title description,
+                       IF(p.direction='IN','SALE','PURCHASE') kind,COALESCE(i.total_amount,p.amount) amount,
+                       COALESCE(i.tax_amount,FLOOR(p.amount/11)) vat,p.document_id invoice_id
+                FROM plans p LEFT JOIN invoices i ON i.id=p.document_id
+                UNION ALL
+                SELECT -i.id,i.write_date,i.customer_name,i.description,'SALE',i.total_amount,i.tax_amount,i.id
+                FROM standalone_invoices i
                 UNION ALL
                 SELECT a.id,DATE(a.settled_at),p.counterparty,p.title,
                        IF(p.direction='IN','RECEIPT','PAYMENT'),a.allocated_amount,0,NULL
                 FROM plans p JOIN accounting_payment_allocations a ON a.ledger_entry_id=p.id AND a.status='CONFIRMED'
                 UNION ALL
-                SELECT -b.id,DATE(b.trans_at),i.customer_name,
-                       JSON_UNQUOTE(JSON_EXTRACT(i.document_json,'$.items[0].name')),
-                       'RECEIPT',b.deposit_amount,0,NULL
-                FROM accounting_bank_transactions b JOIN accounting_tax_invoices i ON i.id=b.review_invoice_id
-                WHERE b.reviewed_without_plan=TRUE AND i.status='ISSUED' AND i.deleted_at IS NULL
+                SELECT -b.id,DATE(b.trans_at),i.customer_name,i.description,'RECEIPT',b.deposit_amount,0,NULL
+                FROM standalone_receipts b JOIN standalone_invoices i ON i.id=b.invoice_id
             )
-            """;
+            """.formatted(ledgerPartyKey("i.customer_name","JSON_UNQUOTE(JSON_EXTRACT(i.document_json,'$.customer.addr'))"),
+                ledgerPartyKey("p.counterparty","''"),ledgerPartyKey("b.description","''"),
+                ledgerPartyKey("b.counterparty_text","''"));
 
     private List<Map<String,Object>> manualRows(LocalDate from,LocalDate to) {
         return jdbc.queryForList("SELECT l.id,DATE_FORMAT(entry_date,'%Y-%m-%d') date,counterparty,kind,description,amount,vat,deductible,l.version,l.invoice_id,i.status invoice_status,i.nts_state,i.deleted_at IS NOT NULL invoice_deleted FROM accounting_counterparty_ledger l LEFT JOIN accounting_tax_invoices i ON i.id=l.invoice_id WHERE voided=FALSE AND entry_date>=? AND entry_date<? ORDER BY entry_date,l.id",from,to);
@@ -92,7 +144,9 @@ public class CounterpartyLedgerService {
         return jdbc.queryForList(PLAN_ENTRIES+"""
             SELECT e.id,DATE_FORMAT(entry_date,'%Y-%m-%d') date,counterparty,description,kind,amount,vat,
                    e.invoice_id,i.status invoice_status,i.nts_state,i.deleted_at IS NOT NULL invoice_deleted,
-                   IF(kind='PURCHASE',1,0) deductible FROM entries e LEFT JOIN accounting_tax_invoices i ON i.id=e.invoice_id WHERE entry_date>=? AND entry_date<?
+                   IF(kind='PURCHASE',1,0) deductible,
+                   EXISTS (SELECT 1 FROM eligible_plans p WHERE p.id=e.id AND p.invoice_id=e.invoice_id AND e.kind='SALE') invoice_link_saved
+            FROM entries e LEFT JOIN accounting_tax_invoices i ON i.id=e.invoice_id WHERE entry_date>=? AND entry_date<?
             ORDER BY entry_date,kind IN ('RECEIPT','PAYMENT'),e.id
             """,from,to);
     }
