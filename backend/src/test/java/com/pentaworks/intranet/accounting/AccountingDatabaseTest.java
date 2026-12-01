@@ -386,6 +386,24 @@ class AccountingDatabaseTest {
         cash.cancel(id,3,1);
         assertEquals("VOID",jdbc.queryForObject("SELECT status FROM accounting_ledger_entries WHERE id=?",String.class,id));
     }
+    @Test void restoreCancelledPlanPreservesOriginalAndRejectsDuplicateCardMonth() {
+        var cash=cash();long account=cashAccount();
+        long id=createdId(cash.create(plan(UUID.randomUUID().toString(),account,1,null,new java.math.BigDecimal("100"),0),1));
+        cash.cancel(id,0,1);
+        assertThrows(IllegalArgumentException.class,()->cash.restore(id,0,1));
+        cash.restore(id,1,1);
+        var restored=jdbc.queryForMap("SELECT e.status,e.version,p.original_amount,p.execution_confirmed FROM accounting_cash_plans p JOIN accounting_ledger_entries e ON e.id=p.ledger_entry_id WHERE e.id=?",id);
+        assertEquals("PLANNED",restored.get("status"));
+        assertEquals(2,((Number)restored.get("version")).intValue());
+        assertEquals(new java.math.BigDecimal("100.00"),restored.get("original_amount"));
+        assertEquals(false,restored.get("execution_confirmed"));
+        assertThrows(IllegalArgumentException.class,()->cash.restore(id,2,1));
+
+        long bill=createdId(cash.create(plan(UUID.randomUUID().toString(),account,1,"BC",new java.math.BigDecimal("100"),0),1));
+        cash.cancel(bill,0,1);
+        cash.create(plan(UUID.randomUUID().toString(),account,1,"BC",new java.math.BigDecimal("200"),0),1);
+        assertThrows(IllegalArgumentException.class,()->cash.restore(bill,1,1));
+    }
     @Test void cardBillsAreUniqueAndFailedBatchRollsBack() {
         var cash=cash();long account=cashAccount();long id=createdId(cash.create(plan(UUID.randomUUID().toString(),account,1,"BC",new java.math.BigDecimal("100"),0),1));
         assertThrows(IllegalArgumentException.class,()->cash.create(plan(UUID.randomUUID().toString(),account,1,"BC",new java.math.BigDecimal("200"),0),1));

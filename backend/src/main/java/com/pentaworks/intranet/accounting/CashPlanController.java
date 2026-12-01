@@ -36,6 +36,7 @@ public class CashPlanController {
     @PutMapping("/plans/{id}") public Object update(@PathVariable long id,@RequestBody CashPlanService.PlanInput input,Authentication auth) { return service.update(id,input,accounting.user(auth.getName())); }
     public record Version(int version) {}
     @PostMapping("/plans/{id}/cancel") public void cancel(@PathVariable long id,@RequestBody Version input,Authentication auth) { service.cancel(id,input.version(),accounting.user(auth.getName())); }
+    @PostMapping("/plans/{id}/restore") public void restore(@PathVariable long id,@RequestBody Version input,Authentication auth) { service.restore(id,input.version(),accounting.user(auth.getName())); }
     @GetMapping("/plans/{id}/matches") public Object matches(@PathVariable long id,@RequestParam LocalDate from,@RequestParam LocalDate to) { return service.matches(id,from,to); }
     public record Allocation(long transactionId,BigDecimal amount,int version,String requestKey) {}
     @PostMapping("/plans/{id}/allocations") public void allocate(@PathVariable long id,@RequestBody Allocation input,Authentication auth) { service.allocate(id,input,accounting.user(auth.getName())); }

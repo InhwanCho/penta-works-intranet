@@ -164,6 +164,19 @@ public class CashPlanService {
         if(jdbc.queryForObject("SELECT COUNT(*) FROM accounting_payment_allocations WHERE ledger_entry_id=? AND status='CONFIRMED'",Integer.class,id)>0)throw new IllegalArgumentException("먼저 반영된 실적을 취소해주세요.");
         jdbc.update("UPDATE accounting_ledger_entries SET status='VOID',version=version+1,updated_by=? WHERE id=?",user,id);audit(user,"UPDATE",id,old,read(id));
     }
+    @Transactional(isolation=Isolation.READ_COMMITTED) public void restore(long id,int version,long user) {
+        requireReady();
+        jdbc.queryForMap("SELECT version FROM schema_migrations WHERE version='022_cash_planning' FOR UPDATE");
+        lock(id);
+        var old=read(id);
+        version(old,version);
+        if(!"VOID".equals(old.get("status")))throw new IllegalArgumentException("취소된 계획만 복원할 수 있습니다.");
+        String issuer=(String)old.get("card_issuer");
+        if(issuer!=null)checkBill(issuer,LocalDate.parse((String)old.get("billing_month")),id);
+        jdbc.update("UPDATE accounting_ledger_entries SET status='PLANNED',version=version+1,updated_by=? WHERE id=?",user,id);
+        jdbc.update("UPDATE accounting_cash_plans SET execution_confirmed=FALSE,execution_reviewed=FALSE,review_note='',reviewed_at=NULL,reviewed_by=NULL WHERE ledger_entry_id=?",id);
+        audit(user,"UPDATE",id,old,read(id));
+    }
     public Map<String,Object> matches(long id,LocalDate from,LocalDate to) {
         requireReady();dates(from,to);var plan=read(id);
         var candidates=bankCandidates(plan,from,to);

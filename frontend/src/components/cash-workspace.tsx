@@ -317,6 +317,15 @@ export function PlanEditor({ plan, bill, date, accounts, onSaved }: { plan: Cash
   const months = planOccurrences(form);
   async function save(e: React.FormEvent) { e.preventDefault(); if (!Number.isInteger(months) || months < 1 || months > 200) { setError("종료월을 확인해주세요. 최대 200회차를 등록할 수 있습니다."); return; } setBusy(true); setError(""); try { await api(`/accounting/cash/plans${plan ? `/${plan.id}` : ""}`, { method: plan ? "PUT" : "POST", body: JSON.stringify({ ...form, amount: form.direction === "OUT" && form.amountPending ? null : Number(form.amount), accountId: form.accountId ? Number(form.accountId) : null, months, monthEnd: form.repeat === "end", cardIssuer: form.cardIssuer || null, billingMonth: form.cardIssuer ? `${form.billingMonth || form.plannedDate.slice(0, 7)}-01` : null, version, requestKey }) }); onSaved(plan ? "계획을 수정했습니다." : `${months}건의 계획을 등록했습니다.`); } catch (e) { setError(errorText(e)); } finally { setBusy(false); } }
   async function cancel() { if (!plan || !window.confirm("이 계획을 취소할까요? 기존 기록은 보존됩니다.")) return; setBusy(true); setError(""); try { await api(`/accounting/cash/plans/${plan.id}/cancel`, { method: "POST", body: JSON.stringify({ version }) }); onSaved("계획을 취소했습니다."); } catch (e) { setError(errorText(e)); } finally { setBusy(false); } }
+  async function restore() {
+    if (!plan || busy) return;
+    setBusy(true); setError("");
+    try {
+      await api(`/accounting/cash/plans/${plan.id}/restore`, { method: "POST", body: JSON.stringify({ version }) });
+      onSaved("계획을 복원했습니다.");
+    } catch (error) { setError(errorText(error)); }
+    finally { setBusy(false); }
+  }
   return <form onSubmit={save} className="cash-form"><fieldset disabled={busy || plan?.status === "VOID"}><div className="cash-form-grid">
     <label className="wide">항목명<input required maxLength={255} value={form.title} onChange={e => field("title", e.target.value)} placeholder="예: 11월 유지보수료, 급여, 카드대금" /></label>
     <PlanChoice label="구분" value={form.direction} disabled={!!form.cardIssuer} options={[["IN", "입금"], ["OUT", "출금"]]} onChange={v => field("direction", v)} />
@@ -333,10 +342,22 @@ export function PlanEditor({ plan, bill, date, accounts, onSaved }: { plan: Cash
     {bill && !plan && <PlanChoice label="일정" value={form.repeat} options={[["once","한 번"],["day","매월 25일"]]} onChange={v=>field("repeat",v)}/>}
     {bill && !plan && form.repeat==="day" && <label>종료월<input required type="month" min={form.billingMonth || form.plannedDate.slice(0,7)} value={form.endMonth} onChange={e=>field("endMonth",e.target.value)}/></label>}
   </div></fieldset>
+  {!bill && !plan && <details className="review-disclosure">
+    <summary>거래처·분류 입력</summary>
+    <div className="review-disclosure-body cash-form-grid">
+      <label>거래처<input maxLength={200} value={form.counterparty} onChange={event => field("counterparty", event.target.value)} /></label>
+      <label>분류<input maxLength={100} value={form.category} onChange={event => field("category", event.target.value)} /></label>
+    </div>
+  </details>}
   {plan && currentRule && <MatchRuleEditor plan={currentRule.plan} effectiveKeywords={currentRule.effectiveKeywords} disabled={busy || plan.status === "VOID"} onSave={saveRule} />}
   {plan && !currentRule && (rules.isError ? <p role="alert">식별 규칙을 불러오지 못했습니다. <button type="button" onClick={() => void rules.refetch()}>다시 불러오기</button></p> : <p role="status">식별 규칙을 불러오는 중…</p>)}
   {plan && <p className="cash-muted">최초 계획 {plan.original_date} · {Number(plan.original_amount) === 0 ? "금액 미정" : money(plan.original_amount)}<br />확인된 금액 {money(plan.settled)} · 이 건만 수정합니다.</p>}
   {!plan && months > 1 && <p className="cash-muted">첫 달부터 {months}개월을 한 번에 등록합니다. 지정한 날짜가 없는 달은 말일을 기준으로 계산합니다.</p>}
   {(form.previousBusinessDay || form.nextBusinessDay) && <p className="cash-muted">휴일 조정은 2030년까지 적용됩니다.</p>}
-  {error && <p role="alert" className="cash-error">{error}</p>}<footer>{plan && <button type="button" className="accounting-cancel" disabled={busy || plan.status === "VOID" || Number(plan.settled) > 0} onClick={() => void cancel()}>계획 취소</button>}<button type="submit" className="cash-create" disabled={busy || plan?.status === "VOID"}>{busy ? "저장 중…" : plan ? "변경 저장" : "계획 등록"}</button></footer></form>;
+  {error && <p role="alert" className="cash-error">{error}</p>}<footer>
+    {plan?.status === "VOID" ? <button type="button" className="cash-create" disabled={busy} onClick={() => void restore()}>{busy ? "복원 중…" : "계획 복원"}</button> : <>
+      {plan && <button type="button" className="accounting-cancel" disabled={busy || Number(plan.settled) > 0} onClick={() => void cancel()}>계획 취소</button>}
+      <button type="submit" className="cash-create" disabled={busy}>{busy ? "저장 중…" : plan ? "변경 저장" : "계획 등록"}</button>
+    </>}
+  </footer></form>;
 }
