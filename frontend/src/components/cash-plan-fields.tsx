@@ -23,7 +23,7 @@ export function PlanAmountInput({ value, onChange }: { value: string; onChange: 
     onChange={e => onChange(e.target.value.replace(/[^0-9]/g, "").slice(0, 12))} />;
 }
 
-export type PlanSchedule = { plannedDate: string; repeat: string; endMonth: string; previousBusinessDay: boolean; nextBusinessDay: boolean };
+export type PlanSchedule = { plannedDate: string; repeat: string; endMonth: string; oneTimeMonthEnd: boolean; previousBusinessDay: boolean; nextBusinessDay: boolean };
 
 export function planOccurrences(schedule: PlanSchedule) {
   if (schedule.repeat === "once") return 1;
@@ -37,6 +37,8 @@ export function PlanScheduleFields({ value, onChange, single = false, prefix = "
   value: PlanSchedule; onChange: (value: PlanSchedule) => void; single?: boolean; prefix?: string;
 }) {
   const firstMonth = value.plannedDate.slice(0, 7);
+  const oneTimeMonthEnd = !single && value.repeat === "once" && value.oneTimeMonthEnd;
+  const recurringMonthEnd = !single && value.repeat === "end";
   function changeDate(plannedDate: string) {
     const month = plannedDate.slice(0, 7);
     onChange({ ...value, plannedDate, endMonth: value.endMonth && value.endMonth < month ? month : value.endMonth });
@@ -45,9 +47,12 @@ export function PlanScheduleFields({ value, onChange, single = false, prefix = "
     {!single && <PlanChoice label={prefix + "일정"} value={value.repeat}
       options={[["once", "한 번"], ["day", "매월 같은 날"], ["end", "매월 말일"]]}
       onChange={repeat => onChange({ ...value, repeat })} />}
+    {!single && value.repeat === "once" && <label className="cash-check">
+      <input type="checkbox" checked={value.oneTimeMonthEnd} onChange={e => onChange({ ...value, oneTimeMonthEnd: e.target.checked })} />선택한 달의 말일
+    </label>}
     <div className="cash-plan-dates">
-      {value.repeat === "end" && !single
-        ? <label>{prefix}시작월<input required type="month" min="2000-01" max="2100-12" value={firstMonth} onChange={e => changeDate(e.target.value ? e.target.value + "-01" : "")} /></label>
+      {oneTimeMonthEnd || recurringMonthEnd
+        ? <label>{prefix}{oneTimeMonthEnd ? "예정월" : "시작월"}<input required type="month" min="2000-01" max="2100-12" value={firstMonth} onChange={e => changeDate(e.target.value ? e.target.value + "-01" : "")} /></label>
         : <label>{prefix}예정일<input required type="date" min="2000-01-01" max="2100-12-31" value={value.plannedDate} onChange={e => changeDate(e.target.value)} /></label>}
       {!single && value.repeat !== "once" && <label>{prefix}종료월<input required type="month" min={firstMonth} max="2100-12" value={value.endMonth} onChange={e => onChange({ ...value, endMonth: e.target.value })} /></label>}
     </div>
