@@ -6,6 +6,10 @@ export type CashData = { plans: CashPlan[]; accounts: CashAccount[]; days: CashD
 export const cashMoney = (v: unknown) => v == null ? "미확인" : `${Number(v).toLocaleString("ko-KR")}원`;
 export const seoulToday = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
 export function shiftDate(date: string, days: number) { const d = new Date(`${date}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); }
+export function shiftMonth(month: string, offset: number) {
+  const [year, current] = month.split("-").map(Number);
+  return new Date(Date.UTC(year, current - 1 + offset, 1)).toISOString().slice(0, 7);
+}
 export function monthBounds(month: string) { const [y, m] = month.split("-").map(Number); return { from: `${month}-01`, to: `${month}-${new Date(Date.UTC(y, m, 0)).getUTCDate()}` }; }
 export function planStatus(plan: CashPlan, today = seoulToday()) {
   if (plan.status === "VOID") return "취소";

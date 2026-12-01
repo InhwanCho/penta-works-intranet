@@ -18,7 +18,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, CreditCard, Plus, RefreshCw, S
 import { api, request } from "@/lib/api";
 import { apiKey, staleTime } from "@/lib/query-client";
 import { useApiQuery } from "@/lib/use-api-query";
-import { accountTrack, planTrack, bankTracks, cashTotals, signedCashMoney, cashMoney as money, isOpenPlan, hasPendingAmount, needsIncomeCheck, monthBounds, planStatus, seoulToday, shiftDate, type CashAccount, type CashData, type CashDay, type CashPlan } from "@/lib/cash-planning";
+import { accountTrack, planTrack, bankTracks, cashTotals, signedCashMoney, cashMoney as money, isOpenPlan, hasPendingAmount, needsIncomeCheck, monthBounds, planStatus, seoulToday, shiftDate, shiftMonth, type CashAccount, type CashData, type CashDay, type CashPlan } from "@/lib/cash-planning";
 import { minute } from "@/lib/accounting-format";
 
 type View = "overview" | "calendar" | "plans" | "bills";
@@ -120,10 +120,7 @@ export function CashWorkspace({ view }: { view: View }) {
     setMonth(value);
     setSelected(`${value}-01`);
   }, [month]);
-  const move = useCallback((amount: number) => {
-    const [year, current] = month.split("-").map(Number);
-    changeMonth(new Date(Date.UTC(year, current - 1 + amount, 1)).toISOString().slice(0, 7));
-  }, [month, changeMonth]);
+  const move = useCallback((amount: number) => changeMonth(shiftMonth(month, amount)), [month, changeMonth]);
   const selectWeekDate = useCallback((date: string) => {
     changeMonth(date.slice(0, 7));
     setSelected(date);

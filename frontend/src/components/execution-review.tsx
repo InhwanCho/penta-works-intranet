@@ -3,8 +3,9 @@ import { useResetListFilters } from "@/lib/use-reset-list-filters";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { api } from "@/lib/api";
 import { useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useApiQuery } from "@/lib/use-api-query";
-import { cashMoney as money, monthBounds, seoulToday, type CashPlan, type CashData } from "@/lib/cash-planning";
+import { cashMoney as money, monthBounds, seoulToday, shiftMonth, type CashPlan, type CashData } from "@/lib/cash-planning";
 import { minute } from "@/lib/accounting-format";
 import { CashDialog } from "./cash-dialog";
 import { AccountingLoader } from "./loading-indicator";
@@ -53,6 +54,12 @@ export function ExecutionReview() {
     setSearch(""); setMonth(seoulToday().slice(0, 7)); setTab("all");
     setAccount(""); setDirection(""); setSchedule(emptyColumnFilter); setBankDirection(emptyColumnFilter); setBankDate(emptyColumnFilter); setBankAccounts(emptyColumnFilter); setSelected([]); setNotice("");
   });
+  function changeMonth(value: string) {
+    setMonth(value);
+    setBankDate(emptyColumnFilter);
+    setSelected([]);
+  }
+  const arrowMonth = month || seoulToday().slice(0, 7);
   const bounds = monthBounds(month);
   const data = useApiQuery<ReviewData>(`/accounting/cash/review?from=${bounds.from}&to=${bounds.to}`, active && !!month);
   const workspace = useApiQuery<CashData>(`/accounting/cash?from=${bounds.from}&to=${bounds.to}&view=plans&includeEarlier=false`, active && !!month);
@@ -122,7 +129,14 @@ export function ExecutionReview() {
       </div><button type="button" aria-label="알림 닫기" onClick={() => setToast(null)}>×</button>
     </div>}
     {notice && <p role="status">{notice}</p>}
-    <div className="review-toolbar accounting-filter-bar"><label>기준월<input type="month" value={month} onChange={e => {setMonth(e.target.value);setBankDate(emptyColumnFilter);setSelected([]);}} /></label><label>검색<input value={searchInput} placeholder="계획명 또는 통장 적요" onChange={e => {setSearch(e.target.value);setSelected([]);}} /></label><label>계좌<select value={account} onChange={e => {setAccount(e.target.value);setSelected([]);}}><option value="">전체 계좌</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.alias}</option>)}</select></label><small>전후 7일 기본 · ±20% 또는 차액 1만 원 이하 정상</small></div>
+    <div className="review-toolbar accounting-filter-bar"><div className="accounting-month-field">
+      <span>기준월</span>
+      <div className="cash-month">
+        <button type="button" aria-label="이전 달" onClick={() => changeMonth(shiftMonth(arrowMonth, -1))}><ChevronLeft /></button>
+        <input aria-label="기준월" type="month" value={month} onChange={event => changeMonth(event.target.value)} />
+        <button type="button" aria-label="다음 달" onClick={() => changeMonth(shiftMonth(arrowMonth, 1))}><ChevronRight /></button>
+      </div>
+    </div><label>검색<input value={searchInput} placeholder="계획명 또는 통장 적요" onChange={e => {setSearch(e.target.value);setSelected([]);}} /></label><label>계좌<select value={account} onChange={e => {setAccount(e.target.value);setSelected([]);}}><option value="">전체 계좌</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.alias}</option>)}</select></label><small>전후 7일 기본 · ±20% 또는 차액 1만 원 이하 정상</small></div>
     <nav className="review-tabs" aria-label="목록 필터"><button aria-pressed={tab === "all"} onClick={() => {setSelected([]);setTab("all");}}>전체 계획 <b>{plans.length}</b></button><button aria-pressed={tab === "plans"} onClick={() => {setSelected([]);setTab("plans");}}>확인할 계획 <b>{pending.length}</b></button><button aria-pressed={tab === "recommended"} onClick={() => {setSelected([]);setTab("recommended");}}>추천 거래만 <b>{recommended.length}</b></button><button aria-pressed={tab === "bank"} onClick={() => {setSelected([]);setTab("bank");}}>미연결 거래(은행) <b>{data.data?.unlinked.length ?? 0}</b></button><button aria-pressed={tab === "done"} onClick={() => {setSelected([]);setTab("done");}}>완료 내역 <b>{completed.length + standalone.length}</b></button></nav>
     {workspace.isError && <p role="alert" className="cash-error">{workspace.error.message}</p>}
     {data.isLoading && <AccountingLoader label="계획에 맞는 통장 거래를 찾는 중" />}{data.isError && <p role="alert" className="cash-error">{data.error.message}</p>}
