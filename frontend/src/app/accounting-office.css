@@ -519,14 +519,28 @@ html[data-theme] .office-frame .accounting-office .accounting-filter-bar :is(.ac
 .office-frame .accounting-office .accounting-filter-bar input[type=number] { width:90px; }
 .office-frame .accounting-office .accounting-filter-bar .cash-month { flex-wrap:wrap; gap:6px; }
 .office-frame .accounting-office .accounting-month-navigation {
-  display:grid; grid-template-columns:32px minmax(0, 1fr) 32px;
+  display:grid; grid-template-columns:auto minmax(0, 1fr) auto;
   align-items:end; gap:6px; min-width:0; max-width:100%;
 }
 .office-frame .accounting-office .accounting-date-range {
   display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px;
 }
 .office-frame .accounting-office .accounting-month-navigation label { display:grid; gap:6px; min-width:0; }
-html[data-theme] .office-frame .accounting-office .accounting-month-navigation > button { width:32px; padding:0; }
+html[data-theme] .office-frame .accounting-office :is(.cash-month,.accounting-month-navigation) > button[aria-label] {
+  display:inline-flex; align-items:center; justify-content:center;
+  box-sizing:border-box; width:39px; min-height:30px; padding:5px 10px;
+  background:var(--panel); color:var(--ink); border-color:var(--line);
+}
+html[data-theme] .office-frame .accounting-office :is(.cash-month,.accounting-month-navigation) > button[aria-label]:hover:not(:disabled) {
+  background:var(--accent-soft); border-color:var(--cash-border,var(--line));
+}
+html[data-theme] .office-frame .accounting-office :is(.cash-month,.accounting-month-navigation) > button[aria-label]:focus-visible {
+  outline:2px solid var(--cash-border); outline-offset:3px;
+}
+.office-frame .accounting-office :is(.cash-month,.accounting-month-navigation) > button[aria-label] > svg {
+  width:17px; height:17px;
+}
+.office-frame .accounting-office .accounting-month-navigation > button { margin-block-end:1px; }
 .office-frame .accounting-office .accounting-filter-bar small { color:var(--muted); }
 @media print {
   .office-frame .accounting-office .accounting-filter-bar { display:none; }
