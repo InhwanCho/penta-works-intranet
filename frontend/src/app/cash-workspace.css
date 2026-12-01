@@ -291,6 +291,8 @@ html[data-theme] .office-frame .cash-dialog .cash-candidate-check input[type="ch
 .review-bank-card > div { flex:1; min-width:180px; }
 .review-bank-card small { display:block; margin-top:8px; }
 .review-help { padding:16px; }
+.review-help > summary { cursor:pointer; }
+.accounting-live .review-help { margin-block-end:16px; }
 .review-selection-guide { font-weight:600; }
 .review-candidate-selected { background:var(--accent-soft); border-color:var(--cash-border); }
 .review-advanced-toggle { display:flex; gap:8px; align-items:center; margin:12px 0; }

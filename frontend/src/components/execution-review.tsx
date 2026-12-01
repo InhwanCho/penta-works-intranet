@@ -11,6 +11,7 @@ import { minute } from "@/lib/accounting-format";
 import { CashDialog } from "./cash-dialog";
 import { AccountingLoader } from "./loading-indicator";
 import { ExecutionEditor } from "./execution-editor";
+import { BankCollectionHelp, type BankCollectionAccount } from "./bank-collection-help";
 import { BankExecutionReview } from "./bank-execution-review";
 import { PlanEditor } from "./cash-workspace";
 import { TableColumnFilter, emptyColumnFilter, type ColumnFilterValue } from "./table-column-filter";
@@ -21,7 +22,7 @@ type Candidate = { id: number; trans_at: string; description: string; counterpar
 type ReviewPlan = CashPlan & { recommendations: Candidate[] };
 type BatchItem = { plan: ReviewPlan; transaction?: Candidate };
 type BankTransaction = Candidate & { bank_account_id: number; deposit_amount: number; withdraw_amount: number; review_note?: string; reviewed_at?: string };
-type ReviewData = { plans: ReviewPlan[]; unlinked: BankTransaction[]; reviewedTransactions?: BankTransaction[]; accounts: { alias: string; last_sync_at: string | null; last_sync_error: string | null }[] };
+type ReviewData = { plans: ReviewPlan[]; unlinked: BankTransaction[]; reviewedTransactions?: BankTransaction[]; accounts: BankCollectionAccount[] };
 const reviewStatus = (p: ReviewPlan) => p.status !== "VOID" && Number(p.settled) > 0 && p.recommendations.some(c => c.reversal) ? "반환 확인" : planStatus(p);
 const needsReview = (p: ReviewPlan) => p.status !== "VOID" && (!p.execution_confirmed || (Number(p.settled) > 0 && p.recommendations.some(c => c.reversal)));
 const readyToConfirm = (p: ReviewPlan) => p.status !== "VOID" && !p.execution_confirmed
@@ -166,7 +167,7 @@ export function ExecutionReview() {
       <td className="number">{money(tab === "done" ? Number(t.deposit_amount)+Number(t.withdraw_amount) : t.available)}</td>
       <td><button onClick={() => setBank(t)}>{tab === "done" ? "확인 내역 보기" : "계획 연결·확인"}</button></td>
     </tr>)}</tbody></table></div>{data.data && !bankRows.length && <p className="cash-empty">표시할 거래가 없습니다.</p>}</section>}
-    <details className="cash-panel review-help"><summary>은행 수집 상태와 확인 기준</summary><p>거래가 보이지 않으면 은행거래 메뉴에서 수집 기간을 확인하세요. 추천되지 않아도 직접 연결할 수 있으며, 정상 금액 범위를 넘으면 사유를 남겨 완료할 수 있습니다.</p>{data.data?.accounts.map((a,i) => <p key={i}>{a.alias} · 마지막 수집 {a.last_sync_at ? minute(a.last_sync_at) : "기록 없음"}{a.last_sync_error && ` · 오류: ${a.last_sync_error}`}</p>)}</details>
+    <BankCollectionHelp accounts={data.data?.accounts} />
     {editor && <CashDialog title={editor === "new" ? "입출금 계획 등록" : "계획 상세·수정"} onClose={() => setEditor(null)}><PlanEditor plan={editor === "new" ? null : editor} bill={editor !== "new" && !!editor.card_issuer} date={month === seoulToday().slice(0,7) ? seoulToday() : bounds.from} accounts={accounts} onSaved={saved} /></CashDialog>}
     {batch && <CashDialog title="선택한 입출금 확인" wide closeDisabled={batchBusy} onClose={()=>{if(!batchBusy)setBatch(null);}}><div className="review-batch-dialog" aria-busy={batchBusy}><p><strong>선택 {batch.length}건 중 예산과 다른 거래 {batch.filter(row=>Number(row.plan.amount)!==batchAmount(row)).length}건</strong> · 추천 거래는 연결 후 완료하며, 이미 연결된 거래는 완료 처리합니다.</p>
       <div className="cash-table-scroll"><table className="cash-table review-batch-table"><thead><tr>

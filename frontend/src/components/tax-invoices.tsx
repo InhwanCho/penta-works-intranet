@@ -1,6 +1,8 @@
 "use client";
 import { SearchField } from "./search-field";
+import { AccountingMonthNavigation } from "./accounting-month-navigation";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
+import { monthBounds, shiftMonth } from "@/lib/cash-planning";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -86,6 +88,13 @@ export function TaxInvoices() {
   const days = (Date.parse(to) - Date.parse(from)) / 86400000;
   const validDates = days >= 0 && days < 200;
   const list = useApiQuery<{ rows: Invoice[]; total: number }>(`${base}?${new URLSearchParams({ from, to, keyword: listKeyword, condition, states: status.selected === null ? "" : status.selected.join(",") || "NONE", ascending: String(sort === "asc"), page: String(page) })}`, validDates && !selected && !isDetail);
+  function moveWriteMonth(offset: -1 | 1) {
+    const month = (to || from || today).slice(0, 7);
+    const next = monthBounds(shiftMonth(month, offset));
+    setFrom(next.from);
+    setTo(next.to);
+    setPage(1);
+  }
   async function act(action: () => Promise<void>) {
     setBusy(true); setError(""); setMessage("");
     try { await action(); } catch (e) { setError(e instanceof Error ? e.message : "처리하지 못했습니다."); } finally { setBusy(false); }
@@ -180,8 +189,12 @@ export function TaxInvoices() {
       <form className="accounting-filter-bar accounting-filter-spaced cash-plan-filter-card" onSubmit={e => e.preventDefault()}>
         <label>검색 조건<select aria-label="검색 조건" value={condition} onChange={e => { setCondition(e.target.value); setPage(1); }}><option value="corpName">상호</option><option value="corpNum">사업자번호</option><option value="mgtNum">관리번호</option></select></label>
         <label>검색어<SearchField wrapperClassName="tax-search-input" leading={<Search size={16} aria-hidden />} aria-label="검색어" placeholder="검색어" value={keyword} onValueChange={value => { setKeyword(value); setPage(1); }} maxLength={200} /></label>
-        <label>작성일 시작<input aria-label="작성일 시작" type="date" value={from} onChange={e => { setFrom(e.target.value); setPage(1); }} /></label>
-        <label>작성일 종료<input aria-label="작성일 종료" type="date" value={to} onChange={e => { setTo(e.target.value); setPage(1); }} /></label>
+        <AccountingMonthNavigation label="작성일 조회 기간" onMove={moveWriteMonth}>
+          <div className="accounting-date-range">
+            <label>작성일 시작<input aria-label="작성일 시작" type="date" value={from} onChange={e => { setFrom(e.target.value); setPage(1); }} /></label>
+            <label>작성일 종료<input aria-label="작성일 종료" type="date" value={to} onChange={e => { setTo(e.target.value); setPage(1); }} /></label>
+          </div>
+        </AccountingMonthNavigation>
         <span className="tax-toolbar-spacer" />
         <button type="button" className="tax-green" disabled={!settings.data || busy} onClick={create}><Plus size={16} />세금계산서 발행</button>
       </form>

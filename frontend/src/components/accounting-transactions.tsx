@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { minute } from "@/lib/accounting-format";
 import { monthBounds, seoulToday, shiftMonth } from "@/lib/cash-planning";
 import { useApiQuery } from "@/lib/use-api-query";
+import { BankCollectionHelp, type BankCollectionAccount } from "./bank-collection-help";
 import { AccountingMonthNavigation } from "./accounting-month-navigation";
 import { SearchField } from "./search-field";
 import { TableColumnFilter, emptyColumnFilter } from "./table-column-filter";
@@ -16,7 +17,7 @@ import { TableColumnFilter, emptyColumnFilter } from "./table-column-filter";
 const cardStatuses = ["신규", "정상", "취소", "승인취소", "청구", "청구취소"].map(value => ({ value, label: value }));
 const bankDirections = [{ value:"IN", label:"입금" }, { value:"OUT", label:"출금" }];
 
-type Source = { id: number; alias: string; issuer?: string; bank_code?: string; bank_name?: string; account_num_masked?: string; card_num_masked?: string; last_sync_at?: string; last_sync_error?: string };
+type Source = BankCollectionAccount & { id: number; issuer?: string; bank_code?: string; bank_name?: string; account_num_masked?: string; card_num_masked?: string };
 type Row = Record<string, string | number | null>;
 type Transactions = { rows: Row[]; total: number; summary: Record<string, string | number> };
 type Result = { total: number; inserted: number; updated: number; unchanged: number };
@@ -159,6 +160,7 @@ export function AccountingTransactions({ compactHeader = false, oneOff = false, 
         {oneOff && <p className="cash-muted">계획 없이 확인 완료한 일회성 거래를 적요와 확인 사유로 찾아볼 수 있습니다.</p>}
         {sources.isError && <p role="alert" className="error">{sources.error.message}</p>}
         {bank && !oneOff && <div className="accounting-filter-bar accounting-filter-actions"><button disabled={busy || !enabled || transactions.isFetching || !status.data?.bankReady} onClick={() => void act(async () => { const r = await api<{ count: number }>("/accounting/bank-accounts/refresh", { method: "POST" }); return `${r.count}개 계좌를 확인했습니다.`; })}>새로고침</button><button disabled={busy || !status.data?.bankReady || !source || !validDates} onClick={() => void act(async () => { const r = await api<Result>("/accounting/bank-transactions/sync", { method: "POST", body: JSON.stringify({ accountId: Number(source), from, to }) }); return formatResult(r); })}>{busy ? "수집 중…" : "선택 계좌·기간 수집"}</button><small>{source ? `마지막 수집 ${minute(accounts.data?.find(a => String(a.id) === source)?.last_sync_at)}` : "계좌를 선택하면 해당 기간을 수집할 수 있습니다."}</small></div>}
+        {bank && !oneOff && <BankCollectionHelp accounts={accounts.data} />}
         {bank && accounts.data?.filter(a => a.last_sync_error).map(a => <p key={a.id} role="alert" className="error">{a.bank_name}: {a.last_sync_error}</p>)}
         {!validDates && <p className="error" role="alert">조회 기간을 200일 이내로 선택해주세요.</p>}
         {error && <p role="alert" className="error">{error}</p>}{message && <p role="status" className="accounting-result">{message}</p>}
