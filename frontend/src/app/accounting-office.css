@@ -93,6 +93,12 @@ html[data-theme] .office-frame .accounting-office .cash-date-grid>button { displ
 html[data-theme] .office-frame .accounting-office .cash-date-grid>button.selected { background:var(--accent-soft); box-shadow:inset 0 0 0 1px var(--accent); }
 .office-frame .accounting-office .cash-date-grid>button.outside { background:var(--bg); color:var(--muted); }
 .office-frame .accounting-office .cash-day-number { font-size:12px; }
+.cash-calendar.month .cash-date-grid > button { min-width:0; overflow-wrap:anywhere; white-space:normal; }
+@media (max-width:880px) {
+  .cash-calendar.month .cash-weekdays span { padding:6px 2px; }
+  html[data-theme] .office-frame .accounting-office .cash-calendar.month .cash-date-grid > button { padding:5px 3px; gap:3px; }
+  .cash-calendar.month .cash-day-number { flex-wrap:wrap; margin-bottom:3px; }
+}
 .office-frame .accounting-office .cash-day-detail { margin-top:18px; border:0; padding:0; }
 /* Invoice document, dialogs and form labels share the office palette. */
 html[data-theme] .office-frame .accounting-office .tax-party:not(.tax-parties > .tax-party) { --party-border:var(--line); --party-vertical:var(--accent-soft); --party-label:var(--bg); --party-ink:var(--ink); }
@@ -270,7 +276,48 @@ html[data-theme] .office-frame .accounting-office button.accounting-cancel:hover
 .cash-plan-direction.out { color:var(--ink); background:var(--bg); box-shadow:inset 0 0 0 1px var(--line); }
 .office-frame .accounting-office .cash-day-detail.cash-date-modal { margin:0; border:0; }
 .cash-date-modal > section + section { margin-top:20px; }
-.cash-date-modal .cash-table { min-width:850px; }
+.cash-dialog.cash-dialog-wide:has(.cash-date-modal) { width:min(1060px,calc(100vw - 24px)); }
+.cash-date-modal > .cash-actions { flex-wrap:wrap; }
+.office-frame .accounting-office .cash-date-modal .cash-table { min-width:0; table-layout:fixed; }
+.office-frame .accounting-office .cash-date-modal .cash-table :is(th,td) {
+  padding:8px;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.cash-date-modal .cash-table th:nth-child(1) { width:13%; }
+.cash-date-modal .cash-table th:nth-child(2) { width:9%; }
+.cash-date-modal .cash-table th:nth-child(3) { width:25%; }
+.cash-date-modal .cash-table th:nth-child(4) { width:15%; }
+.cash-date-modal .cash-table th:nth-child(7) { width:11%; }
+.cash-date-modal .cash-table .cash-memo { min-width:0; }
+html[data-theme] .office-frame .accounting-office .cash-date-modal .cash-plan-actions button {
+  min-height:28px; padding:3px 6px; word-break:keep-all;
+}
+.cash-date-modal .cash-day-actual { padding-inline:0; }
+.cash-date-modal .cash-day-actual > div > span { min-width:0; overflow-wrap:anywhere; }
+
+@media (max-width:680px) {
+  .cash-dialog:has(.cash-date-modal) .cash-dialog-body { padding:12px; }
+  .cash-date-modal .cash-table tbody,
+  .office-frame .accounting-office .cash-date-modal table.cash-table { display:block; }
+  .cash-date-modal .cash-table thead {
+    position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
+  }
+  .cash-date-modal .cash-table tbody tr {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:6px 10px;
+    padding:10px;
+  }
+  .cash-date-modal .cash-table tbody tr + tr { border-top:1px solid var(--line); }
+  .office-frame .accounting-office .cash-date-modal .cash-table td { padding:0; border:0; }
+  .cash-date-modal .cash-table td:is(:nth-child(3),:nth-child(4),:nth-child(7)) { grid-column:1 / -1; }
+  .cash-date-modal .cash-table td:nth-child(5)::before { content:"예상 금액"; }
+  .cash-date-modal .cash-table td:nth-child(6)::before { content:"실제 입출금"; }
+  .cash-date-modal .cash-table td:is(:nth-child(5),:nth-child(6))::before {
+    display:block; color:var(--muted); font-size:11px;
+  }
+}
 
 .cash-workspace { --cash-income-warning:#a83d3a; --cash-income-warning-bg:#fff1ef; }
 html[data-theme="dark"] .cash-workspace { --cash-income-warning:#ffb1ac; --cash-income-warning-bg:#412b2b; }

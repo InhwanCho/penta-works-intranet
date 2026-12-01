@@ -2,7 +2,7 @@
 import { useResetListFilters } from "@/lib/use-reset-list-filters";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -30,6 +30,7 @@ export function CashWorkspace({ view }: { view: View }) {
   const active = useOfficePathname() === pathname;
   const today = seoulToday();
   const [month, setMonth] = useState(today.slice(0, 7));
+  const [monthDirection, setMonthDirection] = useState(0);
   const [track, setTrack] = useState("");
   const [account, setAccount] = useState("");
   const [searchInput, setSearch] = useState("");
@@ -47,7 +48,7 @@ export function CashWorkspace({ view }: { view: View }) {
   const [notice, setNotice] = useState("");
   useResetListFilters(() => {
     const date = seoulToday();
-    setSearch(""); setMonth(date.slice(0,7)); setTrack(""); setAccount("");
+    setSearch(""); setMonthDirection(0); setMonth(date.slice(0,7)); setTrack(""); setAccount("");
     setFilter(defaultFilter); setDirection(""); setScheduleFilter(emptyColumnFilter); setSelected(date);
   });
   const plansOnly = view === "plans" || view === "bills";
@@ -113,28 +114,40 @@ export function CashWorkspace({ view }: { view: View }) {
     {history.hasNextPage && !history.isFetchNextPageError && <div className="cash-panel-heading"><button type="button" disabled={history.isFetching} onClick={() => void history.fetchNextPage()}>{history.isFetchingNextPage ? "불러오는 중…" : "이전 계획 더 보기"}</button></div>}
   </>;
   const sum = (rows: CashPlan[], dir: string) => rows.filter(p => p.direction === dir).reduce((s, p) => s + Number(p.remaining), 0);
-  function changeMonth(value: string) { if (!/^\d{4}-\d{2}$/.test(value)) return; setMonth(value); setSelected(`${value}-01`); }
-  function move(amount: number) { const [y, m] = month.split("-").map(Number); changeMonth(new Date(Date.UTC(y, m - 1 + amount, 1)).toISOString().slice(0, 7)); }
-  const selectDate = useCallback((date: string) => {
+  const changeMonth = useCallback((value: string) => {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value) || value === month) return;
+    setMonthDirection(value < month ? -1 : 1);
+    setMonth(value);
+    setSelected(`${value}-01`);
+  }, [month]);
+  const move = useCallback((amount: number) => {
+    const [year, current] = month.split("-").map(Number);
+    changeMonth(new Date(Date.UTC(year, current - 1 + amount, 1)).toISOString().slice(0, 7));
+  }, [month, changeMonth]);
+  const selectWeekDate = useCallback((date: string) => {
+    changeMonth(date.slice(0, 7));
     setSelected(date);
-    setMonth(date.slice(0, 7));
+  }, [changeMonth]);
+  const openDate = useCallback((date: string) => {
+    setSelected(date);
+    setDetailDate(date);
   }, []);
-  const openDate = useCallback((date: string) => { selectDate(date); setDetailDate(date); }, [selectDate]);
   function saved(message: string) { setEditor(null); setNotice(message); }
   return <div className="cash-workspace accounting-office">
     <header className={view === "plans" ? "cash-page-heading cash-plan-heading" : "cash-page-heading"}><div><span className="cash-eyebrow">회계 · 자금관리</span><h1>{labels[view]}</h1></div><div className="cash-actions"><button onClick={refresh} disabled={!data.data || data.isFetching} aria-label="대시보드 새로고침"><RefreshCw /></button><button className="cash-create" disabled={!ready} onClick={() => setEditor("new")}><Plus />{view === "bills" ? "청구액 등록" : "계획 등록"}</button>{view !== "bills" && <button disabled={!ready} onClick={() => setEditor("batch")}>여러 건 등록</button>}</div></header>
     {data.isError && <p role="alert" className="cash-error">{data.error.message}<button onClick={() => void data.refetch()}>다시 불러오기</button></p>}
-    {data.isPending && <AccountingLoader />}
+    {data.isPending && !calendarView && <AccountingLoader />}
     {notice && <p className="cash-notice" role="status">{notice}<button aria-label="알림 닫기" onClick={() => setNotice("")}><X /></button></p>}
-    {data.data && <>
+    {(calendarView || ready) && <>
       {plans.some(p => p.card_issuer && accountTrack(accounts.find(a => a.id === p.account_id)) !== planTrack(p, accounts)) && <p className="cash-guidance">카드 결제은행과 등록 계좌가 다른 계획이 있습니다. BC카드는 기업은행, 하나카드는 하나은행 계좌로 계획을 수정해주세요. 은행별 예정액은 카드 결제은행 기준입니다.</p>}
       <div className={plansOnly ? "cash-plan-filter-card" : undefined}>
         <div className="accounting-filter-bar"><div className="accounting-month-field"><span>기준월</span><div className="cash-month"><button aria-label="이전 달" onClick={() => move(-1)}><ChevronLeft /></button><label><span className="sr-only">조회 월</span><input type="month" value={month} onChange={e => changeMonth(e.target.value)} /></label><button aria-label="다음 달" onClick={() => move(1)}><ChevronRight /></button><button onClick={() => { changeMonth(today.slice(0, 7)); setSelected(today); }}>이번 달</button></div></div><label>은행<select aria-label="은행별 보기" value={track} onChange={e => { setTrack(e.target.value); setAccount(""); }}><option value="">전체 은행</option>{bankTracks.map(t => <option key={t.id} value={t.id}>{t.label} · {t.card}</option>)}</select></label><label className="accounting-account-field">계좌<select aria-label="계좌 필터" value={account} onChange={e => setAccount(e.target.value)}><option value="">전체 계좌</option>{accounts.filter(a => !track || accountTrack(a) === track).map(a => <option key={a.id} value={a.id}>{a.alias}</option>)}</select></label></div>
         {plansOnly && <div className="cash-list-filters"><div className="cash-segment">{[["open", "미처리"], ...(view === "plans" ? [["income-attention", "입금 확인 필요"]] : []), ["late", "거래 미확인"], ["done", "완료"], ["all", "전체"]].map(([id, text]) => <button key={id} aria-pressed={filter === id} className={filter === id ? "selected" : ""} onClick={() => setFilter(id)}>{text}</button>)}</div><div className="cash-search"><Search aria-hidden /><input placeholder="거래처, 항목 검색" aria-label="계획 검색" value={searchInput} onChange={e => setSearch(e.target.value)} />{searchInput && <button type="button" className="cash-search-clear" aria-label="계획 검색어 지우기" onClick={event => { const input = event.currentTarget.previousElementSibling; if (input instanceof HTMLInputElement) input.focus(); setSearch(""); }}><X aria-hidden /></button>}</div></div>}
       </div>
 
-      {(view === "calendar" || view === "overview") && <section className="cash-panel cash-calendar-panel"><div className="cash-panel-heading"><div><h2>{view === "overview" ? "이번 달 자금흐름" : "자금 일정"}</h2></div><div className="cash-segment" aria-label="달력 보기">{(["month", "week"] as const).map(m => <button key={m} aria-pressed={mode === m} className={mode === m ? "selected" : ""} onClick={() => setMode(m)}>{m === "month" ? "월간" : "주간"}</button>)}</div></div><CashCalendar accounts={accounts} start={gridStart} month={month} selected={selected} setSelected={selectDate} onOpenDate={openDate} mode={mode} plans={plans} days={days} />
-        {view === "overview" && <dl className="cash-calendar-totals" aria-label={month + " 자금흐름 합계"}>
+      {(view === "calendar" || view === "overview") && <section className="cash-panel cash-calendar-panel"><div className="cash-panel-heading"><div><h2>{view === "overview" ? "이번 달 자금흐름" : "자금 일정"}</h2></div><div className="cash-segment" aria-label="달력 보기">{(["month", "week"] as const).map(m => <button key={m} aria-pressed={mode === m} className={mode === m ? "selected" : ""} onClick={() => setMode(m)}>{m === "month" ? "월간" : "주간"}</button>)}</div></div><CashCalendar accounts={accounts} start={gridStart} month={month} selected={selected} setSelected={selectWeekDate}
+        onOpenDate={openDate} onMoveMonth={move} monthDirection={monthDirection} ready={ready} loading={data.isPending} mode={mode} plans={plans} days={days} />
+        {view === "overview" && ready && <dl className="cash-calendar-totals" aria-label={month + " 자금흐름 합계"}>
           <div><dt>실제 입금 합계</dt><dd>{money(monthTotals.income)}</dd></div>
           <div><dt>실제 출금 합계</dt><dd>{money(monthTotals.expense)}</dd></div>
           <div><dt>남은 입금 계획</dt><dd>{money(monthTotals.plannedIn)}</dd></div>
@@ -143,7 +156,7 @@ export function CashWorkspace({ view }: { view: View }) {
         </dl>}
 
       </section>}
-      {view === "overview" && <>
+      {view === "overview" && ready && <>
         <div className="cash-bank-tracks">{bankTracks.filter(t => !track || t.id === track).map(t => {
           const selectedAccounts = accounts.filter(a => accountTrack(a) === t.id && (!account || String(a.id) === account));
           const pending = open.filter(p => planTrack(p, accounts) === t.id);
@@ -205,19 +218,76 @@ function PlanTable({ plans, onEdit, empty, directionFilter }: { directionFilter?
   return <div className="cash-table-scroll"><table className="cash-table"><thead><tr><th>{directionFilter ? <TableColumnFilter label="예정일 / 상태" dates value={directionFilter.schedule} onChange={directionFilter.onSchedule} options={["예정 · 확인 대기","거래 미확인","집행 연결 · 확정 대기","재확인 필요","완료","취소"].map(value=>({value,label:value}))}/> : "예정일 / 상태"}</th><th>{directionFilter ? <TableColumnFilter label="입출금" value={{...emptyColumnFilter,selected:directionFilter.value ? directionFilter.value==="NONE"?[]:[directionFilter.value] : null}} onChange={next=>directionFilter.onChange(next.selected===null||next.selected.length===2?"":next.selected[0]??"NONE")} options={[{value:"IN",label:"입금"},{value:"OUT",label:"출금"}]} /> : "입출금"}</th><th>계획 / 거래처</th><th>계좌</th><th>예상 금액</th><th>실제 입출금</th><th>관리</th></tr></thead><tbody>{!plans.length && <tr><td colSpan={7}><div className="cash-empty">조건에 맞는 계획이 없습니다. 열 필터를 변경하거나 전체를 선택해주세요.</div></td></tr>}{plans.map(p => <tr key={p.id}><td>{p.planned_date}<small>{planStatus(p,today)}</small></td><td><span className={`cash-plan-direction ${p.direction === "IN" ? "in" : "out"}`}>{p.direction === "IN" ? "입금" : "출금"}</span></td><td><strong>{p.title}</strong><small>{p.counterparty_name || p.category_name || "—"}</small>{p.memo && <small className="cash-memo">{p.memo}</small>}</td><td>{p.account_name || "미지정"}</td><td className="number">{hasPendingAmount(p) ? "금액 미정" : money(p.amount)}</td><td className="number">{Number(p.settled) > 0 ? money(p.settled) : "아직 없음"}</td><td><div className="cash-actions cash-plan-actions"><button onClick={() => onEdit(p)}>계획 수정</button></div></td></tr>)}</tbody></table></div>;
 }
 
-const CashCalendar = memo(function CashCalendar({ accounts, start, month, selected, setSelected, onOpenDate, mode, plans, days }: { accounts: CashAccount[]; start: string; month: string; selected: string; setSelected: (d: string) => void; onOpenDate: (d: string) => void; mode: "month" | "week"; plans: CashPlan[]; days: CashDay[] }) {
+const CashCalendar = memo(function CashCalendar({ accounts, start, month, selected, setSelected, onOpenDate, onMoveMonth, monthDirection, ready, loading, mode, plans, days }: {
+  accounts: CashAccount[]; start: string; month: string; selected: string; setSelected: (d: string) => void;
+  onOpenDate: (d: string) => void; onMoveMonth: (direction: number) => void; monthDirection: number;
+  ready: boolean; loading: boolean; mode: "month" | "week"; plans: CashPlan[]; days: CashDay[];
+}) {
+  const gesture = useRef<{ id: number; x: number; y: number; dragging: boolean } | null>(null);
+  const dragged = useRef(false);
+
+  function startDrag(event: PointerEvent<HTMLDivElement>) {
+    if (!event.isPrimary || event.button !== 0) return;
+    dragged.current = false;
+    gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: false };
+  }
+
+  function drag(event: PointerEvent<HTMLDivElement>) {
+    const start = gesture.current;
+    if (!start || start.id !== event.pointerId) return;
+    const x = event.clientX - start.x;
+    const y = event.clientY - start.y;
+    if (!start.dragging) {
+      if (Math.max(Math.abs(x), Math.abs(y)) < 10) return;
+      if (Math.abs(x) < Math.abs(y) * 1.25) {
+        gesture.current = null;
+        return;
+      }
+      start.dragging = true;
+      dragged.current = true;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      event.currentTarget.dataset.dragging = "true";
+    }
+    event.currentTarget.style.setProperty("--calendar-drag", `${x * 0.55}px`);
+  }
+
+  function endDrag(event: PointerEvent<HTMLDivElement>) {
+    const start = gesture.current;
+    if (!start || start.id !== event.pointerId) return;
+    gesture.current = null;
+    delete event.currentTarget.dataset.dragging;
+    event.currentTarget.style.removeProperty("--calendar-drag");
+    const travel = event.clientX - start.x;
+    if (event.type === "pointerup" && start.dragging && Math.abs(travel) >= 48) {
+      onMoveMonth(travel < 0 ? 1 : -1);
+    }
+  }
+
   const today = seoulToday();
   const weekStart = shiftDate(selected, -(new Date(`${selected}T12:00:00Z`).getUTCDay() + 6) % 7);
   const dates = Array.from({ length: mode === "month" ? 42 : 7 }, (_, i) => shiftDate(mode === "month" ? start : weekStart, i));
   const indexed = useMemo(() => {
     return { actual: groupByDate(days, d => d.date), pending: groupByDate(plans.filter(isOpenPlan), p => p.planned_date) };
   }, [days, plans]);
-  return <><div className="cash-calendar-legend"><span>실제 거래</span><span>예정: 아직 확인하지 않은 예정액</span><span>순 = 실적 입금 − 출금 + 잔여 입금예정 − 출금예정(카드 포함), 내부이체 제외</span>{mode === "week" && <div className="cash-actions"><button aria-label="이전 주" onClick={() => setSelected(shiftDate(selected, -7))}><ChevronLeft /></button><button aria-label="다음 주" onClick={() => setSelected(shiftDate(selected, 7))}><ChevronRight /></button></div>}</div><div className="cash-calendar-scroll"><div className={`cash-calendar ${mode}`}><div className="cash-weekdays">{["월", "화", "수", "목", "금", "토", "일"].map(d => <span key={d}>{d}</span>)}</div><div className="cash-date-grid">{dates.map(date => {
+  return <><div className="cash-calendar-legend"><span>실제 거래</span><span>예정: 아직 확인하지 않은 예정액</span><span>순 = 실적 입금 − 출금 + 잔여 입금예정 − 출금예정(카드 포함), 내부이체 제외</span>{mode === "week" && <div className="cash-actions"><button aria-label="이전 주" onClick={() => setSelected(shiftDate(selected, -7))}><ChevronLeft /></button><button aria-label="다음 주" onClick={() => setSelected(shiftDate(selected, 7))}><ChevronRight /></button></div>}</div><div className={`cash-calendar-scroll ${mode === "month" ? "cash-calendar-swipe" : ""}`} aria-busy={loading}>
+    <div className="cash-calendar-drag"
+      onPointerDown={mode === "month" ? startDrag : undefined} onPointerMove={mode === "month" ? drag : undefined}
+      onPointerUp={mode === "month" ? endDrag : undefined} onPointerCancel={endDrag}
+      onLostPointerCapture={event => { if (event.target === event.currentTarget) endDrag(event); }}
+      onPointerLeave={event => { if (!gesture.current?.dragging) endDrag(event); }}
+      onClickCapture={event => {
+        if (!dragged.current || !event.detail) return;
+        dragged.current = false;
+        event.preventDefault();
+        event.stopPropagation();
+      }}>
+    <div key={mode === "month" ? month : "week"} className={`cash-calendar ${mode}${mode === "month" && monthDirection ? " cash-calendar-enter" : ""}`}
+      data-direction={monthDirection < 0 ? "previous" : "next"}><div className="cash-weekdays">{["월", "화", "수", "목", "금", "토", "일"].map(d => <span key={d}>{d}</span>)}</div><div className="cash-date-grid">{dates.map(date => {
     const actual = indexed.actual.get(date) ?? []; const pending = indexed.pending.get(date) ?? [];
     const total = cashTotals(actual, pending);
     const incomeToCheck = pending.filter(p => needsIncomeCheck(p, today));
-    return <button key={date} aria-label={`${date} 상세`} aria-pressed={selected === date} className={`${selected === date ? "selected" : ""} ${date.slice(0, 7) !== month ? "outside" : ""}`} aria-haspopup="dialog" onClick={() => onOpenDate(date)}><span className="cash-day-number">{Number(date.slice(8))}{date === today && <small>오늘</small>}</span>{bankTracks.map(t => { const a = actual.filter(d => accountTrack(accounts.find(account => account.id === d.account_id)) === t.id); const p = pending.filter(plan => planTrack(plan, accounts) === t.id); const incoming=a.reduce((s,d)=>s+Number(d.income),0), outgoing=a.reduce((s,d)=>s+Number(d.expense),0), plannedIn=p.filter(p=>p.direction==="IN").reduce((s,p)=>s+Number(p.remaining),0), plannedOut=p.filter(p=>p.direction==="OUT").reduce((s,p)=>s+Number(p.remaining),0); return <span className="cash-calendar-track" key={t.id}><b>{t.label}</b>{incoming>0 && <span>입 {money(incoming)}</span>}{outgoing>0 && <span>출 {money(outgoing)}</span>}{plannedIn>0 && <span>입 예정 {money(plannedIn)}</span>}{plannedOut>0 && <span>출 예정 {money(plannedOut)}</span>}{p.some(hasPendingAmount) && <span>금액 미정 {p.filter(hasPendingAmount).length}건</span>}</span>; })}<span className={`cash-net ${total.net < 0 ? "negative" : ""}`}>순 {signedCashMoney(total.net)}</span>{incomeToCheck.length > 0 && <span className={`cash-income-badge ${date === today ? "today" : ""}`}>{date === today ? "입금 확인" : "입금 지연"} {incomeToCheck.length}건</span>}{pending.some(p => !planTrack(p, accounts)) && <small>은행 미지정 계획 포함</small>}{actual.some(d => Number(d.transfer) !== 0) && <small>내부이체 있음</small>}{mode === "week" && pending.map(p => <span className="cash-week-item" key={p.id}>{p.title}<small>{p.counterparty_name || p.account_name}</small></span>)}</button>;
-  })}</div></div></div></>;
+    return <button key={date} aria-label={`${date} 상세`} aria-pressed={selected === date} className={`${selected === date ? "selected" : ""} ${date.slice(0, 7) !== month ? "outside" : ""}`} aria-haspopup="dialog" disabled={!ready} onClick={() => onOpenDate(date)}><span className="cash-day-number">{Number(date.slice(8))}{date === today && <small>오늘</small>}</span>{ready && <>{bankTracks.map(t => { const a = actual.filter(d => accountTrack(accounts.find(account => account.id === d.account_id)) === t.id); const p = pending.filter(plan => planTrack(plan, accounts) === t.id); const incoming=a.reduce((s,d)=>s+Number(d.income),0), outgoing=a.reduce((s,d)=>s+Number(d.expense),0), plannedIn=p.filter(p=>p.direction==="IN").reduce((s,p)=>s+Number(p.remaining),0), plannedOut=p.filter(p=>p.direction==="OUT").reduce((s,p)=>s+Number(p.remaining),0); return <span className="cash-calendar-track" key={t.id}><b>{t.label}</b>{incoming>0 && <span>입 {money(incoming)}</span>}{outgoing>0 && <span>출 {money(outgoing)}</span>}{plannedIn>0 && <span>입 예정 {money(plannedIn)}</span>}{plannedOut>0 && <span>출 예정 {money(plannedOut)}</span>}{p.some(hasPendingAmount) && <span>금액 미정 {p.filter(hasPendingAmount).length}건</span>}</span>; })}<span className={`cash-net ${total.net < 0 ? "negative" : ""}`}>순 {signedCashMoney(total.net)}</span>{incomeToCheck.length > 0 && <span className={`cash-income-badge ${date === today ? "today" : ""}`}>{date === today ? "입금 확인" : "입금 지연"} {incomeToCheck.length}건</span>}{pending.some(p => !planTrack(p, accounts)) && <small>은행 미지정 계획 포함</small>}{actual.some(d => Number(d.transfer) !== 0) && <small>내부이체 있음</small>}{mode === "week" && pending.map(p => <span className="cash-week-item" key={p.id}>{p.title}<small>{p.counterparty_name || p.account_name}</small></span>)}</>}</button>;
+  })}</div></div></div></div></>;
 });
 
 function DayTransactions({ date, account, track, accounts }: { date: string; account: string; track: string; accounts: CashAccount[] }) {

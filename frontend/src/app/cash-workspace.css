@@ -83,6 +83,24 @@ html[data-theme="dark"] :is(.cash-error,.cash-overdue) { color:#d1b39d!important
 html[data-theme] .cash-workspace .cash-segment button { border-color:transparent; background:transparent; min-height:32px; padding:5px 13px; white-space:nowrap; }
 .cash-calendar-scroll { overflow-x:auto; }
 .cash-calendar { min-width:740px; }
+.cash-calendar.month { min-width:0; }
+.cash-calendar-swipe { overflow:hidden; touch-action:pan-y pinch-zoom; user-select:none; }
+.cash-calendar-swipe .cash-calendar-drag {
+  transform:translateX(var(--calendar-drag,0px));
+  transition:transform 150ms ease-out;
+}
+.cash-calendar-drag[data-dragging] { transition:none; cursor:grabbing; }
+.cash-calendar-drag[data-dragging] .cash-date-grid > button { cursor:grabbing; }
+.cash-calendar-enter { --month-offset:18%; animation:cash-month-enter 200ms ease-out; }
+.cash-calendar-enter[data-direction="previous"] { --month-offset:-18%; }
+@keyframes cash-month-enter {
+  from { transform:translateX(var(--month-offset)); opacity:.45; }
+  to { transform:translateX(0); opacity:1; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .cash-calendar-enter { animation:none; }
+  .cash-calendar-swipe .cash-calendar-drag { transform:none; transition:none; }
+}
 .cash-weekdays,.cash-date-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); }
 .cash-weekdays span { text-align:center; padding:12px; background:var(--cash-soft); color:var(--muted); font-size:12px; border-top:1px solid var(--line); }
 html[data-theme] .cash-workspace .cash-date-grid>button { position:relative; border:0; border-top:1px solid var(--line); border-right:1px solid var(--line); border-radius:0; display:flex; flex-direction:column; align-items:stretch; justify-content:flex-start; text-align:left; min-height:145px; padding:10px; gap:6px; font-size:11px; font-variant-numeric:tabular-nums; }
