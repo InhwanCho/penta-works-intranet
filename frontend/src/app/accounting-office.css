@@ -196,6 +196,9 @@ html[data-theme] .office-frame :is(input,select,textarea):focus { border-color:v
 .ledger-controls { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-top:20px; }
 .ledger-controls h2 { margin:0; font-size:18px; }
 .ledger-controls .accounting-filter-bar { margin:0; }
+.ledger-view,.ledger-invoice-counts { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; }
+.ledger-invoice-counts { margin:0; color:var(--muted); font-size:12px; }
+.ledger-invoice-counts strong { color:var(--ink); font-variant-numeric:tabular-nums; }
 .office-frame .ledger-workspace .ledger-table { width:100%; table-layout:fixed; min-width:calc(710px + var(--invoice-width,0px) + var(--manual-width,0px)); }
 .ledger-table.ledger-sales { --invoice-width:190px; }
 .ledger-table.ledger-manual { --manual-width:340px; }

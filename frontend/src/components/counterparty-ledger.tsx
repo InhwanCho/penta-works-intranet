@@ -20,7 +20,7 @@ const kinds: Record<string,string> = { SALE: "매출", PURCHASE: "매입", RECEI
 export function CounterpartyLedger() {
  const today=seoulToday();
  const [year,setYear]=useState(Number(today.slice(0,4))),[quarter,setQuarter]=useState(Math.ceil(Number(today.slice(5,7))/3));
- const [party,setParty]=useState(""),[mode,setMode]=useState("sales"),[editor,setEditor]=useState<LedgerRow|"new"|null>(null);
+ const [party,setParty]=useState(""),[mode,setMode]=useState<"sales" | "purchases">("sales"),[editor,setEditor]=useState<LedgerRow|"new"|null>(null);
  const [linkRow,setLinkRow]=useState<LedgerRow|null>(null);
  const [batch,setBatch]=useState<Batch|null>(null);
  const [batchMessage,setBatchMessage]=useState("");
@@ -58,6 +58,16 @@ export function CounterpartyLedger() {
  },[data.data,party]);
  const recommendations = mode === "sales"
    ? (data.data?.recommendations ?? []).filter(row => !party || row.counterparty === party) : [];
+ const invoiceCounts = new Map<string, Set<number>>();
+ if (mode === "sales") {
+   for (const row of data.data?.rows ?? []) {
+     if (row.kind !== "SALE" || !row.invoice_id || row.invoice_deleted || (party && row.counterparty !== party)) continue;
+     const month = row.date.slice(0, 7);
+     const invoices = invoiceCounts.get(month) ?? new Set<number>();
+     invoices.add(row.invoice_id);
+     invoiceCounts.set(month, invoices);
+   }
+ }
  const ledgerType=mode==="sales"?"외상매출금":"외상매입금";
  const ledgerColumns=5+(mode==="sales"?1:0)+(plans?0:3);
  const paymentMonth=quarter===4?`${year+1}년 1월`:`${year}년 ${quarter*3+1}월`;
@@ -90,11 +100,20 @@ export function CounterpartyLedger() {
  </CashDialog>}
  {data.isError&&<p role="alert">{data.error.message}</p>}{data.isPending&&<AccountingLoader />}
  {data.data&&<>
- <div className="ledger-controls"><h2>거래처별 원장</h2><div className="accounting-filter-bar"><label>거래처<select aria-label="거래처 선택" value={party} onChange={e=>setParty(e.target.value)}><option value="">전체 거래처</option>{data.data?.parties.map(p=><option key={p}>{p}</option>)}</select></label><label>원장 종류<select aria-label="원장 종류" value={mode} onChange={e=>setMode(e.target.value)}><option value="sales">외상매출금 · 매출/수금</option><option value="purchases">외상매입금 · 매입/지급</option></select></label>
+ <div className="ledger-controls">
+ <div className="ledger-view"><h2>거래처별 원장</h2><div className="cash-segment" role="group" aria-label="원장 종류">
+   <button type="button" aria-pressed={mode==="sales"} className={mode==="sales" ? "selected" : ""} onClick={()=>setMode("sales")}>매출·수금</button>
+   <button type="button" aria-pressed={mode==="purchases"} className={mode==="purchases" ? "selected" : ""} onClick={()=>setMode("purchases")}>매입·지급</button>
+ </div></div>
+ <div className="accounting-filter-bar"><label>거래처<select aria-label="거래처 선택" value={party} onChange={e=>setParty(e.target.value)}><option value="">전체 거래처</option>{data.data?.parties.map(p=><option key={p}>{p}</option>)}</select></label>
  {mode==="sales" && <button type="button" className="cash-create" aria-haspopup="dialog" disabled={data.isFetching}
    onClick={()=>{setBatchMessage("");setBatch({candidates:recommendations,year,quarter,plans,party});}}>세금계산서 일괄 연결{recommendations.length > 0 && ` (${recommendations.length}건)`}</button>}
  </div></div>
- {batchMessage && <p role="status">{batchMessage}</p>}
+ {mode==="sales" && <p className="ledger-invoice-counts ledger-screen-only" aria-live="polite">
+   <span>월별 세금계산서</span>
+   {[quarter*3-2,quarter*3-1,quarter*3].map(month=><span key={month}>{month}월 <strong>{invoiceCounts.get(`${year}-${String(month).padStart(2,"0")}`)?.size ?? 0}건</strong></span>)}
+ </p>}
+ {batchMessage && mode==="sales" && <p role="status">{batchMessage}</p>}
  {!ledger.parties.length&&<p className="cash-empty">{plans?"이 기간에 반영할 세금계산서나 확정 계획이 없습니다.":"등록된 거래가 없습니다."}</p>}
  {ledger.parties.map(name=>{
   const entries=ledger.byParty.get(name)??[],opening=ledger.opening.get(name);
