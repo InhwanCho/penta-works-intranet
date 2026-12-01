@@ -220,7 +220,7 @@ function LedgerInvoicePicker({row,plans,close,saved}:{row:LedgerRow;plans:boolea
    {month&&query.isSuccess&&<div className="cash-table-scroll"><table className="cash-table"><thead><tr>{["작성일","공급받는자","합계금액","연결"].map(h=><th key={h}>{h}</th>)}</tr></thead>
    <tbody>{invoices.map(i=><tr key={i.id}><td>{i.write_date}</td><td><Link href={`/accounting/tax-invoices/${i.id}`} target="_blank">{i.customer_name} ↗</Link></td><td>{money(i.total_amount)}</td><td><button disabled={busy||i.id===row.invoice_id} onClick={()=>void save(i.id)}>{i.id===row.invoice_id?"연결됨":"선택"}</button></td></tr>)}
    {!invoices.length&&<tr><td colSpan={4}>표시할 발급 문서가 없습니다.</td></tr>}</tbody></table></div>}
-   {Number(query.data?.total)>30&&<div><button disabled={page===1} onClick={()=>setPage(page-1)}>이전</button> {page} <button disabled={page*30>=Number(query.data?.total)} onClick={()=>setPage(page+1)}>다음</button></div>}
+   {Number(query.data?.total)>30&&<div className="list-pagination"><button disabled={page===1} onClick={()=>setPage(page-1)}>이전</button> {page} <button disabled={page*30>=Number(query.data?.total)} onClick={()=>setPage(page+1)}>다음</button></div>}
    {row.invoice_id&&<button disabled={busy} onClick={()=>void save(null)}>연결 해제</button>}{error&&<p role="alert">{error}</p>}
  </CashDialog>;
 }

@@ -46,7 +46,7 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
     try { await api(path, { method: "POST", body: JSON.stringify({ confirmed, note: confirmed ? reviewNote : bank.review_note, version: bank.review_version, amount: Number(bank.deposit_amount) + Number(bank.withdraw_amount) }) }); await data.refetch(); }
     catch(e) { setError(e instanceof Error ? e.message : "저장하지 못했습니다."); } finally { setBusy(false); }
   }
-  if (selected && bank) return <><button type="button" onClick={e => { if (!e.currentTarget.parentElement?.querySelector('form[aria-busy="true"]')) setSelected(null); }}>← 거래의 계획 목록으로</button><ExecutionEditor key={selected.id} plan={selected} initialTransaction={bank} onCompleted={onCompleted} /></>;
+  if (selected && bank) return <><button type="button" className="bank-execution-back" onClick={e => { if (!e.currentTarget.parentElement?.querySelector('form[aria-busy="true"]')) setSelected(null); }}>← 거래의 계획 목록으로</button><ExecutionEditor key={selected.id} plan={selected} initialTransaction={bank} onCompleted={onCompleted} /></>;
   const shownPlans = data.data?.plans.filter(p =>
     `${p.title} ${p.counterparty_name}`.includes(search) &&
     (!plannedDate.from || p.planned_date >= plannedDate.from) &&

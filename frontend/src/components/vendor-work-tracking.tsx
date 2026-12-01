@@ -102,7 +102,7 @@ export function VendorWorkTracking({ active = true }: {active?: boolean}) {
           {data.isSuccess && !entries.length && <tr><td colSpan={7}><p className="cash-empty">조건에 맞는 업체 거래가 없습니다.</p></td></tr>}</tbody>
         </table>
       </div>
-      {data.data && (data.data.total > 50 || page > 1) && <div className="cash-actions">
+      {data.data && (data.data.total > 50 || page > 1) && <div className="cash-actions list-pagination">
         <button type="button" disabled={page === 1 || data.isFetching} onClick={() => setPage(value => value - 1)}>이전</button>
         <span>{page} / {Math.ceil(data.data.total / 50)}</span>
         <button type="button" disabled={page * 50 >= data.data.total || data.isFetching} onClick={() => setPage(value => value + 1)}>다음</button>
