@@ -840,3 +840,7 @@ html[data-theme] .office-frame .clearable-search button.search-clear-button:hove
 html[data-theme="dark"] .office-frame .bank-dense-table :is(th,.finance-subtext,.bank-plan-hint,.bank-memo-action) {color:#d0dae7;}
 html[data-theme="dark"] .office-frame .bank-dense-table .money-in {color:#a4caff;}
 .office-frame .accounting-office .bank-dense-table td {font-size:inherit;line-height:1.45;}
+html.large-text .office-frame .bank-dense-table :is(td,th,.table-column-filter) {font-size:1rem;}
+html.large-text .office-frame .bank-dense-table :is(.bank-plan-hint,.finance-subtext,.bank-memo-action) {font-size:.9rem;line-height:1.5;}
+html.large-text[data-theme="dark"] .office-frame .bank-dense-table .bank-plan-hint.linked {color:#b4ebcd;}
+html.large-text[data-theme="dark"] .office-frame .bank-dense-table .bank-plan-hint.recommended {color:#bed8ff;}
