@@ -270,6 +270,10 @@ public class AccountingService {
     }
     public Map<String,Object> transactions(boolean card,LocalDate from,LocalDate to,Long source,int page,String description,
             List<Long> accounts,String direction,boolean ascending,String review,List<String> statuses,BigDecimal minAmount,BigDecimal maxAmount) {
+        return transactions(card,from,to,source,page,description,accounts,direction,ascending,review,statuses,minAmount,maxAmount,Map.of());
+    }
+    public Map<String,Object> transactions(boolean card,LocalDate from,LocalDate to,Long source,int page,String description,
+            List<Long> accounts,String direction,boolean ascending,String review,List<String> statuses,BigDecimal minAmount,BigDecimal maxAmount,Map<String,String> bankFilters) {
         String search=description==null?"":description.trim();
         if(search.length()>200)throw new IllegalArgumentException("적요 검색어는 200자 이내로 입력해주세요.");
         requireSchema();BarobillClient.checkDates(from,to);if(page<1 || page>10000)throw new IllegalArgumentException("페이지 번호가 올바르지 않습니다.");
@@ -314,9 +318,27 @@ public class AccountingService {
         String order=ascending?" ASC":" DESC";
         if(!search.isEmpty()){
             String searchColumn=card?"t.merchant_name":"oneOff".equals(review)
-                ? "CONCAT_WS(' ',t.description,t.counterparty_text,t.review_note)" : "t.description";
+                ? "CONCAT_WS(' ',t.description,t.counterparty_text,t.review_note)" : "CONCAT_WS(' ',t.description,t.counterparty_text,t.user_memo)";
             filter+=" AND LOCATE(LOWER(?),LOWER(COALESCE("+searchColumn+",'')))>0";
             params.add(search);
+        }
+        for(String column:List.of("deposit_amount","withdraw_amount","balance_after")){
+            for(String bound:List.of("min","max")){
+                String value=bankFilters.get(bound+column);
+                if(value==null || value.isBlank()) continue;
+                if(!column.equals("balance_after")) filter+=" AND t."+column+">0";
+                filter+=" AND t."+column+(bound.equals("min")?">=?":"<=?");
+                params.add(new BigDecimal(value));
+            }
+        }
+        String linked=bankFilters.getOrDefault("linked","").trim();
+        if(!linked.isEmpty()){
+            filter+=" AND EXISTS (SELECT 1 FROM accounting_payment_allocations a JOIN accounting_ledger_entries e ON e.id=a.ledger_entry_id WHERE a.bank_transaction_id=t.id AND a.status='CONFIRMED' AND LOCATE(?,e.title)>0)";
+            params.add(linked);
+        }
+        if(!bankFilters.getOrDefault("note","").isBlank()){
+            filter+=" AND LOCATE(?,t.review_note)>0";
+            params.add(bankFilters.get("note"));
         }
         int total=jdbc.queryForObject("SELECT COUNT(*) FROM "+table+" t"+filter,Integer.class,params.toArray());
         var summary=jdbc.queryForMap("SELECT "+(card?"COALESCE(SUM(net_approval_amount),0) netAmount,SUM(billed_amount) billedAmount":"COALESCE(SUM(deposit_amount),0) depositAmount,COALESCE(SUM(withdraw_amount),0) withdrawAmount")+" FROM "+table+" t"+filter,params.toArray());

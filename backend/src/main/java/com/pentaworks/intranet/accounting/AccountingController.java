@@ -47,8 +47,8 @@ public class AccountingController {
         @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="") String description,
         @RequestParam(required=false) List<Long> accounts,@RequestParam(defaultValue="") String direction,
         @RequestParam(defaultValue="false") boolean ascending,@RequestParam(defaultValue="") String review,
-        @RequestParam(required=false) BigDecimal minAmount,@RequestParam(required=false) BigDecimal maxAmount) {
-        return service.transactions(false,from,to,source,page,description,accounts,direction,ascending,review,null,minAmount,maxAmount);
+        @RequestParam(required=false) BigDecimal minAmount,@RequestParam(required=false) BigDecimal maxAmount,@RequestParam java.util.Map<String,String> filters) {
+        return service.transactions(false,from,to,source,page,description,accounts,direction,ascending,review,null,minAmount,maxAmount,filters);
     }
     @GetMapping("/card-transactions") public Object cardTransactions(
         @RequestParam LocalDate from,@RequestParam LocalDate to,@RequestParam(required=false) Long source,

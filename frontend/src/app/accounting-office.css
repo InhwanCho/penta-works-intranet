@@ -833,3 +833,10 @@ html[data-theme] .office-frame .clearable-search button.search-clear-button:hove
 .clearable-search button.search-clear-button svg { width:15px; height:15px; }
 
 .bank-list-header-filters { display:flex; flex-wrap:wrap; gap:3px 12px; }
+.office-frame .accounting-office .bank-dense-table :is(td,th) { white-space:nowrap; padding:5px 8px; vertical-align:middle; }
+.office-frame .bank-dense-table .bank-plan-hint {display:inline-block;white-space:nowrap;margin:0 6px 0 0;}
+.bank-text-filter summary {cursor:pointer;}
+.bank-text-filter input {width:12em;}
+html[data-theme="dark"] .office-frame .bank-dense-table :is(th,.finance-subtext,.bank-plan-hint,.bank-memo-action) {color:#d0dae7;}
+html[data-theme="dark"] .office-frame .bank-dense-table .money-in {color:#a4caff;}
+.office-frame .accounting-office .bank-dense-table td {font-size:inherit;line-height:1.45;}
