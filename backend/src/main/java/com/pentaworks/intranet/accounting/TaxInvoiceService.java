@@ -178,8 +178,8 @@ public class TaxInvoiceService {
     }
     public Map<String,Object> list(LocalDate from,LocalDate to,String keyword,String status,int page){return list(from,to,keyword,status,page,"");}
     public Map<String,Object> list(LocalDate from,LocalDate to,String keyword,String status,int page,String condition){return list(from,to,keyword,status,page,condition,"",false);}
-    public Map<String,Object> list(LocalDate from,LocalDate to,String keyword,String status,int page,String condition,String states,boolean ascending){return list(from,to,keyword,status,page,condition,states,ascending,false);}
-    public Map<String,Object> list(LocalDate from,LocalDate to,String keyword,String status,int page,String condition,String states,boolean ascending,boolean bySupply){require();BarobillClient.checkDates(from,to);if(page<1||page>10000||keyword.length()>200||!Set.of("","DRAFT","ISSUED","FAILED","UNKNOWN","SENDING","SCHEDULED","CORRECTION_READY","CANCELLED").contains(status))throw new IllegalArgumentException("조회 조건을 확인해주세요.");
+    public Map<String,Object> list(LocalDate from,LocalDate to,String keyword,String status,int page,String condition,String states,boolean ascending){return list(from,to,keyword,status,page,condition,states,ascending,false,null,null);}
+    public Map<String,Object> list(LocalDate from,LocalDate to,String keyword,String status,int page,String condition,String states,boolean ascending,boolean bySupply,LocalDate supplyFrom,LocalDate supplyTo){require();BarobillClient.checkDates(from,to);if(page<1||page>10000||keyword.length()>200||!Set.of("","DRAFT","ISSUED","FAILED","UNKNOWN","SENDING","SCHEDULED","CORRECTION_READY","CANCELLED").contains(status))throw new IllegalArgumentException("조회 조건을 확인해주세요.");
         String column=switch(condition){case "corpName"->"customer_name";case "corpNum"->"customer_business_no";case "mgtNum"->"CONVERT(mgt_key USING utf8mb4)";case ""->null;default->throw new IllegalArgumentException("검색 조건을 확인해주세요.");};
         String search=column==null?"(customer_name LIKE ? OR customer_business_no LIKE ? OR CONVERT(mgt_key USING utf8mb4) LIKE ?)":column+" LIKE ?";
         String where=" WHERE deleted_at IS NULL AND status<>'CANCELLED' AND ("+LIST_DATE+") >= ? AND ("+LIST_DATE+") < DATE_ADD(?, INTERVAL 1 DAY) AND "+search+" AND (?='' OR status=?)";String q="%"+keyword.trim()+"%";Object[] params=column==null?new Object[]{from,to,q,q,q,status,status}:new Object[]{from,to,q,status,status};
@@ -193,9 +193,14 @@ public class TaxInvoiceService {
             filtered.addAll(selected);
             params = filtered.toArray();
         }
+        String supplyDate="(SELECT MAX(item.day) FROM JSON_TABLE(document_json,'$.items[*]' COLUMNS(day DATE PATH '$.date' NULL ON ERROR)) item)";
+        var bounds=new ArrayList<Object>(Arrays.asList(params));
+        if(supplyFrom!=null){where+=" AND "+supplyDate+">=?";bounds.add(supplyFrom);}
+        if(supplyTo!=null){where+=" AND "+supplyDate+"<=?";bounds.add(supplyTo);}
+        params=bounds.toArray();
         String order = " ORDER BY "+(bySupply?"supply_date":"("+LIST_DATE+")")+(ascending?" ASC,id ASC":" DESC,id DESC");
         var args=new ArrayList<Object>(Arrays.asList(params));args.add((page-1)*30);
-        var rows=jdbc.queryForList("SELECT id,original_id,correction_code,mgt_key,write_date,(SELECT MAX(item.day) FROM JSON_TABLE(document_json,'$.items[*]' COLUMNS(day DATE PATH '$.date' NULL ON ERROR)) item) supply_date,scheduled_date,DATE_FORMAT(created_at,'%Y-%m-%d %H:%i') AS created_minute,DATE_FORMAT(issued_at,'%Y-%m-%d') AS issue_day,customer_name,JSON_UNQUOTE(JSON_EXTRACT(document_json,'$.customer.addr')) AS customer_address,customer_business_no,supply_amount,tax_amount,total_amount,status,environment,nts_state,nts_key,error_message,version FROM accounting_tax_invoices"+where+order+" LIMIT 30 OFFSET ?",args.toArray());
+        var rows=jdbc.queryForList("SELECT id,original_id,correction_code,mgt_key,write_date,"+supplyDate+" supply_date,scheduled_date,DATE_FORMAT(created_at,'%Y-%m-%d %H:%i') AS created_minute,DATE_FORMAT(issued_at,'%Y-%m-%d') AS issue_day,customer_name,JSON_UNQUOTE(JSON_EXTRACT(document_json,'$.customer.addr')) AS customer_address,customer_business_no,supply_amount,tax_amount,total_amount,status,environment,nts_state,nts_key,error_message,version FROM accounting_tax_invoices"+where+order+" LIMIT 30 OFFSET ?",args.toArray());
         for (var row : rows) {
             Object issued = row.remove("issue_day");
             if (issued == null || !"ISSUED".equals(row.get("status")) || "test".equals(row.get("environment"))) continue;

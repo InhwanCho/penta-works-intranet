@@ -43,3 +43,4 @@ html[data-theme="dark"] .tax-breadcrumb>span{border-bottom-color:#e5e7eb}
 .tax-help-tooltip>span:last-child{margin-top:6px;padding-top:6px;border-top:1px solid #e2e8f0}
 .tax-help:hover .tax-help-tooltip,.tax-help.is-open .tax-help-tooltip{display:block}
 .office-frame .tax-workspace .tax-kind-tabs { width:fit-content; margin:12px 0 12px 1px; }
+.office-frame .purchase-invoice-list > .accounting-filter-bar + .cash-table-scroll { margin-top:12px; }
