@@ -496,3 +496,19 @@ html[data-theme] .cash-dialog .bank-no-plan-toggle:is(:hover,[aria-expanded="tru
 html[data-theme="dark"] .review-match-empty {
   background:#39262b; border-color:#70444a; color:#f5bbbb;
 }
+
+.office-frame .cash-table.compact-plan-list tbody td {
+  padding: 6px 10px;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.office-frame .cash-table.compact-plan-list td small {
+  display: inline;
+  margin: 0;
+}
+.compact-plan-list td:first-child small { margin-inline-start: 6px !important; }
+.compact-plan-list td:nth-child(3) {
+  max-width: clamp(14rem, 32vw, 36rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
