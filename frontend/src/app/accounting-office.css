@@ -845,3 +845,30 @@ html.large-text .office-frame .bank-dense-table :is(.bank-plan-hint,.finance-sub
 html.large-text[data-theme="dark"] .office-frame .bank-dense-table .bank-plan-hint.linked {color:#b4ebcd;}
 html.large-text[data-theme="dark"] .office-frame .bank-dense-table .bank-plan-hint.recommended {color:#bed8ff;}
 .ledger-workspace .ledger-account-name { color:var(--muted); white-space:nowrap; }
+
+.ledger-party-search {
+  position: relative;
+  display: block;
+}
+.ledger-workspace .accounting-filter-bar .ledger-party-search input {
+  display: block;
+  width: 100%;
+  padding-right: 36px;
+}
+.ledger-party-search input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 34px;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.ledger-party-search > svg {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: currentColor;
+}

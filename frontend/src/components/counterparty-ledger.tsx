@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, ChevronLeft, ChevronRight, Link2, Pencil } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Link2, Pencil } from "lucide-react";
 import { invoiceDisplayStatus, invoiceStatusKey, type Invoice } from "@/lib/tax-invoices";
 import { monthBounds } from "@/lib/cash-planning";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
@@ -119,7 +119,7 @@ export function CounterpartyLedger() {
    <button type="button" aria-pressed={mode==="sales"} className={mode==="sales" ? "selected" : ""} onClick={()=>setMode("sales")}>매출·수금</button>
    <button type="button" aria-pressed={mode==="purchases"} className={mode==="purchases" ? "selected" : ""} onClick={()=>setMode("purchases")}>매입·지급</button>
  </div></div>
- <div className="accounting-filter-bar"><label>거래처 검색<input type="search" placeholder="거래처명 일부 입력" list="ledger-search-options" value={party} onChange={e=>setParty(e.target.value)}/></label>
+ <div className="accounting-filter-bar"><label>거래처 검색<span className="ledger-party-search"><input type="search" placeholder="거래처명 일부 입력" list="ledger-search-options" value={party} onChange={e=>setParty(e.target.value)}/><ChevronDown size={17} strokeWidth={1.8} aria-hidden /></span></label>
  <datalist id="ledger-search-options">{ledger.parties.map(p=><option key={p} value={p}/>)}</datalist>
  {party&&<button type="button" onClick={()=>setParty("")}>전체 보기</button>}
  {mode==="sales" && <button type="button" className="cash-create" aria-haspopup="dialog" disabled={data.isFetching}
