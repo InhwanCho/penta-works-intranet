@@ -889,3 +889,31 @@ html .office-frame .accounting-office .review-compact-table tbody td {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.office-frame .review-compact-table tbody .review-actual .review-transaction-line {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 9px;
+  margin: 0;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+.office-frame .review-compact-table tbody .review-transaction-line > * { margin: 0; }
+.review-compact-table .suggestion-label {
+  padding: 2px 6px;
+  border-radius: 3px;
+  color: light-dark(#315e89, #acd3ff);
+  background: light-dark(#eaf2fa, #253e55);
+  font-size: .9em;
+}
+html[data-theme="dark"] .review-compact-table .suggestion-label { color-scheme: dark; }
+.review-compact-table .review-transaction-line strong { min-width: 8em; text-align: right; }
+.review-compact-table .suggestion-description {
+  border-left: 1px solid var(--line);
+  padding-left: 9px;
+  max-width: 13em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.review-compact-table .review-transaction-line time { color: var(--muted); }
