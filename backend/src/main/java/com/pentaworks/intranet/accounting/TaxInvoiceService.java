@@ -139,7 +139,7 @@ public class TaxInvoiceService {
         }
         return result;
     }
-    private static final String LIST_DATE = "CASE WHEN environment='hometax' THEN write_date ELSE created_at END";
+    private static final String LIST_DATE = "write_date";
     public record HistoricalImport(int added,int existing,Map<Long,LocalDate> documents) {}
     public HistoricalImport importHistoricalSales(java.io.InputStream input,long user) {
         require();

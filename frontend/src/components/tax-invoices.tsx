@@ -78,8 +78,11 @@ export function TaxInvoices() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [from, setFrom] = useState(() => `${koreaToday().slice(0, 7)}-01`);
-  const [to, setTo] = useState(koreaToday);
+  const [month,setMonth]=useState(()=>koreaToday().slice(0,7));
+  const monthRange=monthBounds(month);
+  const [written,setWritten]=useState(emptyColumnFilter);
+  const from=written.from && written.from>monthRange.from ? written.from : monthRange.from;
+  const to=written.to && written.to<monthRange.to ? written.to : monthRange.to;
   const [keyword, setKeyword] = useState("");
   const [condition, setCondition] = useState("corpName");
   const listKeyword = useDebouncedValue(keyword.trim());
@@ -87,19 +90,15 @@ export function TaxInvoices() {
   const [supplyFilter,setSupplyFilter]=useState(emptyColumnFilter);
   const [bySupply,setBySupply]=useState(true);
   const [sort, setSort] = useState<ColumnFilterValue["sort"]>("");
-  const today = koreaToday();
-  const monthStart = today.slice(0, 7) + "-01";
+
+
   const [page, setPage] = useState(1);
   const active = useOfficeTabActive();
   const days = (Date.parse(to) - Date.parse(from)) / 86400000;
   const validDates = days >= 0 && days < 200;
   const list = useApiQuery<{ rows: Invoice[]; total: number }>(`${base}?${new URLSearchParams({ from, to, keyword: listKeyword, condition, states: status.selected === null ? "" : status.selected.join(",") || "NONE", ...(supplyFilter.from?{supplyFrom:supplyFilter.from}:{}), ...(supplyFilter.to?{supplyTo:supplyFilter.to}:{}), bySupply:String(bySupply), ascending: String(sort === "asc"), page: String(page) })}`, validDates && !selected && !isDetail);
-  function moveWriteMonth(offset: -1 | 1) {
-    const month = (to || from || today).slice(0, 7);
-    const next = monthBounds(shiftMonth(month, offset));
-    setFrom(next.from);
-    setTo(next.to);
-    setPage(1);
+  function changeMonth(next:string){
+    if(next){setMonth(next);setWritten(emptyColumnFilter);setPage(1);}
   }
   async function act(action: () => Promise<void>) {
     setBusy(true); setError(""); setMessage("");
@@ -198,12 +197,7 @@ export function TaxInvoices() {
       <form className="accounting-filter-bar accounting-filter-spaced cash-plan-filter-card" onSubmit={e => e.preventDefault()}>
         <label>검색 조건<select aria-label="검색 조건" value={condition} onChange={e => { setCondition(e.target.value); setPage(1); }}><option value="corpName">상호</option><option value="corpNum">사업자번호</option><option value="mgtNum">관리번호</option></select></label>
         <label>검색어<SearchField wrapperClassName="tax-search-input" leading={<Search size={16} aria-hidden />} aria-label="검색어" placeholder="검색어" value={keyword} onValueChange={value => { setKeyword(value); setPage(1); }} maxLength={200} /></label>
-        <AccountingMonthNavigation label="작성일 조회 기간" onMove={moveWriteMonth}>
-          <div className="accounting-date-range">
-            <label>작성일 시작<input aria-label="작성일 시작" type="date" value={from} onChange={e => { setFrom(e.target.value); setPage(1); }} /></label>
-            <label>작성일 종료<input aria-label="작성일 종료" type="date" value={to} onChange={e => { setTo(e.target.value); setPage(1); }} /></label>
-          </div>
-        </AccountingMonthNavigation>
+        <InvoiceMonth month={month} change={changeMonth}/>
         <span className="tax-toolbar-spacer" />
         <button type="button" onClick={() => setImportSalesOpen(true)}>홈택스 매출 등록</button>
         <button type="button" className="tax-green" disabled={!settings.data || busy} onClick={create}><Plus size={16} />세금계산서 발행</button>
@@ -215,12 +209,12 @@ export function TaxInvoices() {
       {!validDates && <p className="error" role="alert">조회 기간을 200일 이내로 선택해주세요.</p>}{list.isError && <p className="error" role="alert">{list.error.message}</p>}{list.isLoading && validDates && <AccountingLoader label="세금계산서를 불러오는 중" />}
       {list.data && validDates && <><div className="tax-list"><div className="tax-list-scroll"><table><thead><tr><th scope="col">번호</th><th>공급받는자</th><th>합계금액</th>
         <th><TableColumnFilter label="상태" value={status} options={[...Object.entries(invoiceStatuses).filter(([id]) => id !== "CANCELLED"), ["TRANSMITTED","국세청 전송 완료"]].map(([value,label]) => ({value,label}))} onChange={value => { setStatus(value); setPage(1); }} /></th>
-        <th><TableColumnFilter label="작성일자" dates options={[]} value={{...emptyColumnFilter, from: from === monthStart ? "" : from, to: to === today ? "" : to, sort:bySupply?"":sort}} onChange={value => { setFrom(value.from || monthStart); setTo(value.to || today); if(value.sort){setBySupply(false);setSort(value.sort);} setPage(1); }} /></th>
+        <th><TableColumnFilter label="작성일자" dates options={[]} value={{...emptyColumnFilter, from:written.from,to:written.to, sort:bySupply?"":sort}} onChange={value => { setWritten(value); if(value.sort){setBySupply(false);setSort(value.sort);} setPage(1); }} /></th>
         <th aria-sort={!bySupply?"none":sort==="asc"?"ascending":"descending"}><TableColumnFilter label="공급일자" dates value={{...supplyFilter,sort:bySupply?sort||"desc":""}} onChange={next=>{
           setSupplyFilter(next);
           if(next.sort || bySupply){setBySupply(true);setSort(next.sort || "desc");}
           setPage(1);
-        }}/></th><th>상세</th></tr></thead><tbody>{list.data.rows.map((row, index) => <tr key={row.id} onDoubleClick={event => { if (!(event.target as Element).closest("a")) { setEditingId(null); router.push(base + "/" + row.id); } }}><td className="invoice-sequence">{sort === "asc" ? (page - 1) * 30 + index + 1 : list.data!.total - (page - 1) * 30 - index}</td><td>{row.customer_name}{row.customer_address && <small>{recipientRegion(row.customer_address)}</small>}<small>{formatBusinessNo(row.customer_business_no ?? "")}</small></td><td className="number">{invoiceMoney(row.total_amount)}</td><td className="tax-status-cell"><span className={`tax-badge ${invoiceStatusKey(row).toLowerCase()}`}>{row.original_id?"수정 · ":""}{invoiceDisplayStatus(row)}</span>{row.status === "SCHEDULED" && <small>{row.scheduled_date} 오전 2시</small>}{invoiceStatusDetail(row) && <small>{invoiceStatusDetail(row)}</small>}{row.environment === "test" && <small>테스트</small>}</td><td>{row.environment === "hometax" ? row.write_date : row.created_minute}{row.nts_expected && <small title="바로빌 익영업일 자동전송 설정 기준">국세청 전송 예정 {row.nts_expected}</small>}</td><td>{row.supply_date || "—"}</td><td><Link href={base + "/" + row.id} onClick={() => setEditingId(null)}>상세보기</Link></td></tr>)}</tbody></table></div>
+        }}/></th><th>상세</th></tr></thead><tbody>{list.data.rows.map((row, index) => <tr key={row.id} onDoubleClick={event => { if (!(event.target as Element).closest("a")) { setEditingId(null); router.push(base + "/" + row.id); } }}><td className="invoice-sequence">{sort === "asc" ? (page - 1) * 30 + index + 1 : list.data!.total - (page - 1) * 30 - index}</td><td>{row.customer_name}{row.customer_address && <small>{recipientRegion(row.customer_address)}</small>}<small>{formatBusinessNo(row.customer_business_no ?? "")}</small></td><td className="number">{invoiceMoney(row.total_amount)}</td><td className="tax-status-cell"><span className={`tax-badge ${invoiceStatusKey(row).toLowerCase()}`}>{row.original_id?"수정 · ":""}{invoiceDisplayStatus(row)}</span>{row.status === "SCHEDULED" && <small>{row.scheduled_date} 오전 2시</small>}{invoiceStatusDetail(row) && <small>{invoiceStatusDetail(row)}</small>}{row.environment === "test" && <small>테스트</small>}</td><td>{row.write_date}{row.nts_expected && <small title="바로빌 익영업일 자동전송 설정 기준">국세청 전송 예정 {row.nts_expected}</small>}</td><td>{row.supply_date || "—"}</td><td><Link href={base + "/" + row.id} onClick={() => setEditingId(null)}>상세보기</Link></td></tr>)}</tbody></table></div>
         {!list.data.total && <div className="tax-empty"><FileText size={24} /><strong>발행된 세금계산서가 없습니다</strong><p>‘세금계산서 발행’으로 작성을 시작하세요.</p></div>}
         <div className="tax-pagination"><span>총 {list.data.total.toLocaleString()}건</span><div><button disabled={page <= 1 || busy} onClick={() => setPage(p => p - 1)}>이전</button><span>{page} / {Math.max(1, Math.ceil(list.data.total / 30))}</span><button disabled={page * 30 >= list.data.total || busy} onClick={() => setPage(p => p + 1)}>다음</button></div></div>
       </div></>}
@@ -596,7 +590,15 @@ function InvoiceEditor({ invoice, settings, busy, act, onSaved, onIssued, onIssu
   </form>;
 }
 
+function InvoiceMonth({month,change}:{month:string;change:(next:string)=>void}){
+ return <div className="accounting-month-field"><span>작성월</span><AccountingMonthNavigation label="작성월" onMove={n=>change(shiftMonth(month,n))}><input aria-label="작성월" type="month" value={month} onChange={e=>change(e.target.value)}/></AccountingMonthNavigation></div>;
+}
+
 function PurchaseInvoices(){
+ const [condition,setCondition]=useState("corpName");
+ const [keyword,setKeyword]=useState("");
+ const normalize=(value:string)=>value.replace(/[\s-]/g,"").toLowerCase();
+ const search=normalize(keyword);
  const [month,setMonth]=useState(koreaToday().slice(0,7));
  const [row,setRow]=useState<LedgerRow|null>(null);
  const query=useApiQuery<LedgerRow[]>(`/accounting/counterparty-ledger/purchase-invoices?month=${month}`);
@@ -610,7 +612,7 @@ function PurchaseInvoices(){
   {label:"합계금액",kind:"amount",read:(r:LedgerRow)=>Number(r.amount)},
   {label:"출금 연결",kind:"text",read:(r:LedgerRow)=>r.purchase_bank_id?"지급 연결됨":"미연결"},
  ];
- const rows=(query.data??[]).filter(r=>columns.every(({label,kind,read})=>{
+ const rows=(query.data??[]).filter(r=>normalize(condition==="corpName"?r.counterparty:r.purchase_approval??"").includes(search)).filter(r=>columns.every(({label,kind,read})=>{
   const f=filters[label];
   if(!f)return true;
   const v=read(r);
@@ -620,7 +622,10 @@ function PurchaseInvoices(){
  }));
  if(filters["작성일"]?.sort==="asc")rows.sort((a,b)=>a.date.localeCompare(b.date));
  function changeMonth(next:string){if(next){setMonth(next);setFilters({});}}
- return <section className="purchase-invoice-list"><div className="accounting-filter-bar"><div className="accounting-month-field"><span>작성월</span><AccountingMonthNavigation label="매입 작성월" onMove={n=>changeMonth(shiftMonth(month,n))}><input aria-label="매입 작성월" type="month" value={month} onChange={e=>changeMonth(e.target.value)}/></AccountingMonthNavigation></div></div>
+ return <section className="purchase-invoice-list"><div className="accounting-filter-bar accounting-filter-spaced cash-plan-filter-card">
+ <label>검색 조건<select value={condition} onChange={e=>setCondition(e.target.value)}><option value="corpName">상호</option><option value="approval">승인번호</option></select></label>
+ <label>검색어<SearchField wrapperClassName="tax-search-input" leading={<Search size={16} aria-hidden/>} placeholder="검색어" value={keyword} onValueChange={setKeyword} maxLength={200}/></label>
+ <InvoiceMonth month={month} change={changeMonth}/></div>
  <div className="cash-table-scroll"><table className="cash-table"><thead><tr>{columns.map(({label,kind,read})=><th key={label}><TableColumnFilter label={label} dates={kind==="date"} amounts={kind==="amount"} allowNegative value={filters[label]??emptyColumnFilter} options={kind==="text"?Array.from(new Set((query.data??[]).map(r=>String(read(r))))).sort().map(value=>({value,label:value})):[]} onChange={next=>setFilters(prev=>({...prev,[label]:next}))}/></th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.id}><td>{r.date}</td><td>{r.counterparty}</td><td>{r.purchase_approval}</td><td>{invoiceMoney(r.amount-r.vat)}</td><td>{invoiceMoney(r.vat)}</td><td>{invoiceMoney(r.amount)}</td><td><button onClick={()=>setRow(r)}>{r.purchase_bank_id?"지급 연결됨":"출금 연결"}</button></td></tr>)}</tbody></table></div>
  {query.isLoading&&<AccountingLoader label="매입 계산서를 불러오는 중"/>}{query.isError&&<p role="alert">{query.error.message}</p>}{Boolean(query.data?.length)&&rows.length===0&&<p className="cash-empty">필터 조건에 맞는 계산서가 없습니다.</p>}{query.data?.length===0&&<p className="cash-empty">이 달에 등록된 매입 세금계산서가 없습니다.</p>}
  {row&&<PurchaseBankPicker row={row} close={()=>setRow(null)} saved={()=>{setRow(null);void query.refetch();}}/>}</section>;
