@@ -65,6 +65,7 @@ export function ExecutionReview() {
   const active = useOfficeTabActive();
   function changeMonth(value: string) {
     setMonth(value);
+    setSchedule(previous => ({...previous, from:"", to:""}));
     setBankDate(emptyColumnFilter);
     setSelected([]);
   }
@@ -73,7 +74,9 @@ export function ExecutionReview() {
   const data = useApiQuery<ReviewData>(`/accounting/cash/review?from=${bounds.from}&to=${bounds.to}`, active && !!month);
   const workspace = useApiQuery<CashData>(`/accounting/cash?from=${bounds.from}&to=${bounds.to}&view=plans&includeEarlier=false`, active && !!month);
   const accounts = workspace.data?.accounts ?? [];
-  const plans: ReviewPlan[] = [...(data.data?.plans ?? []), ...(workspace.data?.plans ?? []).filter(p => p.status === "VOID").map(p => ({...p, recommendations: []}))];
+  // Keep earlier open plans for cross-month matching and duplicate checks.
+  const matchingPlans: ReviewPlan[] = [...(data.data?.plans ?? []), ...(workspace.data?.plans ?? []).filter(p => p.status === "VOID").map(p => ({...p, recommendations: []}))];
+  const plans = matchingPlans.filter(p => p.planned_date >= bounds.from && p.planned_date <= bounds.to);
   const saved = (message: string) => { setEditor(null); setSelected([]); setNotice(message); void data.refetch(); void workspace.refetch(); };
   const pending = plans.filter(needsReview);
   const recommended = pending.filter(p => !p.execution_confirmed && p.recommendations.some(transaction => transaction.recommended));
@@ -95,7 +98,7 @@ export function ExecutionReview() {
     bankRows.sort((a,b) => order * (a.trans_at.localeCompare(b.trans_at) || a.id - b.id));
   }
   const bankRecommendations = new Map<number,string[]>();
-  for (const plan of plans.filter(p=>!p.execution_confirmed && p.status!=="VOID")) {
+  for (const plan of matchingPlans.filter(p=>!p.execution_confirmed && p.status!=="VOID")) {
     for (const candidate of plan.recommendations.filter(c=>c.recommended)) {
       const labels=bankRecommendations.get(candidate.id) ?? [];
       labels.push(plan.title + (candidate.reason.includes("2건 합계") ? " · 2건 합산" : ""));
@@ -104,7 +107,7 @@ export function ExecutionReview() {
   }
   const eligible = visible.flatMap<BatchItem>(plan => {
     if (readyToConfirm(plan)) return [{plan}];
-    const transaction = plan.status !== "VOID" && !plan.execution_confirmed && Number(plan.settled) === 0 ? uniqueRecommendation(plan, plans) : undefined;
+    const transaction = plan.status !== "VOID" && !plan.execution_confirmed && Number(plan.settled) === 0 ? uniqueRecommendation(plan, matchingPlans) : undefined;
     return transaction ? [{plan, transaction}] : [];
   });
   const selectedRows = eligible.filter(row => selected.includes(row.plan.id));
@@ -154,7 +157,7 @@ export function ExecutionReview() {
     {tab !== "bank" && <div className="review-batch-toolbar"><strong>{selectedRows.length}건 선택</strong><button className="cash-create" disabled={!selectedRows.length || data.isFetching} onClick={()=>{setBatch(selectedRows);setBatchResults({});}}>선택한 추천 거래 확인</button><small>추천이 한 건인 계획과 연결 금액이 일치하는 계획을 함께 확인할 수 있습니다. 금액 차이·반환 등은 개별 확인이 필요할 수 있습니다.</small></div>}
     {tab !== "bank" && <section className="review-plan-list" aria-label="계획 확인 목록"><div className="cash-table-scroll"><table className="cash-table review-compact-table"><thead><tr>{tab !== "bank" && <th className="review-select-cell"><input type="checkbox" aria-label="확인 가능한 계획 전체 선택" disabled={!eligible.length || data.isFetching} checked={eligible.length>0 && selectedRows.length===eligible.length} ref={node=>{if(node)node.indeterminate=selectedRows.length>0 && selectedRows.length<eligible.length;}} onChange={e=>setSelected(e.target.checked?eligible.map(row=>row.plan.id):[])} /></th>}<th><TableColumnFilter label="예정일" dates value={schedule} options={[]} onChange={next => {setSchedule(next);setSelected([]);}} /></th><th><TableColumnFilter label="상태" value={statusFilter} onChange={next=>{setStatusFilter(next);setSelected([]);}} options={Array.from(new Set(Object.values(statusLabels))).map(value=>({value,label:value}))} /></th><th><TableColumnFilter label="입출금" value={{...emptyColumnFilter,selected:direction ? direction === "NONE" ? [] : [direction] : null}} onChange={next => {setDirection(next.selected === null || next.selected.length === 2 ? "" : next.selected[0] ?? "NONE");setSelected([]);}} options={[{value:"IN",label:"입금"},{value:"OUT",label:"출금"}]} /></th><th>계획명</th><th>은행</th><th className="review-amount"><TableColumnFilter label="예상 금액" amounts value={amount} onChange={next => {setAmount(next);setSelected([]);}} /></th><th>추천 거래 / 실제 입출금</th><th>확인</th></tr></thead><tbody>{visible.map(p => {
       const candidates = p.recommendations.filter(c => c.recommended);
-      const suggested = !p.execution_confirmed ? uniqueRecommendation(p, plans) : undefined;
+      const suggested = !p.execution_confirmed ? uniqueRecommendation(p, matchingPlans) : undefined;
 
       const planDetails = [p.counterparty_name || p.category_name, p.account_name].filter(Boolean).join(" · ");
       const waitingNote = p.review_note?.startsWith("미집행 확인:") ? p.review_note.slice(7).trim() : "";
