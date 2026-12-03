@@ -917,3 +917,23 @@ html[data-theme="dark"] .review-compact-table .suggestion-label { color-scheme: 
   text-overflow: ellipsis;
 }
 .review-compact-table .review-transaction-line time { color: var(--muted); }
+
+.plan-status-chip {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: .92em;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #855711;
+  background: #faf1df;
+}
+html[data-theme="dark"] .plan-status-chip { color: #edca8c; background: #403526; }
+.plan-status-chip[data-status="완료"] { color: #25634c; background: #e5f2eb; }
+.plan-status-chip[data-status="취소"] { color: #606977; background: #edf0f3; }
+.plan-status-chip[data-status="확정 대기"] { color: #315e89; background: #eaf2fa; }
+.plan-status-chip:is([data-status="재확인"],[data-status="반환 확인"]) { color: #963f39; background: #faecea; }
+html[data-theme="dark"] .plan-status-chip[data-status="완료"] { color: #9bdbbd; background: #203c32; }
+html[data-theme="dark"] .plan-status-chip[data-status="취소"] { color: #c1c9d4; background: #333b46; }
+html[data-theme="dark"] .plan-status-chip[data-status="확정 대기"] { color: #acd3ff; background: #253e55; }
+html[data-theme="dark"] .plan-status-chip:is([data-status="재확인"],[data-status="반환 확인"]) { color: #ffb6af; background: #492e30; }
