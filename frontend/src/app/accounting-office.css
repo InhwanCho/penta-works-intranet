@@ -872,3 +872,20 @@ html.large-text[data-theme="dark"] .office-frame .bank-dense-table .bank-plan-hi
   pointer-events: none;
   color: currentColor;
 }
+
+html .office-frame .accounting-office .review-compact-table tbody td {
+  padding: 5px 9px;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.office-frame .review-compact-table tbody :is(.review-transaction-line, small, .review-transaction-line > *) {
+  display: inline;
+  margin: 0 0 0 5px;
+  white-space: nowrap;
+}
+.office-frame .review-compact-table tbody .review-plan-title {
+  white-space: nowrap;
+  max-width: 26vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
