@@ -139,7 +139,7 @@ export function CounterpartyLedger() {
     <colgroup><col className="ledger-date"/><col/><col span={3} className="ledger-amount"/>
       <col className="ledger-invoice"/>
       {!plans&&<><col span={2} className="ledger-amount"/><col className="ledger-action"/></>}
-    </colgroup><thead><tr className="ledger-print-party"><th colSpan={ledgerColumns} scope="colgroup">{name}</th></tr><tr>{["일자","적요",mode==="sales"?"매출":"지급 (차변)",mode==="sales"?"수금":"매입 (대변)",mode==="sales"?"받을 잔액":"지급할 잔액",mode==="sales"?"세금계산서":"출금 연결",...(plans?[]:["공급가액","부가세","관리"])].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{balance!==0 && <tr><td colSpan={4}>전기 이월</td><td className="number">{signedCashMoney(balance)}</td><td/>{!plans&&<td colSpan={3}/>}</tr>}{entries.map(r=>{
+    </colgroup><thead><tr className="ledger-print-party"><th colSpan={ledgerColumns} scope="colgroup">{name}</th></tr><tr>{["일자","적요",mode==="sales"?"매출 (차변)":"지급 (차변)",mode==="sales"?"수금 (대변)":"매입 (대변)",mode==="sales"?"받을 잔액 (차변)":"지급할 잔액",mode==="sales"?"세금계산서":"출금 연결",...(plans?[]:["공급가액","부가세","관리"])].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{balance!==0 && <tr><td colSpan={4}>전기 이월</td><td className="number">{signedCashMoney(balance)}</td><td/>{!plans&&<td colSpan={3}/>}</tr>}{entries.map(r=>{
    const {debit,credit}=ledgerAmounts(r,mode);
    debits+=debit;
    credits+=credit;
@@ -149,7 +149,7 @@ export function CounterpartyLedger() {
      {r.source_account && r.source_account!=="외상매출금" && <span className="ledger-account-name">{r.source_account} · </span>}
      {r.purchase_approval?r.description.replace(" · "+r.purchase_approval,""):r.description}
      {!plans&&r.kind==="PURCHASE"&&(r.deductible?" · 공제":" · 불공제")}
-   </td><td className="number">{debit?money(debit):"—"}</td><td className="number">{credit?money(credit):"—"}</td><td className="number">{signedCashMoney(balance)}</td>{mode==="sales"&&<td>{r.kind==="SALE"&&!r.source_account?<div className="ledger-invoice-actions">
+   </td><td className="number">{debit?money(debit):"—"}</td><td className="number">{credit?money(credit):"—"}</td><td className="number">{signedCashMoney(balance)}</td>{mode==="sales"&&<td>{r.kind==="SALE"&&(!r.source_account||!!r.invoice_id)?<div className="ledger-invoice-actions">
      {r.invoice_id && !r.invoice_deleted ? <>
        <Link href={`/accounting/tax-invoices/${r.invoice_id}`} className="ledger-invoice-status"
          data-state={invoiceStatusKey({status:r.invoice_status!,nts_state:r.nts_state??null})}>

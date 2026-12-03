@@ -35,9 +35,24 @@ public class CounterpartyLedgerService {
         LocalDate cutoff=original?LocalDate.of(2026,12,1):LocalDate.of(1900,1,1);
         var rows=new ArrayList<Map<String,Object>>();
         if(original) rows.addAll(jdbc.queryForList("""
-            SELECT -id id,DATE_FORMAT(entry_date,'%Y-%m-%d') date,counterparty,description,kind,amount,0 vat,
-                   account_name source_account FROM accounting_original_ledger
-            WHERE entry_date>=? AND entry_date<? ORDER BY entry_date,id
+            WITH candidates AS (
+                SELECT o.id row_id,i.id invoice_id,i.status invoice_status,i.nts_state,
+                       COUNT(*) OVER(PARTITION BY o.id) row_count_matches,
+                       COUNT(*) OVER(PARTITION BY i.id) invoice_matches
+                FROM accounting_original_ledger o JOIN accounting_tax_invoices i
+                  ON o.entry_date=i.write_date AND o.amount=i.total_amount
+                 AND CASE WHEN i.customer_name='참잘함한방병원' THEN
+                       (o.counterparty LIKE '참잘함한방(수원%' AND JSON_VALUE(i.document_json,'$.customer.addr') LIKE '%수원시%')
+                       OR (o.counterparty='참잘함한방(강동)' AND JSON_VALUE(i.document_json,'$.customer.addr') LIKE '%강동구%')
+                     ELSE REPLACE(REPLACE(i.customer_name,' ',''),'(주)','주식회사')=REPLACE(REPLACE(o.counterparty,' ',''),'(주)','주식회사') END
+                WHERE o.kind='SALE' AND i.status='ISSUED' AND i.nts_state='4'
+                  AND i.environment<>'test' AND i.deleted_at IS NULL
+            )
+            SELECT -o.id id,DATE_FORMAT(o.entry_date,'%Y-%m-%d') date,o.counterparty,o.description,o.kind,o.amount,0 vat,
+                   o.account_name source_account,c.invoice_id,c.invoice_status,c.nts_state
+            FROM accounting_original_ledger o LEFT JOIN candidates c
+              ON c.row_id=o.id AND c.row_count_matches=1 AND c.invoice_matches=1
+            WHERE o.entry_date>=? AND o.entry_date<? ORDER BY o.entry_date,o.id
             """,from,to));
         documentRows.stream().filter(r->!LocalDate.parse(r.get("date").toString()).isBefore(cutoff)).forEach(rows::add);
         var opening=jdbc.queryForList(PLAN_ENTRIES+"""
