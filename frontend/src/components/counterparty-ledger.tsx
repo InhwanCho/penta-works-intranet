@@ -17,6 +17,9 @@ type Data = { documentRows?:LedgerRow[]; rows: LedgerRow[]; recommendations: Rec
 type Recommendation = { rowId: number; date: string; counterparty: string; description: string; awaitingReceipt: boolean; invoice: InvoiceRecommendation };
 type Batch = { candidates: Recommendation[]; year: number; quarter: number; plans: boolean; party: string };
 const kinds: Record<string,string> = { SALE: "매출", PURCHASE: "매입", RECEIPT: "수금", PAYMENT: "지급" };
+function searchKey(name:string) {
+ return name.normalize("NFKC").toLowerCase().replace(/\s+/g,"");
+}
 export function CounterpartyLedger() {
  const today=seoulToday();
  const [year,setYear]=useState(Number(today.slice(0,4))),[quarter,setQuarter]=useState(Math.ceil(Number(today.slice(5,7))/3));
@@ -34,24 +37,28 @@ export function CounterpartyLedger() {
  const [plans,setPlans]=useState(true);
  const data=useApiQuery<Data>(`/accounting/counterparty-ledger?year=${year}&quarter=${quarter}&plans=${plans}`);
  const totals=useMemo(()=>vatTotals(data.data?.documentRows??data.data?.rows??[]),[data.data]);
+ const matches=useMemo(()=>{
+  const key=searchKey(party);
+  return (name:string)=>searchKey(name).includes(key);
+ },[party]);
  const ledger=useMemo(()=>{
   const byParty=new Map<string,LedgerRow[]>();
   for(const row of data.data?.rows??[]){
-   if((party&&row.counterparty!==party)||!(mode==="sales"?["SALE","RECEIPT"]:["PURCHASE","PAYMENT"]).includes(row.kind))continue;
+   if((!matches(row.counterparty))||!(mode==="sales"?["SALE","RECEIPT"]:["PURCHASE","PAYMENT"]).includes(row.kind))continue;
    const entries=byParty.get(row.counterparty);
    if(entries)entries.push(row);else byParty.set(row.counterparty,[row]);
   }
-  return {byParty,parties:party?[party]:Array.from(new Set([...(data.data?.parties??[]),...byParty.keys()])),opening:new Map((data.data?.opening??[]).map(row=>[row.counterparty,row]))};
- },[data.data,party,mode]);
+  return {byParty,parties:Array.from(new Set([...(data.data?.parties??[]),...byParty.keys(),...(data.data?.opening??[]).map(r=>r.counterparty)])).filter(name=>matches(name)&&(byParty.has(name)||data.data?.opening.some(r=>r.counterparty===name&&Number(mode==="sales"?r.receivable:r.payable)!==0))),opening:new Map((data.data?.opening??[]).map(row=>[row.counterparty,row]))};
+ },[data.data,matches,mode]);
  const balances=useMemo(()=>{
    let receivable=0, payable=0;
    for(const opening of data.data?.opening??[]) {
-     if(party && opening.counterparty!==party) continue;
+     if(!matches(opening.counterparty)) continue;
      receivable+=Number(opening.receivable);
      payable+=Number(opening.payable);
    }
    for(const row of data.data?.rows??[]) {
-     if(party && row.counterparty!==party) continue;
+     if(!matches(row.counterparty)) continue;
      const amount=Number(row.amount);
      switch(row.kind) {
        case "SALE": receivable+=amount; break;
@@ -61,14 +68,14 @@ export function CounterpartyLedger() {
      }
    }
    return {receivable,payable};
- },[data.data,party]);
+ },[data.data,matches]);
  const recommendations = mode === "sales"
-   ? (data.data?.recommendations ?? []).filter(row => !party || row.counterparty === party) : [];
+   ? (data.data?.recommendations ?? []).filter(row => matches(row.counterparty)) : [];
  const invoiceCounts = new Map<string, Set<number>>();
  {
    for (const row of data.data?.documentRows ?? data.data?.rows ?? []) {
      const key=mode==="sales" ? (row.kind==="SALE" && !row.invoice_deleted && row.invoice_id) : (row.kind==="PURCHASE" && row.purchase_approval && row.id);
-     if(!key || (party && row.counterparty!==party)) continue;
+     if(!key || (!matches(row.counterparty))) continue;
      const month = row.date.slice(0, 7);
      const invoices = invoiceCounts.get(month) ?? new Set<number>();
      invoices.add(key);
@@ -112,21 +119,23 @@ export function CounterpartyLedger() {
    <button type="button" aria-pressed={mode==="sales"} className={mode==="sales" ? "selected" : ""} onClick={()=>setMode("sales")}>매출·수금</button>
    <button type="button" aria-pressed={mode==="purchases"} className={mode==="purchases" ? "selected" : ""} onClick={()=>setMode("purchases")}>매입·지급</button>
  </div></div>
- <div className="accounting-filter-bar"><label>거래처<select aria-label="거래처 선택" value={party} onChange={e=>setParty(e.target.value)}><option value="">전체 거래처</option>{data.data?.parties.map(p=><option key={p}>{p}</option>)}</select></label>
+ <div className="accounting-filter-bar"><label>거래처 검색<input type="search" placeholder="거래처명 일부 입력" list="ledger-search-options" value={party} onChange={e=>setParty(e.target.value)}/></label>
+ <datalist id="ledger-search-options">{ledger.parties.map(p=><option key={p} value={p}/>)}</datalist>
+ {party&&<button type="button" onClick={()=>setParty("")}>전체 보기</button>}
  {mode==="sales" && <button type="button" className="cash-create" aria-haspopup="dialog" disabled={data.isFetching}
    onClick={()=>{setBatchMessage("");setBatch({candidates:recommendations,year,quarter,plans,party});}}>세금계산서 일괄 연결{recommendations.length > 0 && ` (${recommendations.length}건)`}</button>}
  </div></div>
  {<p className="ledger-invoice-counts ledger-screen-only" aria-live="polite">
-   <span>월별 세금계산서</span>
+   <span>거래처 {ledger.parties.length}곳</span><span>월별 세금계산서</span>
    {[quarter*3-2,quarter*3-1,quarter*3].map(month=><span key={month}>{month}월 <strong>{invoiceCounts.get(`${year}-${String(month).padStart(2,"0")}`)?.size ?? 0}건</strong></span>)}
  </p>}
  {batchMessage && mode==="sales" && <p role="status">{batchMessage}</p>}
- {!ledger.parties.length&&<p className="cash-empty">{plans?"이 기간에 반영할 세금계산서나 확정 계획이 없습니다.":"등록된 거래가 없습니다."}</p>}
+ {!ledger.parties.length&&<p className="cash-empty">{party?"일치하는 거래처가 없습니다.":plans?"이 기간에 반영할 세금계산서나 확정 계획이 없습니다.":"등록된 거래가 없습니다."}</p>}
  {ledger.parties.map(name=>{
   const entries=ledger.byParty.get(name)??[],opening=ledger.opening.get(name);
   let balance=Number(mode==="sales"?opening?.receivable??0:opening?.payable??0),debits=0,credits=0;
   if(!entries.length && !balance) return null;
-  return <section className="cash-panel" key={name}><div className="cash-panel-heading"><h2>{name}</h2><span>{data.data?.from} ~ {data.data?.to} · {ledgerType}</span></div><div className="cash-table-scroll"><table className={`cash-table ledger-table ledger-${mode} ${plans?"":"ledger-manual"}`}>
+  return <section className="cash-panel" key={name}><div className="cash-panel-heading"><h2>{name}</h2></div><div className="cash-table-scroll"><table className={`cash-table ledger-table ledger-${mode} ${plans?"":"ledger-manual"}`}>
     <colgroup><col className="ledger-date"/><col/><col span={3} className="ledger-amount"/>
       <col className="ledger-invoice"/>
       {!plans&&<><col span={2} className="ledger-amount"/><col className="ledger-action"/></>}
