@@ -75,7 +75,7 @@ export function CounterpartyLedger() {
      invoiceCounts.set(month, invoices);
    }
  }
- const ledgerType=mode==="sales"?"외상매출금":"외상매입금";
+ const ledgerType=mode==="sales"?"외상매출금":"외상매입금 · 미지급금";
  const ledgerColumns=6+(plans?0:3);
  const paymentMonth=quarter===4?`${year+1}년 1월`:`${year}년 ${quarter*3+1}월`;
  return <div className="cash-workspace accounting-office ledger-workspace"><header className="cash-page-heading"><h1>거래처 원장 · 부가세</h1>{!plans&&<button className="cash-create" disabled={!data.data} onClick={()=>setEditor("new")}>거래 등록</button>}</header>
@@ -136,8 +136,10 @@ export function CounterpartyLedger() {
    credits+=credit;
    balance+=mode==="sales"?debit-credit:credit-debit;
    return <tr key={r.kind+"-"+r.id}><td>{r.date}</td><td>
-     {mode==="sales" && <span className="ledger-entry-kind" data-kind={r.kind}>{kinds[r.kind]}</span>}
-     {r.source_account&&<small>{r.source_account} · </small>}{r.purchase_approval?r.description.replace(" · "+r.purchase_approval,""):r.description}{mode==="purchases"&&<small>{kinds[r.kind]}{!plans&&r.kind==="PURCHASE"?r.deductible?" · 공제":" · 불공제":""}</small>}
+     <span className="ledger-entry-kind" data-kind={r.kind}>{kinds[r.kind]}</span>
+     {r.source_account && r.source_account!=="외상매출금" && <span className="ledger-account-name">{r.source_account} · </span>}
+     {r.purchase_approval?r.description.replace(" · "+r.purchase_approval,""):r.description}
+     {!plans&&r.kind==="PURCHASE"&&(r.deductible?" · 공제":" · 불공제")}
    </td><td className="number">{debit?money(debit):"—"}</td><td className="number">{credit?money(credit):"—"}</td><td className="number">{signedCashMoney(balance)}</td>{mode==="sales"&&<td>{r.kind==="SALE"&&!r.source_account?<div className="ledger-invoice-actions">
      {r.invoice_id && !r.invoice_deleted ? <>
        <Link href={`/accounting/tax-invoices/${r.invoice_id}`} className="ledger-invoice-status"

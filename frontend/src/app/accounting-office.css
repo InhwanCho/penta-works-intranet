@@ -844,3 +844,4 @@ html.large-text .office-frame .bank-dense-table :is(td,th,.table-column-filter) 
 html.large-text .office-frame .bank-dense-table :is(.bank-plan-hint,.finance-subtext,.bank-memo-action) {font-size:.9rem;line-height:1.5;}
 html.large-text[data-theme="dark"] .office-frame .bank-dense-table .bank-plan-hint.linked {color:#b4ebcd;}
 html.large-text[data-theme="dark"] .office-frame .bank-dense-table .bank-plan-hint.recommended {color:#bed8ff;}
+.ledger-workspace .ledger-account-name { color:var(--muted); white-space:nowrap; }
