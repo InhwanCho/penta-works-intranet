@@ -13,7 +13,7 @@ import { cashMoney as money, seoulToday, signedCashMoney } from "@/lib/cash-plan
 import { ledgerAmounts, vatTotals, type InvoiceRecommendation, type LedgerRow } from "@/lib/counterparty-ledger";
 import { AccountingLoader } from "./loading-indicator";
 
-type Data = { rows: LedgerRow[]; recommendations: Recommendation[]; opening: { counterparty: string; receivable: number; payable: number }[]; parties: string[]; from: string; to: string };
+type Data = { documentRows?:LedgerRow[]; rows: LedgerRow[]; recommendations: Recommendation[]; opening: { counterparty: string; receivable: number; payable: number }[]; parties: string[]; from: string; to: string };
 type Recommendation = { rowId: number; date: string; counterparty: string; description: string; awaitingReceipt: boolean; invoice: InvoiceRecommendation };
 type Batch = { candidates: Recommendation[]; year: number; quarter: number; plans: boolean; party: string };
 const kinds: Record<string,string> = { SALE: "매출", PURCHASE: "매입", RECEIPT: "수금", PAYMENT: "지급" };
@@ -33,7 +33,7 @@ export function CounterpartyLedger() {
  const [summaryOpen,setSummaryOpen]=useState(false);
  const [plans,setPlans]=useState(true);
  const data=useApiQuery<Data>(`/accounting/counterparty-ledger?year=${year}&quarter=${quarter}&plans=${plans}`);
- const totals=useMemo(()=>vatTotals(data.data?.rows??[]),[data.data]);
+ const totals=useMemo(()=>vatTotals(data.data?.documentRows??data.data?.rows??[]),[data.data]);
  const ledger=useMemo(()=>{
   const byParty=new Map<string,LedgerRow[]>();
   for(const row of data.data?.rows??[]){
@@ -66,7 +66,7 @@ export function CounterpartyLedger() {
    ? (data.data?.recommendations ?? []).filter(row => !party || row.counterparty === party) : [];
  const invoiceCounts = new Map<string, Set<number>>();
  {
-   for (const row of data.data?.rows ?? []) {
+   for (const row of data.data?.documentRows ?? data.data?.rows ?? []) {
      const key=mode==="sales" ? (row.kind==="SALE" && !row.invoice_deleted && row.invoice_id) : (row.kind==="PURCHASE" && row.purchase_approval && row.id);
      if(!key || (party && row.counterparty!==party)) continue;
      const month = row.date.slice(0, 7);
@@ -80,9 +80,9 @@ export function CounterpartyLedger() {
  const paymentMonth=quarter===4?`${year+1}년 1월`:`${year}년 ${quarter*3+1}월`;
  return <div className="cash-workspace accounting-office ledger-workspace"><header className="cash-page-heading"><h1>거래처 원장 · 부가세</h1>{!plans&&<button className="cash-create" disabled={!data.data} onClick={()=>setEditor("new")}>거래 등록</button>}</header>
  <div className="ledger-toolbar">
- <div className="accounting-filter-bar"><label>자료 기준<select value={plans?"plans":"manual"} onChange={e=>{setPlans(e.target.value==="plans");setParty("");}}><option value="plans">입출금 계획 자동 원장</option><option value="manual">수동 등록 원장</option></select></label><label>연도 <input aria-label="원장 연도" type="number" min="2000" max="2100" value={year} onChange={e=>{const n=Number(e.target.value);if(n>=2000&&n<=2100)setYear(n);}} /></label><div className="accounting-month-field"><span>조회 분기</span><div className="cash-month"><button aria-label="이전 분기" disabled={year===2000&&quarter===1} onClick={()=>moveQuarter(-1)}><ChevronLeft /></button><select aria-label="조회 분기" value={quarter} onChange={e=>setQuarter(Number(e.target.value))}>{[1,2,3,4].map(q=><option key={q} value={q}>{q}분기 ({q*3-2}~{q*3}월)</option>)}</select><button aria-label="다음 분기" disabled={year===2100&&quarter===4} onClick={()=>moveQuarter(1)}><ChevronRight /></button></div></div><button onClick={()=>void data.refetch()}>새로고침</button><button disabled={!data.data} onClick={()=>window.print()}>인쇄</button></div>
+ <div className="accounting-filter-bar"><label>자료 기준<select value={plans?"plans":"manual"} onChange={e=>{setPlans(e.target.value==="plans");setParty("");}}><option value="plans">거래처 원장 (11월까지 원본)</option><option value="manual">수동 등록 원장</option></select></label><label>연도 <input aria-label="원장 연도" type="number" min="2000" max="2100" value={year} onChange={e=>{const n=Number(e.target.value);if(n>=2000&&n<=2100)setYear(n);}} /></label><div className="accounting-month-field"><span>조회 분기</span><div className="cash-month"><button aria-label="이전 분기" disabled={year===2000&&quarter===1} onClick={()=>moveQuarter(-1)}><ChevronLeft /></button><select aria-label="조회 분기" value={quarter} onChange={e=>setQuarter(Number(e.target.value))}>{[1,2,3,4].map(q=><option key={q} value={q}>{q}분기 ({q*3-2}~{q*3}월)</option>)}</select><button aria-label="다음 분기" disabled={year===2100&&quarter===4} onClick={()=>moveQuarter(1)}><ChevronRight /></button></div></div><button onClick={()=>void data.refetch()}>새로고침</button><button disabled={!data.data} onClick={()=>window.print()}>인쇄</button></div>
  {data.data&&<p className="ledger-print-context">
-   {data.data.from} ~ {data.data.to} · {plans?"입출금 계획 자동 원장":"수동 등록 원장"} · {ledgerType} · {party||"전체 거래처"}
+   {data.data.from} ~ {data.data.to} · {plans?"거래처 원장 (11월까지 원본)":"수동 등록 원장"} · {ledgerType} · {party||"전체 거래처"}
  </p>}
  {data.data&&<aside className="ledger-overview" aria-label="분기 요약">
    <dl><div><dt>받을 잔액</dt><dd>{money(balances.receivable)}</dd></div>
@@ -92,7 +92,7 @@ export function CounterpartyLedger() {
  </aside>}</div>
  {summaryOpen && data.data && <CashDialog title={`${year}년 ${quarter}분기 요약 상세`} onClose={()=>setSummaryOpen(false)}>
    <div className="ledger-summary-detail">
-     <p>{data.data.from} ~ {data.data.to} · {plans?"입출금 계획 자동 원장":"수동 등록 원장"}</p>
+     <p>{data.data.from} ~ {data.data.to} · {plans?"거래처 원장 (11월까지 원본)":"수동 등록 원장"}</p>
      <section><h3>{party||"전체 거래처"} · 분기 말 잔액</h3>
        <dl><dt>받을 잔액</dt><dd>{money(balances.receivable)}</dd><dt>지급할 잔액</dt><dd>{money(balances.payable)}</dd></dl>
      </section>
@@ -137,8 +137,8 @@ export function CounterpartyLedger() {
    balance+=mode==="sales"?debit-credit:credit-debit;
    return <tr key={r.kind+"-"+r.id}><td>{r.date}</td><td>
      {mode==="sales" && <span className="ledger-entry-kind" data-kind={r.kind}>{kinds[r.kind]}</span>}
-     {r.purchase_approval?r.description.replace(" · "+r.purchase_approval,""):r.description}{mode==="purchases"&&<small>{kinds[r.kind]}{!plans&&r.kind==="PURCHASE"?r.deductible?" · 공제":" · 불공제":""}</small>}
-   </td><td className="number">{debit?money(debit):"—"}</td><td className="number">{credit?money(credit):"—"}</td><td className="number">{signedCashMoney(balance)}</td>{mode==="sales"&&<td>{r.kind==="SALE"?<div className="ledger-invoice-actions">
+     {r.source_account&&<small>{r.source_account} · </small>}{r.purchase_approval?r.description.replace(" · "+r.purchase_approval,""):r.description}{mode==="purchases"&&<small>{kinds[r.kind]}{!plans&&r.kind==="PURCHASE"?r.deductible?" · 공제":" · 불공제":""}</small>}
+   </td><td className="number">{debit?money(debit):"—"}</td><td className="number">{credit?money(credit):"—"}</td><td className="number">{signedCashMoney(balance)}</td>{mode==="sales"&&<td>{r.kind==="SALE"&&!r.source_account?<div className="ledger-invoice-actions">
      {r.invoice_id && !r.invoice_deleted ? <>
        <Link href={`/accounting/tax-invoices/${r.invoice_id}`} className="ledger-invoice-status"
          data-state={invoiceStatusKey({status:r.invoice_status!,nts_state:r.nts_state??null})}>
@@ -192,7 +192,7 @@ function LedgerInvoiceBatch({candidates,year,quarter,plans,party,close,refresh,s
    }
  }
  return <CashDialog title="세금계산서 일괄 연결" wide onClose={close} closeDisabled={busy}>
-   <p>{year}년 {quarter}분기 · {party || "전체 거래처"} · {plans ? "입출금 계획 자동 원장" : "수동 등록 원장"}</p>
+   <p>{year}년 {quarter}분기 · {party || "전체 거래처"} · {plans ? "거래처 원장 (11월까지 원본)" : "수동 등록 원장"}</p>
    {candidates.some(row=>row.awaitingReceipt) && <p className="cash-muted">원장 반영 대기 건은 계산서 증빙만 연결됩니다. 입금 확인은 입출금 계획에서 진행하세요.</p>}
    {candidates.length ? <form className="cash-form" onSubmit={event=>{event.preventDefault();void save();}}>
      <div className="cash-table-scroll"><table className="cash-table ledger-invoice-batch">

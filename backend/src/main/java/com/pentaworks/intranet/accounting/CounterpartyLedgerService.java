@@ -30,17 +30,28 @@ public class CounterpartyLedgerService {
     public Object fromPlans(int year,int quarter) {
         if(year<2000 || year>2100 || quarter<1 || quarter>4) throw new IllegalArgumentException("연도와 분기를 확인해주세요.");
         LocalDate from=LocalDate.of(year,(quarter-1)*3+1,1),to=from.plusMonths(3);
-        var rows=planRows(from,to);
+        var documentRows=planRows(from,to);
+        boolean original=jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM accounting_original_ledger)",Boolean.class);
+        LocalDate cutoff=original?LocalDate.of(2026,12,1):LocalDate.of(1900,1,1);
+        var rows=new ArrayList<Map<String,Object>>();
+        if(original) rows.addAll(jdbc.queryForList("""
+            SELECT -id id,DATE_FORMAT(entry_date,'%Y-%m-%d') date,counterparty,description,kind,amount,0 vat,
+                   account_name source_account FROM accounting_original_ledger
+            WHERE entry_date>=? AND entry_date<? ORDER BY entry_date,id
+            """,from,to));
+        documentRows.stream().filter(r->!LocalDate.parse(r.get("date").toString()).isBefore(cutoff)).forEach(rows::add);
         var opening=jdbc.queryForList(PLAN_ENTRIES+"""
             SELECT counterparty,SUM(CASE kind WHEN 'SALE' THEN amount WHEN 'RECEIPT' THEN -amount ELSE 0 END) receivable,
                    SUM(CASE kind WHEN 'PURCHASE' THEN amount WHEN 'PAYMENT' THEN -amount ELSE 0 END) payable
-            FROM entries WHERE entry_date<? GROUP BY counterparty HAVING receivable<>0 OR payable<>0
-            """,from);
+            FROM (SELECT counterparty,kind,amount FROM entries WHERE entry_date>=? AND entry_date<?
+                  UNION ALL SELECT counterparty,kind,amount FROM accounting_original_ledger WHERE entry_date<?) balances
+            GROUP BY counterparty HAVING receivable<>0 OR payable<>0
+            """,cutoff,from,from);
         var parties=new TreeSet<String>();
         for(var row:rows) parties.add((String)row.get("counterparty"));
         for(var row:opening) parties.add((String)row.get("counterparty"));
-        return Map.of("rows",rows,"opening",opening,"parties",parties,"from",from.toString(),"to",to.minusDays(1).toString(),
-            "recommendations", recommendInvoices(planInvoiceCandidates(from,to),from,to));
+        return Map.of("rows",rows,"documentRows",documentRows,"opening",opening,"parties",parties,"from",from.toString(),"to",to.minusDays(1).toString(),
+            "recommendations", recommendInvoices(planInvoiceCandidates(from.isBefore(cutoff)?cutoff:from,to),from,to));
     }
     private static final String PLAN_SOURCE="""
             WITH eligible_plans AS (
