@@ -111,7 +111,7 @@ export function TaxInvoices() {
   }
   function create() { setEditingId(null); setSelected("new");  setError(""); setMessage(""); }
   const tabs=<div className="cash-segment tax-kind-tabs" role="group" aria-label="세금계산서 종류">{["매출","매입"].map((label,index)=><button key={label} aria-pressed={purchaseView===Boolean(index)} className={purchaseView===Boolean(index)?"selected":""} onClick={()=>setPurchaseView(Boolean(index))}>{label}</button>)}</div>;
-  if(purchaseView && !isDetail && !selected)return <div className="accounting-dashboard tax-workspace accounting-office"><header className="cash-page-heading"><h2>세금계산서</h2></header>{tabs}<PurchaseInvoices /></div>;
+  if(purchaseView && !isDetail && !selected)return <div className="accounting-dashboard tax-workspace accounting-office"><header className="cash-page-heading cash-plan-heading tax-page-heading"><h2 className="tax-page-title">세금계산서</h2></header>{tabs}<PurchaseInvoices /></div>;
   return <div ref={workspace} className="accounting-dashboard tax-workspace accounting-office" data-unsaved={editorDirty} data-navigation-busy={busy}>
     {toast && <div className={`tax-result-toast ${toast.tone}`} role={toast.tone === "success" ? "status" : "alert"}><span>{toast.text}</span><button type="button" onClick={() => setToast(null)} aria-label="알림 닫기"><X size={16} /></button></div>}
     <header className="cash-page-heading cash-plan-heading tax-page-heading"><div><h2 className="tax-page-title">{selected || isDetail ? selected === "new" || (selected?.status === "DRAFT" && !draftDetail) ? "세금계산서 발행" : selected?.status === "SCHEDULED" && !draftDetail ? "예약 내용 수정" : "세금계산서 상세" : "세금계산서"}</h2></div>{selected || isDetail ? <button className="tax-back" onClick={closeEditor} disabled={busy}><ArrowLeft size={16} />목록으로</button> : <div className="tax-actions"><button onClick={() => setCustomerManager(true)}>거래처 관리</button><button disabled={!settings.data || busy} onClick={() => setProfile(true)}><Settings2 size={15} />공급자 설정</button></div>}</header>
@@ -595,8 +595,28 @@ function PurchaseInvoices(){
  const [month,setMonth]=useState(koreaToday().slice(0,7));
  const [row,setRow]=useState<LedgerRow|null>(null);
  const query=useApiQuery<LedgerRow[]>(`/accounting/counterparty-ledger/purchase-invoices?month=${month}`);
- return <section className="cash-panel"><AccountingMonthNavigation label="매입 작성월" onMove={n=>setMonth(shiftMonth(month,n))}><input aria-label="매입 작성월" type="month" value={month} onChange={e=>{if(e.target.value)setMonth(e.target.value);}}/></AccountingMonthNavigation>
- <div className="cash-table-scroll"><table className="cash-table"><thead><tr>{["작성일","공급자","승인번호","공급가액","세액","합계금액","출금 연결"].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{query.data?.map(r=><tr key={r.id}><td>{r.date}</td><td>{r.counterparty}</td><td>{r.purchase_approval}</td><td>{invoiceMoney(r.amount-r.vat)}</td><td>{invoiceMoney(r.vat)}</td><td>{invoiceMoney(r.amount)}</td><td><button onClick={()=>setRow(r)}>{r.purchase_bank_id?"지급 연결됨":"출금 연결"}</button></td></tr>)}</tbody></table></div>
- {query.isLoading&&<AccountingLoader label="매입 계산서를 불러오는 중"/>}{query.isError&&<p role="alert">{query.error.message}</p>}{query.data?.length===0&&<p className="cash-empty">이 달에 등록된 매입 세금계산서가 없습니다.</p>}
+ const [filters,setFilters]=useState<Record<string,ColumnFilterValue>>({});
+ const columns=[
+  {label:"작성일",kind:"date",read:(r:LedgerRow)=>r.date},
+  {label:"공급자",kind:"text",read:(r:LedgerRow)=>r.counterparty},
+  {label:"승인번호",kind:"text",read:(r:LedgerRow)=>r.purchase_approval??""},
+  {label:"공급가액",kind:"amount",read:(r:LedgerRow)=>r.amount-r.vat},
+  {label:"세액",kind:"amount",read:(r:LedgerRow)=>Number(r.vat)},
+  {label:"합계금액",kind:"amount",read:(r:LedgerRow)=>Number(r.amount)},
+  {label:"출금 연결",kind:"text",read:(r:LedgerRow)=>r.purchase_bank_id?"지급 연결됨":"미연결"},
+ ];
+ const rows=(query.data??[]).filter(r=>columns.every(({label,kind,read})=>{
+  const f=filters[label];
+  if(!f)return true;
+  const v=read(r);
+  if(kind==="amount")return (!f.from||Number(v)>=Number(f.from))&&(!f.to||Number(v)<=Number(f.to));
+  if(kind==="date")return (!f.from||String(v)>=f.from)&&(!f.to||String(v)<=f.to);
+  return f.selected===null||f.selected.includes(String(v));
+ }));
+ if(filters["작성일"]?.sort==="asc")rows.sort((a,b)=>a.date.localeCompare(b.date));
+ function changeMonth(next:string){if(next){setMonth(next);setFilters({});}}
+ return <section><div className="accounting-filter-bar"><div className="accounting-month-field"><span>작성월</span><AccountingMonthNavigation label="매입 작성월" onMove={n=>changeMonth(shiftMonth(month,n))}><input aria-label="매입 작성월" type="month" value={month} onChange={e=>changeMonth(e.target.value)}/></AccountingMonthNavigation></div></div>
+ <div className="cash-table-scroll"><table className="cash-table"><thead><tr>{columns.map(({label,kind,read})=><th key={label}><TableColumnFilter label={label} dates={kind==="date"} amounts={kind==="amount"} allowNegative value={filters[label]??emptyColumnFilter} options={kind==="text"?Array.from(new Set((query.data??[]).map(r=>String(read(r))))).sort().map(value=>({value,label:value})):[]} onChange={next=>setFilters(prev=>({...prev,[label]:next}))}/></th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.id}><td>{r.date}</td><td>{r.counterparty}</td><td>{r.purchase_approval}</td><td>{invoiceMoney(r.amount-r.vat)}</td><td>{invoiceMoney(r.vat)}</td><td>{invoiceMoney(r.amount)}</td><td><button onClick={()=>setRow(r)}>{r.purchase_bank_id?"지급 연결됨":"출금 연결"}</button></td></tr>)}</tbody></table></div>
+ {query.isLoading&&<AccountingLoader label="매입 계산서를 불러오는 중"/>}{query.isError&&<p role="alert">{query.error.message}</p>}{Boolean(query.data?.length)&&rows.length===0&&<p className="cash-empty">필터 조건에 맞는 계산서가 없습니다.</p>}{query.data?.length===0&&<p className="cash-empty">이 달에 등록된 매입 세금계산서가 없습니다.</p>}
  {row&&<PurchaseBankPicker row={row} close={()=>setRow(null)} saved={()=>{setRow(null);void query.refetch();}}/>}</section>;
 }
