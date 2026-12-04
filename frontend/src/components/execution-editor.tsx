@@ -48,9 +48,9 @@ function ActionHelp({ label, children }: { label: string; children: string }) {
   }, []);
   return <details ref={ref} className="execution-action-help"><summary aria-label={label}><CircleHelp aria-hidden /></summary><p>{children}</p></details>;
 }
-export function ExecutionEditor({ plan, initialTransaction, onCompleted }: { plan: CashPlan; onCompleted: () => void; initialTransaction?: { id: number; available: number; trans_at: string } }) {
-  const [from, setFrom] = useState(initialTransaction ? initialTransaction.trans_at.slice(0, 10) : shiftDate(plan.planned_date, -(plan.match_days ?? 7)));
-  const [to, setTo] = useState(initialTransaction ? initialTransaction.trans_at.slice(0, 10) : shiftDate(plan.planned_date, plan.match_days ?? 7));
+export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusInitialDate = true }: { plan: CashPlan; onCompleted: () => void; focusInitialDate?: boolean; initialTransaction?: { id: number; available: number; trans_at: string } }) {
+  const [from, setFrom] = useState(focusInitialDate && initialTransaction ? initialTransaction.trans_at.slice(0, 10) : shiftDate(plan.planned_date, -(plan.match_days ?? 7)));
+  const [to, setTo] = useState(focusInitialDate && initialTransaction ? initialTransaction.trans_at.slice(0, 10) : shiftDate(plan.planned_date, plan.match_days ?? 7));
   const [selection, setSelection] = useState<Record<number, number>>(initialTransaction && !plan.execution_confirmed && Number(initialTransaction.available) > 0 ? { [initialTransaction.id]: Number(initialTransaction.available) } : {});
   const [reason, setReason] = useState(() => reviewReasons.includes(plan.review_note ?? "") ? plan.review_note! : plan.review_note ? "기타" : "");
   const [customReason, setCustomReason] = useState(() => reviewReasons.includes(plan.review_note ?? "") ? "" : plan.review_note ?? "");
@@ -68,7 +68,15 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted }: { pla
   const current = data.data?.plan ?? plan;
   const candidates = data.data?.candidates ?? [];
   const selected = Object.entries(selection);
-  const shownCandidates = (showAll || !!search || !candidates.some(c => c.recommended) ? candidates : candidates.filter(c => c.recommended || selection[c.id] !== undefined)).filter(c => `${c.description} ${c.counterparty_text}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const remaining = Number(current.remaining);
+  const matchesAmount = (candidate: Candidate) =>
+    !candidate.reversal && remaining > 0 && Number(candidate.available) === remaining;
+  const keyword = search.trim().toLowerCase();
+  const hasRecommendations = candidates.some(c => c.recommended);
+  const shownCandidates = candidates
+    .filter(c => showAll || keyword || !hasRecommendations || c.recommended || matchesAmount(c) || selection[c.id] !== undefined)
+    .filter(c => `${c.description} ${c.counterparty_text}`.toLowerCase().includes(keyword))
+    .sort((a, b) => Number(matchesAmount(b)) - Number(matchesAmount(a)));
   const net = Number(current.settled) + selected.reduce((sum, [id, value]) => sum + (candidates.find(c => c.id === Number(id))?.reversal ? -value : value), 0);
   const within = withinCashTolerance(Number(current.amount), net);
   const validSelection = selected.every(([id, value]) => Number.isInteger(value) && value > 0 && value <= Number(candidates.find(c => c.id === Number(id))?.available ?? 0));
@@ -105,7 +113,7 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted }: { pla
                   반영 금액<input aria-label={`${description} 반영 금액`} type="number" min={1} max={Number(c.available)} step={1} value={selection[c.id]} onChange={e => setSelection(previous => ({ ...previous, [c.id]: Number(e.target.value) }))} disabled={busy} />
                 </label>}
               </td>
-              <td>{c.reversal ? "반환·취소 방향" : c.recommended ? "자동 추천 · 확인 대기" : "직접 확인"}<small>{connectionReason(c.reason)}</small></td>
+              <td>{c.reversal ? "반환·취소 방향" : matchesAmount(c) ? "금액 일치" : c.recommended ? "자동 추천 · 확인 대기" : "직접 확인"}<small>{connectionReason(c.reason)}</small></td>
             </tr>;
           })}</tbody>
         </table>
