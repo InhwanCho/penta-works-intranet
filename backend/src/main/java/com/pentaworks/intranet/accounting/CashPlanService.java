@@ -16,12 +16,12 @@ public class CashPlanService {
     public CashPlanService(JdbcTemplate jdbc,ObjectMapper mapper) { this.jdbc=jdbc; this.mapper=mapper; }
     public record PlanInput(String title,String direction,BigDecimal amount,LocalDate plannedDate,Long accountId,
         String counterparty,String category,String certainty,String memo,int months,boolean monthEnd,
-        String cardIssuer,LocalDate billingMonth,int version,String requestKey,boolean previousBusinessDay,boolean nextBusinessDay) {
+        String cardIssuer,LocalDate billingMonth,int version,String requestKey,boolean previousBusinessDay,boolean nextBusinessDay,boolean quarterEnd) {
         public PlanInput(String title,String direction,BigDecimal amount,LocalDate plannedDate,Long accountId,
             String counterparty,String category,String certainty,String memo,int months,boolean monthEnd,
             String cardIssuer,LocalDate billingMonth,int version,String requestKey) {
             this(title,direction,amount,plannedDate,accountId,counterparty,category,certainty,memo,months,monthEnd,
-                cardIssuer,billingMonth,version,requestKey,false,false);
+                cardIssuer,billingMonth,version,requestKey,false,false,false);
         }
     }
     public boolean ready() { return jdbc.queryForObject("SELECT COUNT(*) FROM schema_migrations WHERE version='029_bank_review'",Integer.class)==1; }
@@ -137,7 +137,7 @@ public class CashPlanService {
         if(!existing.isEmpty())return Map.of("ids",existing.stream().map(r->((Number)r.get("id")).longValue()).toList());
         List<Long> ids=new ArrayList<>();
         for(int i=0;i<p.months();i++) {
-            LocalDate nominal=p.cardIssuer()==null?occurrence(p.plannedDate(),i,p.monthEnd()):p.billingMonth().plusMonths(i).withDayOfMonth(25);
+            LocalDate nominal=p.cardIssuer()==null?scheduledOccurrence(p,i):p.billingMonth().plusMonths(i).withDayOfMonth(25);
             LocalDate date=p.cardIssuer()==null?adjustDate(nominal,p.previousBusinessDay(),p.nextBusinessDay()):KoreanBusinessCalendar.onOrAfter(nominal);
             LocalDate bill=p.billingMonth()==null?null:p.billingMonth().plusMonths(i);
             checkBill(p.cardIssuer(),bill,null);
@@ -625,15 +625,23 @@ public class CashPlanService {
             if(!"OUT".equals(p.direction()) || !"ESTIMATED".equals(p.certainty()))
                 throw new IllegalArgumentException("금액 미정은 추정 출금 계획에만 사용할 수 있습니다.");
         } else positive(p.amount());
-        if(p.plannedDate()==null || p.plannedDate().getYear()<2000 || p.plannedDate().getYear()>2100 || p.months()<1 || p.months()>200 || p.plannedDate().plusMonths(p.months()-1L).getYear()>2100)throw new IllegalArgumentException("예정일과 종료월을 확인해주세요. 한 번에 최대 200회차까지 등록할 수 있습니다.");
+        if(p.plannedDate()==null || p.plannedDate().getYear()<2000 || p.plannedDate().getYear()>2100 || p.months()<1 || p.months()>200 || scheduledOccurrence(p,p.months()-1).getYear()>2100)throw new IllegalArgumentException("예정일과 종료월을 확인해주세요. 한 번에 최대 200회차까지 등록할 수 있습니다.");
         if(text(p.counterparty()).length()>200 || text(p.category()).length()>100 || text(p.memo()).length()>5000)throw new IllegalArgumentException("거래처·분류·메모가 너무 깁니다.");
         if(p.accountId()!=null && jdbc.queryForObject("SELECT COUNT(*) FROM accounting_bank_accounts WHERE id=? AND active=TRUE AND currency='KRW'",Integer.class,p.accountId())!=1)throw new IllegalArgumentException("사용 가능한 원화 계좌를 선택해주세요.");
+        if(p.quarterEnd() && p.cardIssuer()!=null)throw new IllegalArgumentException("카드대금은 분기 말일 일정을 사용할 수 없습니다.");
         if(p.cardIssuer()!=null && (!Set.of("BC","HANA").contains(p.cardIssuer()) || !"OUT".equals(p.direction()) || p.billingMonth()==null || p.billingMonth().getDayOfMonth()!=1 || p.accountId()==null))throw new IllegalArgumentException("카드대금은 카드사·결제월·출금계좌가 필요합니다.");
         if(p.cardIssuer()!=null) {
             var bank=jdbc.queryForMap("SELECT bank_code,bank_name FROM accounting_bank_accounts WHERE id=?",p.accountId());
             if(!cardBankMatches(p.cardIssuer(),String.valueOf(bank.get("bank_code")),String.valueOf(bank.get("bank_name"))))throw new IllegalArgumentException("BC카드는 기업은행, 하나카드는 하나은행 출금계좌를 선택해주세요.");
         }
         if(p.cardIssuer()==null && p.billingMonth()!=null)throw new IllegalArgumentException("일반 계획에는 카드 결제월을 지정할 수 없습니다.");
+    }
+    private static LocalDate scheduledOccurrence(PlanInput plan,int index) {
+        LocalDate start = plan.plannedDate();
+        if(!plan.quarterEnd()) return occurrence(start,index,plan.monthEnd());
+        int monthsUntilQuarterEnd = (3 - start.getMonthValue() % 3) % 3;
+        LocalDate quarterEndMonth = start.plusMonths(monthsUntilQuarterEnd + index * 3L);
+        return quarterEndMonth.withDayOfMonth(quarterEndMonth.lengthOfMonth());
     }
     private static BigDecimal plannedAmount(PlanInput p) {
         return p.amount()==null ? BigDecimal.ZERO : p.amount();

@@ -30,7 +30,12 @@ export function planOccurrences(schedule: PlanSchedule) {
   if (!schedule.endMonth || !schedule.plannedDate) return NaN;
   const [year, month] = schedule.plannedDate.split("-").map(Number);
   const [endYear, endMonth] = schedule.endMonth.split("-").map(Number);
-  return (endYear - year) * 12 + endMonth - month + 1;
+  const monthSpan = (endYear - year) * 12 + endMonth - month;
+  if (schedule.repeat === "quarter") {
+    const monthsUntilQuarterEnd = (3 - month % 3) % 3;
+    return Math.floor((monthSpan - monthsUntilQuarterEnd) / 3) + 1;
+  }
+  return monthSpan + 1;
 }
 
 export function PlanScheduleFields({ value, onChange, single = false, prefix = "" }: {
@@ -38,14 +43,14 @@ export function PlanScheduleFields({ value, onChange, single = false, prefix = "
 }) {
   const firstMonth = value.plannedDate.slice(0, 7);
   const oneTimeMonthEnd = !single && value.repeat === "once" && value.oneTimeMonthEnd;
-  const recurringMonthEnd = !single && value.repeat === "end";
+  const recurringMonthEnd = !single && (value.repeat === "end" || value.repeat === "quarter");
   function changeDate(plannedDate: string) {
     const month = plannedDate.slice(0, 7);
     onChange({ ...value, plannedDate, endMonth: value.endMonth && value.endMonth < month ? month : value.endMonth });
   }
   return <div className="cash-plan-schedule">
     {!single && <PlanChoice label={prefix + "일정"} value={value.repeat}
-      options={[["once", "한 번"], ["day", "매월 같은 날"], ["end", "매월 말일"]]}
+      options={[["once", "한 번"], ["day", "매월 같은 날"], ["end", "매월 말일"], ["quarter", "분기 말일 (3·6·9·12월)"]]}
       onChange={repeat => onChange({ ...value, repeat })} />}
     {!single && value.repeat === "once" && <label className="cash-check">
       <input type="checkbox" checked={value.oneTimeMonthEnd} onChange={e => onChange({ ...value, oneTimeMonthEnd: e.target.checked })} />선택한 달의 말일
