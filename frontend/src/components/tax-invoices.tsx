@@ -37,6 +37,7 @@ export function TaxInvoices() {
   const pathname = useOfficePathname();
   const isDetail = /^\/accounting\/tax-invoices\/[1-9]\d*$/.test(pathname);
   const purchaseView = pathname === base + "/purchases" || pathname.startsWith(base + "/purchases/");
+  const purchaseFilters = usePurchaseFilters();
   const purchaseDetailId = pathname.match(/^\/accounting\/tax-invoices\/purchases\/([1-9]\d*)$/)?.[1];
   const detail = useApiQuery<Invoice>(pathname, isDetail);
   const [importSalesOpen, setImportSalesOpen] = useState(false);
@@ -113,8 +114,8 @@ export function TaxInvoices() {
     setEditingId(null); setSelected(null); setEditorDirty(false);  setError(""); setMessage("");
   }
   function create() { setEditingId(null); setSelected("new");  setError(""); setMessage(""); }
-  const tabs=<div className="cash-segment tax-kind-tabs" role="group" aria-label="세금계산서 종류">{["매출","매입"].map((label,index)=><button key={label} aria-pressed={purchaseView===Boolean(index)} className={purchaseView===Boolean(index)?"selected":""} onClick={()=>router.push(index ? base+"/purchases" : base)}>{label}</button>)}</div>;
-  if(purchaseView)return <div className="accounting-dashboard tax-workspace accounting-office">{!purchaseDetailId && <><header className="cash-page-heading cash-plan-heading tax-page-heading"><h2 className="tax-page-title">세금계산서</h2></header>{tabs}</>}<PurchaseInvoices detailId={purchaseDetailId} /></div>;
+  const tabs=<div className="cash-segment tax-kind-tabs" role="group" aria-label="세금계산서 종류">{["매출","매입"].map((label,index)=><button key={label} aria-pressed={purchaseView===Boolean(index)} className={purchaseView===Boolean(index)?"selected":""} onClick={()=>{if(purchaseView!==Boolean(index))router.push(index ? base+"/purchases" : base);}}>{label}</button>)}</div>;
+  if(purchaseView)return <div className="accounting-dashboard tax-workspace accounting-office">{!purchaseDetailId && <><header className="cash-page-heading cash-plan-heading tax-page-heading"><h2 className="tax-page-title">세금계산서</h2></header>{tabs}</>}<PurchaseInvoices detailId={purchaseDetailId} filterState={purchaseFilters} /></div>;
   return <div ref={workspace} className="accounting-dashboard tax-workspace accounting-office" data-unsaved={editorDirty} data-navigation-busy={busy}>
     {toast && <div className={`tax-result-toast ${toast.tone}`} role={toast.tone === "success" ? "status" : "alert"}><span>{toast.text}</span><button type="button" onClick={() => setToast(null)} aria-label="알림 닫기"><X size={16} /></button></div>}
     <header className="cash-page-heading cash-plan-heading tax-page-heading"><div><h2 className="tax-page-title">{selected || isDetail ? selected === "new" || (selected?.status === "DRAFT" && !draftDetail) ? "세금계산서 발행" : selected?.status === "SCHEDULED" && !draftDetail ? "예약 내용 수정" : "세금계산서 상세" : "세금계산서"}</h2></div>{selected || isDetail ? <button className="tax-back" onClick={closeEditor} disabled={busy}><ArrowLeft size={16} />목록으로</button> : <div className="tax-actions"><button onClick={() => setCustomerManager(true)}>거래처 관리</button><button disabled={!settings.data || busy} onClick={() => setProfile(true)}><Settings2 size={15} />공급자 설정</button></div>}</header>
@@ -599,15 +600,20 @@ function InvoiceMonth({month,change}:{month:string;change:(next:string)=>void}){
  return <div className="accounting-month-field"><span>작성월</span><AccountingMonthNavigation label="작성월" onMove={n=>change(shiftMonth(month,n))}><input aria-label="작성월" type="month" value={month} onChange={e=>change(e.target.value)}/></AccountingMonthNavigation></div>;
 }
 
-function PurchaseInvoices({detailId}:{detailId?:string}){
- const router=useRouter();
+function usePurchaseFilters() {
  const [condition,setCondition]=useState("corpName");
  const [keyword,setKeyword]=useState("");
+ const [month,setMonth]=useState(()=>koreaToday().slice(0,7));
+ const [filters,setFilters]=useState<Record<string,ColumnFilterValue>>({});
+ return {condition,setCondition,keyword,setKeyword,month,setMonth,filters,setFilters};
+}
+
+function PurchaseInvoices({detailId,filterState}:{detailId?:string;filterState:ReturnType<typeof usePurchaseFilters>}){
+ const router=useRouter();
+ const {condition,setCondition,keyword,setKeyword,month,setMonth,filters,setFilters}=filterState;
  const normalize=(value:string)=>value.replace(/[\s-]/g,"").toLowerCase();
  const search=normalize(keyword);
- const [month,setMonth]=useState(koreaToday().slice(0,7));
  const query=useApiQuery<PurchaseInvoice[]>(`/accounting/counterparty-ledger/purchase-invoices?month=${month}`, !detailId);
- const [filters,setFilters]=useState<Record<string,ColumnFilterValue>>({});
  const columns=[
   {label:"공급자",kind:"text",read:(r:PurchaseInvoice)=>r.counterparty},
   {label:"합계금액",kind:"amount",read:(r:PurchaseInvoice)=>Number(r.amount)},

@@ -27,18 +27,28 @@ export default function OfficeFrame({ children }: { children: React.ReactNode })
     : /^\/accounting\/tax-invoices\/(?:[1-9]\d*|purchases(?:\/[1-9]\d*)?)$/.test(pathname) ? "/accounting/tax-invoices" : pathname;
   const isLogin = pathname === "/login";
   const [tabs, setTabs] = useState<string[]>([]);
+  const [tabRoutes, setTabRoutes] = useState<Record<string, string>>({});
   function keepActiveTab(event: React.MouseEvent<HTMLAnchorElement>, href: string) {
     if (pathname === href && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) event.preventDefault();
   }
   const openTabs = isLogin ? [] : Array.from(new Set([...tabs, ...(isMenuPath(tabPath) ? [tabPath] : [])]));
   useEffect(() => {
-    if (isLogin) { setTabs([]); return; }
+    if (isLogin) { setTabs([]); setTabRoutes({}); return; }
     if (isMenuPath(tabPath)) setTabs(previous => previous.includes(tabPath) ? previous : [...previous, tabPath]);
-  }, [tabPath, isLogin]);
+    if (tabPath === "/accounting/tax-invoices") {
+      setTabRoutes(previous => previous[tabPath] === pathname ? previous : {...previous, [tabPath]: pathname});
+    }
+  }, [pathname, tabPath, isLogin]);
   function closeTab(path: string) {
     const remaining = openTabs.filter(item => item !== path);
     setTabs(remaining);
-    if (tabPath === path) router.push(remaining[Math.max(0, openTabs.indexOf(path) - 1)] ?? "/");
+    setTabRoutes(previous => {
+      const routes = {...previous};
+      delete routes[path];
+      return routes;
+    });
+    const previousTab = remaining[Math.max(0, openTabs.indexOf(path) - 1)] ?? "/";
+    if (tabPath === path) router.push(tabRoutes[previousTab] ?? previousTab);
   }
   useEffect(() => {
     document.querySelector('.office-tab.active')?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -79,7 +89,7 @@ export default function OfficeFrame({ children }: { children: React.ReactNode })
   return <div className={`office-frame${collapsed ? " sidebar-collapsed" : ""}`}>
     <div className="office-product-bar"><Link className="office-product-name" href="/">PENTA <span>OFFICE</span></Link><nav aria-label="업무 영역"><Link href="/" aria-current={section !== "accounting" ? "page" : undefined}>사내 업무</Link>{(me?.role === "ADMIN" || me?.role === "ACCOUNTING") && <Link href="/accounting" aria-current={section === "accounting" ? "page" : undefined}>회계·자금관리</Link>}</nav><div className="office-preferences"><button onClick={toggleLargeText} aria-label="큰 글씨 모드" aria-pressed={largeText} title="큰 글씨 모드"><ALargeSmall size={18} /></button><button onClick={toggleDark} aria-label="다크 모드" aria-pressed={dark} title={dark ? "라이트 모드로 변경" : "다크 모드로 변경"}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button><span className="office-product-user">{me?.name}</span></div></div>
     <div className="office-location-bar"><span>{section === "accounting" ? "회계·자금관리" : "사내 업무"}</span><nav className="office-tabs" aria-label="열린 업무 탭">{openTabs.map(path => <div key={path} className={`office-tab${tabPath === path ? " active" : ""}`}>
-      <Link href={path} aria-current={tabPath === path ? "page" : undefined}>{menuItems.find(item => item.href === path)?.label}</Link>
+      <Link href={tabPath === path ? pathname : tabRoutes[path] ?? path} onClick={event => keepActiveTab(event, tabPath === path ? pathname : tabRoutes[path] ?? path)} aria-current={tabPath === path ? "page" : undefined}>{menuItems.find(item => item.href === path)?.label}</Link>
       {openTabs.length > 1 && <button type="button" onClick={() => closeTab(path)} aria-label={`${menuItems.find(item => item.href === path)?.label} 탭 닫기`}><X size={13} /></button>}
     </div>)}{!isMenuPath(tabPath) && <div className="office-tab active"><span>{currentItem?.label ?? "상세 보기"}</span></div>}</nav></div>
     <button type="button" className="sidebar-toggle" onClick={toggleSidebar} aria-label={sidebarAction}
@@ -102,7 +112,7 @@ export default function OfficeFrame({ children }: { children: React.ReactNode })
       {me && <div className="profile"><div className="avatar">{me.name.slice(0,1)}</div><div><strong>{me.name}</strong><small>{me.role === "ADMIN" ? "관리자" : me.role === "ACCOUNTING" ? "회계 담당자" : "구성원"}</small></div><button onClick={async () => { await api("/auth/logout", { method: "POST" }); router.replace("/login"); }} aria-label="로그아웃"><LogOut aria-hidden /></button></div>}
     </aside>
     {openTabs.map(path => <div className="office-tab-panel" key={path} hidden={tabPath !== path || workshopRecordPage}>
-      <OfficeTabPath.Provider value={path === tabPath ? pathname : path}><PortalPage /></OfficeTabPath.Provider>
+      <OfficeTabPath.Provider value={path === tabPath ? pathname : tabRoutes[path] ?? path}><PortalPage /></OfficeTabPath.Provider>
     </div>)}
     {workshopRecordPage && <div className="office-tab-panel" key={pathname}>
       <div className="shell"><main className="workspace"><div className="content internal-office">{children}</div></main></div>

@@ -5,6 +5,14 @@ export function createQueryClient() {
     staleTime: 5 * 60_000, gcTime: 60 * 60_000,
     retry: (count, error) => count < 1 && !("status" in error && Number(error.status) < 500),
     refetchOnWindowFocus: true,
+    refetchOnMount: query => {
+      const [scope, path] = query.queryKey;
+      // Reuse loaded accounting views when navigating. Invalidation still refreshes saved changes.
+      if (scope === "api" && typeof path === "string" && path.startsWith("/accounting/")) {
+        return query.state.isInvalidated;
+      }
+      return true;
+    },
   } } });
 }
 let browserClient: QueryClient | undefined;
