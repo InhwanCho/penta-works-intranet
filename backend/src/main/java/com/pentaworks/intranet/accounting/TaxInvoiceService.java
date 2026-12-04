@@ -222,7 +222,8 @@ public class TaxInvoiceService {
             row.put("historicalAmounts",document.remove("historicalAmounts"));
             row.put("ntsTransmittedDate",document.remove("transmittedDate"));
             row.put("document",read(json(document),TaxInvoiceDocument.class));
-            row.put("issued_minute",String.valueOf(row.get("issued_minute")).substring(0,10));
+            var issued=row.get("issued_minute");
+            row.put("issued_minute",issued==null?null:issued.toString().substring(0,Math.min(10,issued.toString().length())));
         } else row.put("document",read(stored,TaxInvoiceDocument.class));row.remove("request_key");
         row.put("corrections",jdbc.queryForList("SELECT id,correction_group,correction_part,correction_code,status,total_amount,deleted_at IS NOT NULL AS deleted FROM accounting_tax_invoices WHERE original_id=? ORDER BY id",id));
         return row;}

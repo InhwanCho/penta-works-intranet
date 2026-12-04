@@ -49,8 +49,8 @@ export function InvoiceDetail({invoice, purchase = false, paymentStatus}: {invoi
 </div>
       <strong className={`tax-badge ${purchase ? paymentStatus === "출금 확인" ? "transmitted" : "unknown" : invoiceStatusKey(invoice).toLowerCase()}`}>{purchase ? paymentStatus || "매입" : <>{invoice.environment === "test" && "테스트 · "}{invoiceDisplayStatus(invoice)}</>}</strong></header>
     <div className="invoice-identifiers"><div>국세청 승인번호 <b>{invoice.nts_key || "미확인"}</b></div>
-      {!purchase && (invoice.environment === "hometax" ? <><div>홈택스 발급일 <b>{invoice.issued_minute}</b></div><div>국세청 전송일 <b>{invoice.ntsTransmittedDate}</b></div></>
-        : <>{invoice.issued_minute && <div>바로빌 발급 시각 <b>{invoice.issued_minute}</b></div>}<div>관리번호 <b>{invoice.mgt_key}</b></div></>)}
+      {!purchase && (invoice.environment === "hometax" ? <><div>홈택스 발급일 <b>{invoice.issued_minute || "—"}</b></div><div>국세청 전송일 <b>{invoice.ntsTransmittedDate || "—"}</b></div></>
+        : <>{invoice.issued_minute && <div>바로빌 발급 시각 <b>{invoice.issued_minute || "—"}</b></div>}<div>관리번호 <b>{invoice.mgt_key}</b></div></>)}
     </div>
     {invoice.status === "SCHEDULED" && <p><strong>예약 발급　{invoice.scheduled_date} 오전 2시 (한국시간)</strong></p>}
     {purchase ? <p>매입 세금계산서 · 등록된 정보가 없는 항목은 —로 표시합니다.</p> : invoice.environment === "hometax" ? <p>홈택스 기존 발급 내역</p> : <p>바로빌 <b>{stateLabel(invoice.remote_state,barobill)}</b> · 국세청 <b>{stateLabel(invoice.nts_state,nts)}</b></p>}

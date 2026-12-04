@@ -17,7 +17,7 @@ import { ArrowLeft, Check, CircleHelp, FileText, Pencil, Plus, Printer, RefreshC
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { api, request } from "@/lib/api";
 import { useApiQuery } from "@/lib/use-api-query";
-import { earliestInvoiceScheduleDate, emptyItem, emptyParty, grossPriceText, invoiceMoney, invoiceDisplayStatus, invoiceStatusKey, invoiceStatuses, invoiceStatusDetail, koreaToday, lineAmounts, newDocument, type Invoice, type InvoiceDocument, type InvoiceItem, type InvoiceSettings, type Party } from "@/lib/tax-invoices";
+import { earliestInvoiceScheduleDate, emptyItem, emptyParty, grossPriceText, invoiceMoney, invoiceDisplayStatus, invoiceStatusKey, invoiceStatuses, invoiceStatusDetail, koreaToday, lineAmounts, newDocument, type InvoiceSource, type Invoice, type InvoiceDocument, type InvoiceItem, type InvoiceSettings, type Party } from "@/lib/tax-invoices";
 
 import { AccountingLoader } from "./loading-indicator";
 
@@ -42,7 +42,9 @@ export function TaxInvoices() {
   const detail = useApiQuery<Invoice>(pathname, isDetail);
   const [importSalesOpen, setImportSalesOpen] = useState(false);
   const [localSelection, setSelected] = useState<Invoice | "new" | null>(null);
-  const selected = isDetail ? detail.data ?? null : localSelection;
+  const sourceRequired = isDetail && detail.data?.environment === "hometax";
+  const source = useApiQuery<InvoiceSource>(pathname + "/source", sourceRequired);
+  const selected = isDetail ? detail.data ? {...detail.data, ...(sourceRequired ? source.data : undefined)} : null : localSelection;
   const autoSyncPath = useRef("");
   const [syncingPath, setSyncingPath] = useState("");
   const syncTarget = isDetail && selected && selected !== "new" && selected.status === "ISSUED" && !["4","5"].includes(String(selected.nts_state)) ? pathname : "";
@@ -156,7 +158,7 @@ export function TaxInvoices() {
           }
         })}>발급취소</button>}
         {selected.environment!=="hometax" && selected.status==="ISSUED" && String(selected.nts_state)==="4" && selected.correction_sign!==-1 && <button disabled={busy} onClick={()=>setCorrectId(selected.id)}>수정발급</button>}
-        <button onClick={() => window.print()}><Printer size={16} />인쇄 / PDF 저장</button>
+        <button disabled={sourceRequired && !source.data} onClick={() => window.print()}><Printer size={16} />인쇄 / PDF 저장</button>
       </div>
       {selected.status === "SCHEDULED" && reschedule !== null && <Modal title="예약일 변경" close={() => setReschedule(null)} actions={<button disabled={busy || reschedule < earliestInvoiceScheduleDate()} type="button" onClick={() => void act(async () => {
         await api(base + "/" + selected.id + "/schedule", {method:"PUT", body:JSON.stringify({version:selected.version,date:reschedule})});
@@ -175,8 +177,10 @@ export function TaxInvoices() {
         </div>;
       })}</section>}
       <p className="invoice-lookup-help">홈택스 로그인 후 ‘전자(세금)계산서 조회 → 발급 목록조회’에서 매출을 선택하고 작성일자로 조회하세요.</p>
-      <InvoiceDetail invoice={selected} />
-      {active && createPortal(<div className="invoice-print"><InvoiceDetail invoice={selected} /></div>, window.document.body)}
+      {sourceRequired && source.isLoading && <AccountingLoader label="세금계산서 원본 상세를 불러오는 중" />}
+      {sourceRequired && source.isError && <p className="error" role="alert">원본 상세를 불러오지 못했습니다. {source.error.message} <button onClick={() => void source.refetch()}>원본 다시 조회</button></p>}
+      {(!sourceRequired || source.data) && <InvoiceDetail invoice={selected} />}
+      {active && (!sourceRequired || source.data) && createPortal(<div className="invoice-print"><InvoiceDetail invoice={selected} /></div>, window.document.body)}
     </> : selected && settings.data ? <InvoiceEditor
       key={typeof selected === "string" ? "new" : `${selected.id}-${selected.version}`}
       invoice={selected === "new" ? null : selected} settings={settings.data} busy={busy} act={act} onDirty={setEditorDirty}

@@ -33,6 +33,55 @@ public class TaxInvoiceClient {
     public int issueRegistered(String key) {
         return command("IssueTaxInvoiceEx",tag("MgtKey",key)+"<SendSMS>false</SendSMS><SMSMessage/><ForceIssue>false</ForceIssue><MailTitle/><BusinessLicenseYN>false</BusinessLicenseYN><BankBookYN>false</BankBookYN>");
     }
+    public Map<String,Object> original(String approval){
+        Element result=client.callXml(endpoint(),"GetTaxInvoiceNK",client.taxCredentials()+tag("NTSConfirmNum",approval),Duration.ofSeconds(20));
+        return originalDocument(result);
+    }
+    static Map<String,Object> originalDocument(Element root){
+        var supplier=BarobillClient.child(root,"InvoicerParty");
+        var customer=BarobillClient.child(root,"InvoiceeParty");
+        if(supplier==null || customer==null){
+            String code=root.getTextContent().trim();
+            throw new BarobillClient.UpstreamException("세금계산서 원본을 조회하지 못했습니다."+(code.matches("-[0-9]+")?" (바로빌 코드 "+code+")":""));
+        }
+        var lines=BarobillClient.child(root,"TaxInvoiceTradeLineItems");
+        var items=new ArrayList<Map<String,Object>>();
+        var amounts=new ArrayList<Map<String,Object>>();
+        var supply=sourceMoney(root,"AmountTotal");var tax=sourceMoney(root,"TaxTotal");var total=sourceMoney(root,"TotalAmount");
+        java.math.BigDecimal lineSupply=java.math.BigDecimal.ZERO,lineTax=java.math.BigDecimal.ZERO;
+        if(lines!=null)for(var line:BarobillClient.children(lines,"TaxInvoiceTradeLineItem")){
+            var item=new LinkedHashMap<String,Object>();
+            item.put("date",sourceDate(BarobillClient.text(line,"PurchaseExpiry")));
+            item.put("name",BarobillClient.text(line,"Name"));item.put("specification",BarobillClient.text(line,"Information"));
+            item.put("quantity",BarobillClient.text(line,"ChargeableUnit"));item.put("unitPrice",BarobillClient.text(line,"UnitPrice"));
+            item.put("note",BarobillClient.text(line,"Description"));items.add(item);
+            var a=sourceMoney(line,"Amount");var t=sourceMoney(line,"Tax");
+            lineSupply=lineSupply.add(a);lineTax=lineTax.add(t);amounts.add(Map.of("supply",a,"tax",t));
+        }
+        if(items.isEmpty() || lineSupply.compareTo(supply)!=0 || lineTax.compareTo(tax)!=0 || supply.add(tax).compareTo(total)!=0)
+            throw new BarobillClient.UpstreamException("세금계산서 원본의 품목 합계가 총액과 일치하지 않습니다.");
+        var doc=new LinkedHashMap<String,Object>();
+        doc.put("writeDate",sourceDate(BarobillClient.text(root,"WriteDate")));
+        doc.put("taxType",Integer.parseInt(BarobillClient.text(root,"TaxType")));doc.put("purposeType",Integer.parseInt(BarobillClient.text(root,"PurposeType")));
+        doc.put("customer",sourceParty(customer));doc.put("items",items);
+        doc.put("remark",String.join(" / ",List.of(BarobillClient.text(root,"Remark1"),BarobillClient.text(root,"Remark2"),BarobillClient.text(root,"Remark3")).stream().filter(v->!v.isBlank()).toList()));
+        return Map.of("issuer",sourceParty(supplier),"document",doc,"historicalAmounts",amounts,
+            "supply_amount",supply,"tax_amount",tax,"total_amount",total);
+    }
+    private static String sourceDate(String value){
+        return value.isBlank()?"":java.time.LocalDate.parse(value,DateTimeFormatter.BASIC_ISO_DATE).toString();
+    }
+    private static java.math.BigDecimal sourceMoney(Element element,String name){
+        String value=BarobillClient.text(element,name);
+        return value.isBlank()?java.math.BigDecimal.ZERO:new java.math.BigDecimal(value.replace(",",""));
+    }
+    private static Map<String,Object> sourceParty(Element element){
+        var party=new LinkedHashMap<String,Object>();
+        String[][] fields={{"corpNum","CorpNum"},{"corpName","CorpName"},{"ceoName","CEOName"},{"addr","Addr"},
+            {"bizType","BizType"},{"bizClass","BizClass"},{"contactName","ContactName"},{"email","Email"},{"tel","TEL"},{"hp","HP"},{"taxRegId","TaxRegID"}};
+        for(var field:fields){String value=BarobillClient.text(element,field[1]);party.put(field[0],field[0].equals("corpNum")?value.replace("-",""):value);}
+        return party;
+    }
     public Map<String,String> state(String key){
         Element result=client.callXml(endpoint(),"GetTaxInvoiceStateEX",client.taxCredentials()+tag("MgtKey",key),Duration.ofSeconds(20));
         Map<String,String> state=new LinkedHashMap<>();

@@ -8,10 +8,12 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/accounting/tax-invoices")
 public class TaxInvoiceController {
+    private final TaxInvoiceSourceService sources;
     private final TaxInvoiceService service;
     private final AccountingService accounting;
     private final CounterpartyLedgerService ledger;
-    public TaxInvoiceController(TaxInvoiceService service,AccountingService accounting,CounterpartyLedgerService ledger){
+    public TaxInvoiceController(TaxInvoiceService service,AccountingService accounting,CounterpartyLedgerService ledger,TaxInvoiceSourceService sources){
+        this.sources=sources;
         this.service=service;this.accounting=accounting;this.ledger=ledger;
     }
     @GetMapping("/settings") public Object settings(){return service.settings();}
@@ -40,6 +42,11 @@ public class TaxInvoiceController {
         }
     }
     @GetMapping("/{id}") public Object detail(@PathVariable long id){return service.detail(id);}
+    @GetMapping("/{id}/source") public Object source(@PathVariable long id){
+        var row=service.detail(id);
+        if(!"hometax".equals(row.get("environment")))throw new IllegalArgumentException("홈택스에서 가져온 계산서만 원본 조회할 수 있습니다.");
+        return sources.sale(row);
+    }
     public record SaveRequest(String requestKey,int version,TaxInvoiceDocument document,TaxInvoiceDocument.Party issuer){}
     @PostMapping public Object create(@RequestBody SaveRequest req,Authentication auth){return save(null,req,auth);}
     @PutMapping("/{id}") public Object update(@PathVariable long id,@RequestBody SaveRequest req,Authentication auth){return save(id,req,auth);}

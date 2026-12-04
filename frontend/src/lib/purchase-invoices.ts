@@ -1,4 +1,4 @@
-import { emptyParty, type Invoice, type Party } from "./tax-invoices";
+import type { Invoice, InvoiceSource } from "./tax-invoices";
 import type { LedgerRow } from "./counterparty-ledger";
 
 export type PurchaseInvoice = LedgerRow & {
@@ -15,20 +15,13 @@ export function purchaseDescription(row: Pick<LedgerRow, "description" | "purcha
   return (suffix && description.endsWith(suffix) ? description.slice(0, -suffix.length) : description) || "—";
 }
 
-// Imported purchases currently contain a supplier name and aggregate item amounts.
-// Leave unrecorded party/item fields blank rather than inventing original invoice details.
-export function purchaseDocument(row: PurchaseInvoice, recipient?: Party): Invoice {
-  const supply = Number(row.amount) - Number(row.vat);
+export function purchaseDocument(row: PurchaseInvoice, source: InvoiceSource): Invoice {
   return {
-    id: row.id, mgt_key: "", issuer: {...emptyParty(), corpName: row.counterparty},
-    document: {writeDate: row.date, taxType: 1, purposeType: 0,
-      customer: {...emptyParty(), corpName: recipient?.corpName || "펜타웍스"}, remark: "",
-      items: [{date: "", name: purchaseDescription(row), specification: "", quantity: "", unitPrice: "", note: ""}]},
-    historicalAmounts: [{supply, tax: Number(row.vat)}],
-    status: "ISSUED", version: row.version, environment: "hometax", remote_state: null,
-    nts_state: null, nts_key: row.purchase_approval || null, error_message: null,
-    supply_amount: supply, tax_amount: Number(row.vat), total_amount: Number(row.amount),
-    customer_name: recipient?.corpName || "펜타웍스", customer_business_no: "", write_date: row.date,
+    ...source, id: row.id, mgt_key: "", status: "ISSUED", version: row.version,
+    environment: "hometax", remote_state: null, nts_state: null,
+    nts_key: row.purchase_approval || null, error_message: null,
+    customer_name: source.document.customer.corpName,
+    customer_business_no: source.document.customer.corpNum, write_date: source.document.writeDate,
   };
 }
 export const purchasePaymentStatus = (row: Pick<PurchaseInvoice, "purchase_bank_id" | "bank_date" | "bank_amount">) =>

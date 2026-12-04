@@ -68,6 +68,12 @@ public class ApiExceptionHandler {
         return org.springframework.http.ResponseEntity.status(error.getStatusCode()).body(Map.of("message",error.getReason()==null?"요청을 처리할 수 없습니다.":error.getReason()));
     }
 
+    @ExceptionHandler(com.pentaworks.intranet.accounting.BarobillClient.UpstreamException.class)
+    @ResponseStatus(HttpStatus.BAD_GATEWAY)
+    Map<String,String> upstream(com.pentaworks.intranet.accounting.BarobillClient.UpstreamException error) {
+        return Map.of("message",error.getMessage());
+    }
+
     @ExceptionHandler(Exception.class)
     @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
     Map<String, String> unexpected(Exception error) {

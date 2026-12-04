@@ -76,3 +76,11 @@ issuer는 BC/HANA이고 날짜는 YYYY-MM-DD다. 동일 계좌번호의 TransRef
 - `GET /accounting/tax-invoices/customers?keyword=`는 미리 등록한 수신자, 최근 문서의 수신자, 기존 거래처를 반환한다. 사업자번호는 하이픈을 제거해 검색한다. 이전 문서의 금액·품목·발급 상태는 가져오지 않는다.
 - `POST /accounting/tax-invoices/customers`: `{party, version?}`. 신규는 version 생략, 수정은 조회한 version 전달. 사업자번호+종사업장 번호가 키이며 중복 신규·오래된 수정은 거절한다. 회계/관리자 권한과 CSRF 검증을 적용한다.
 - `023_invoice_customers.sql`이 필요하다. 배포 스크립트의 백업·마이그레이션 절차에 포함했다. 기존 세금계산서는 수정하지 않는다.
+
+## 세금계산서 원본 상세 (2026-12-04)
+
+- 매입 `GET /accounting/counterparty-ledger/purchase-invoices/{id}/source`, 홈택스 매출 `GET /accounting/tax-invoices/{id}/source`에서 저장된 문서 ID의 승인번호로 바로빌 `GetTaxInvoiceNK`를 조회한다. 임의 승인번호 조회는 제공하지 않으며 기존 회계 접근 권한을 적용한다.
+- 공급자·공급받는자, 전체 품목의 공급일자·규격·수량·단가·금액·세액·비고를 표시한다. 원본에 없는 수량·단가를 추정하거나 세액을 재계산하지 않는다. 직접 발행한 매출은 발급 시 보관한 문서와 공급자 정보를 계속 사용한다.
+- `047_invoice_sources.sql`은 환경·사업자번호·승인번호별 원본 보관 테이블을 추가한다. 사업자 소속·작성일·금액·세액과 품목 합계를 검증한 응답만 보관한다. 기존 장부 금액, 지급 연결, 발급 상태는 바꾸지 않는다.
+- 최초 조회 실패 시 오류와 재조회 버튼을 표시하고 원본 없는 문서의 출력은 비활성화한다. 보관된 원본은 이후 상세 조회에서 재사용한다.
+- `INVOICE_ORIGINAL_FIXTURES`에 저장소 밖의 원본 XML 디렉터리를 지정하면 `TaxInvoiceSourceTest`에서 실제 매입·매출 응답의 해석을 검증할 수 있다. 원본 금융 자료는 저장소에 포함하지 않는다.

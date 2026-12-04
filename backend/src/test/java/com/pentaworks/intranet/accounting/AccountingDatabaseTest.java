@@ -17,7 +17,7 @@ class AccountingDatabaseTest {
     JdbcTemplate admin,jdbc;String db;AccountingService service;CardExcelParser parser=new CardExcelParser();
     @BeforeEach void setup(){String url=System.getenv("ACCOUNTING_TEST_DB_URL");admin=new JdbcTemplate(new DriverManagerDataSource(url,"root",""));db="accounting_api_test_"+UUID.randomUUID().toString().replace("-","");admin.execute("CREATE DATABASE "+db);
         var data=new DriverManagerDataSource(url.replace("/mysql","/"+db),"root","");jdbc=new JdbcTemplate(data);
-        var scripts=new ResourceDatabasePopulator();for(String s:List.of("001_schema.sql","002_service_schema.sql","013_accounting.sql","014_accounting_import.sql","015_sessions_sync_history.sql","016_session_charset.sql","022_cash_planning.sql","024_card_cash_details.sql","025_counterparty_ledger.sql","026_bank_transaction_memo.sql","027_cash_plan_amount_pending.sql","028_cash_execution.sql","029_bank_review.sql","033_card_statement.sql","035_card_statement_match.sql","017_tax_invoices.sql","034_invoice_corrections.sql","036_invoice_archive.sql","037_ledger_invoice.sql","041_bank_review_invoice.sql","042_purchase_invoice_approval.sql","043_purchase_bank_link.sql","046_original_ledger.sql"))scripts.addScript(new FileSystemResource("../database/init/"+s));scripts.execute(data);
+        var scripts=new ResourceDatabasePopulator();for(String s:List.of("001_schema.sql","002_service_schema.sql","013_accounting.sql","014_accounting_import.sql","015_sessions_sync_history.sql","016_session_charset.sql","022_cash_planning.sql","024_card_cash_details.sql","025_counterparty_ledger.sql","026_bank_transaction_memo.sql","027_cash_plan_amount_pending.sql","028_cash_execution.sql","029_bank_review.sql","033_card_statement.sql","035_card_statement_match.sql","017_tax_invoices.sql","034_invoice_corrections.sql","036_invoice_archive.sql","037_ledger_invoice.sql","041_bank_review_invoice.sql","042_purchase_invoice_approval.sql","043_purchase_bank_link.sql","046_original_ledger.sql","047_invoice_sources.sql"))scripts.addScript(new FileSystemResource("../database/init/"+s));scripts.execute(data);
         jdbc.update("INSERT INTO users(id,login_id,password_hash,name,role) VALUES(1,'test','test','테스트','ACCOUNTING')");
         String key=Base64.getEncoder().encodeToString(new byte[32]);service=new AccountingService(jdbc,new ObjectMapper().findAndRegisterModules(),new AccountCrypto(key,key),new DataSourceTransactionManager(data),new CashPlanService(jdbc,new ObjectMapper().findAndRegisterModules()));
     }
@@ -609,6 +609,22 @@ class AccountingDatabaseTest {
         jdbc.update("UPDATE accounting_counterparty_ledger SET kind='PURCHASE',voided=TRUE WHERE id=?",id);
         assertThrows(org.springframework.web.server.ResponseStatusException.class,()->ledger.purchaseInvoice(id));
         assertThrows(org.springframework.web.server.ResponseStatusException.class,()->ledger.purchaseInvoice(Long.MAX_VALUE));
+    }
+
+    @Test void originalDocumentsAreVerifiedBeforeCachingAndReusableWithoutProviderCalls() throws Exception {
+        var client=org.mockito.Mockito.mock(TaxInvoiceClient.class);
+        org.mockito.Mockito.when(client.ready()).thenReturn(true);org.mockito.Mockito.when(client.environment()).thenReturn("production");org.mockito.Mockito.when(client.corpNumber()).thenReturn("6758700483");
+        org.mockito.Mockito.when(client.original("202611101026111036191154")).thenReturn(TaxInvoiceSourceTest.sample());
+        var source=new TaxInvoiceSourceService(jdbc,new ObjectMapper(),client);
+        assertThrows(BarobillClient.UpstreamException.class,()->source.load("20261110-10261110-36191154",true,"2026-11-10",new java.math.BigDecimal("1323146"),new java.math.BigDecimal("120286")));
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM accounting_invoice_sources",Integer.class));
+        source.load("20261110-10261110-36191154",true,"2026-11-10",new java.math.BigDecimal("1323145"),new java.math.BigDecimal("120286"));
+        org.mockito.Mockito.clearInvocations(client);
+        var cached=source.load("202611101026111036191154",true,"2026-11-10",new java.math.BigDecimal("1323145"),new java.math.BigDecimal("120286"));
+        assertTrue(cached.toString().contains("2026-11-09"));
+        org.mockito.Mockito.verify(client,org.mockito.Mockito.never()).original(org.mockito.ArgumentMatchers.anyString());
+        assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM accounting_invoice_sources",Integer.class));
+        assertThrows(BarobillClient.UpstreamException.class,()->source.load("202611101026111036191154",true,"2026-11-10",new java.math.BigDecimal("1323145"),new java.math.BigDecimal("0")));
     }
 
 }

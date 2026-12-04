@@ -24,6 +24,7 @@ class AccountingSecurityTest {
     @MockitoBean VendorWorkService vendorWork;
     @MockitoBean CounterpartyLedgerService ledger;
     @MockitoBean TaxInvoiceService invoices;
+    @MockitoBean TaxInvoiceSourceService sources;
     @MockitoBean CardExcelParser parser;
     @MockitoBean BarobillClient barobill;
     @MockitoBean AccountCrypto crypto;
@@ -41,6 +42,23 @@ class AccountingSecurityTest {
         verify(service,never()).saveCardCashDetails(anyLong(),any(),anyLong());
         mvc.perform(post("/api/v1/accounting/counterparty-ledger").contentType("application/json").content("{}").with(user("test").roles("ACCOUNTING")).sessionAttr("accountHash","hash")).andExpect(status().isForbidden());
         verify(ledger,never()).save(any(),any(),anyLong());
+    }
+    @Test void originalInvoiceSourcesUseAccountingPermissionsAndStoredDocumentIds() throws Exception {
+        for(String path:List.of("/api/v1/accounting/tax-invoices/1/source","/api/v1/accounting/counterparty-ledger/purchase-invoices/1/source")){
+            mvc.perform(get(path)).andExpect(status().isUnauthorized());
+            role("USER");mvc.perform(get(path).with(user("test").roles("USER")).sessionAttr("accountHash","hash")).andExpect(status().isForbidden());
+        }
+        verifyNoInteractions(sources);
+        role("ACCOUNTING");when(invoices.detail(1)).thenReturn(Map.of("environment","hometax"));
+        when(ledger.purchaseInvoice(1)).thenReturn(Map.of("id",1));when(sources.sale(anyMap())).thenReturn(Map.of("total_amount",110));when(sources.purchase(anyMap())).thenReturn(Map.of("total_amount",110));
+        mvc.perform(get("/api/v1/accounting/tax-invoices/1/source").with(user("test").roles("ACCOUNTING")).sessionAttr("accountHash","hash")).andExpect(status().isOk()).andExpect(jsonPath("$.total_amount").value(110));
+        mvc.perform(get("/api/v1/accounting/counterparty-ledger/purchase-invoices/1/source").with(user("test").roles("ACCOUNTING")).sessionAttr("accountHash","hash")).andExpect(status().isOk()).andExpect(jsonPath("$.total_amount").value(110));
+    }
+    @Test void unavailableOriginalIsReportedAsFailureRatherThanAnEmptyInvoice() throws Exception {
+        role("ACCOUNTING");when(ledger.purchaseInvoice(1)).thenReturn(Map.of("id",1));
+        when(sources.purchase(anyMap())).thenThrow(new BarobillClient.UpstreamException("원본 조회 실패"));
+        mvc.perform(get("/api/v1/accounting/counterparty-ledger/purchase-invoices/1/source").with(user("test").roles("ACCOUNTING")).sessionAttr("accountHash","hash"))
+            .andExpect(status().isBadGateway()).andExpect(jsonPath("$.message").value("원본 조회 실패"));
     }
     @Test void ordinaryUsersAndAnonymousCannotReadFinancialData() throws Exception {
         mvc.perform(get("/api/v1/accounting/status")).andExpect(status().isUnauthorized());

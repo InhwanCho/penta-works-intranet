@@ -78,3 +78,5 @@ export function netUnitPriceText(item: InvoiceItem, supply: bigint) {
   const fraction = String(price % scale).padStart(4, "0").replace(/0+$/, "");
   return (price / scale).toLocaleString("ko-KR") + (fraction ? "." + fraction : "");
 }
+
+export type InvoiceSource = Pick<Invoice, "issuer" | "document" | "historicalAmounts" | "supply_amount" | "tax_amount" | "total_amount">;

@@ -4,8 +4,9 @@ import org.springframework.security.core.Authentication;
 @RestController
 @RequestMapping("/api/v1/accounting/counterparty-ledger")
 public class CounterpartyLedgerController {
+ private final TaxInvoiceSourceService sources;
  private final CounterpartyLedgerService service; private final AccountingService accounting;
- public CounterpartyLedgerController(CounterpartyLedgerService service,AccountingService accounting){this.service=service;this.accounting=accounting;}
+ public CounterpartyLedgerController(CounterpartyLedgerService service,AccountingService accounting,TaxInvoiceSourceService sources){this.sources=sources;this.service=service;this.accounting=accounting;}
  @GetMapping("/status") public Object status(){return java.util.Map.of("ready",service.ready());}
  @GetMapping public Object list(@RequestParam int year,@RequestParam int quarter,@RequestParam(defaultValue="false") boolean plans){return plans?service.fromPlans(year,quarter):service.list(year,quarter);}
  @PostMapping public Object create(@RequestBody CounterpartyLedgerService.Input p,Authentication a){return service.save(null,p,accounting.user(a.getName()));}
@@ -15,6 +16,7 @@ public class CounterpartyLedgerController {
  @PostMapping("/invoice-links") public Object linkRecommendedInvoices(@RequestBody CounterpartyLedgerService.InvoiceBatch batch,Authentication a){return service.linkRecommendedInvoices(batch,accounting.user(a.getName()));}
  @GetMapping("/purchase-invoices") public Object purchases(@RequestParam String month){return service.purchaseInvoices(java.time.YearMonth.parse(month));}
  @GetMapping("/purchase-invoices/{id}") public Object purchase(@PathVariable long id){return service.purchaseInvoice(id);}
+ @GetMapping("/purchase-invoices/{id}/source") public Object purchaseSource(@PathVariable long id){return sources.purchase(service.purchaseInvoice(id));}
  public record PurchaseLink(Long bankId,Long previousId){}
  @GetMapping("/{id}/purchase-bank") public Object purchaseBanks(@PathVariable long id){return service.purchaseCandidates(id);}
  @PutMapping("/{id}/purchase-bank") public void purchaseBank(@PathVariable long id,@RequestBody PurchaseLink link,Authentication a){service.linkPurchase(id,link.bankId(),link.previousId(),accounting.user(a.getName()));}
