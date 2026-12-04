@@ -26,12 +26,16 @@ export function PurchaseInvoiceDetail({ id }: { id: string }) {
     {invoice && <>
       <div className="cash-actions invoice-actions">
         <a href="https://www.hometax.go.kr/" target="_blank" rel="noopener noreferrer">홈택스 열기 ↗</a>
-        <button onClick={() => setLinking(true)}>{invoice.purchase_bank_id ? "출금 연결 변경 / 해제" : "출금 찾아 연결"}</button>
+        {!invoice.card_transaction_id && <button onClick={() => setLinking(true)}>{invoice.purchase_bank_id ? "출금 연결 변경 / 해제" : "출금 찾아 연결"}</button>}
         <button disabled={!document} onClick={() => window.print()}><Printer size={16} />인쇄 / PDF 저장</button>
       </div>
-      <section className="purchase-payment-summary" aria-label="출금 확인 내역">
-        <span className={`tax-badge ${purchasePaymentStatus(invoice) === "출금 확인" ? "transmitted" : "unknown"}`}>{purchasePaymentStatus(invoice)}</span>
-        {purchasePaymentStatus(invoice) === "출금 확인" ? <>
+      <section className="purchase-payment-summary" aria-label="지급 확인 내역">
+        <span className={`tax-badge ${purchasePaymentStatus(invoice) !== "출금 미확인" ? "transmitted" : "unknown"}`}>{purchasePaymentStatus(invoice)}</span>
+        {invoice.card_transaction_id ? <>
+          <span>{invoice.card_date}</span><span>{invoice.card_merchant}</span>
+          <strong>{invoiceMoney(invoice.card_amount ?? 0)}</strong>
+          {invoice.card_amount != null && Number(invoice.amount) !== Number(invoice.card_amount) && <span>계산서와 {invoiceMoney(Math.abs(Number(invoice.amount) - Number(invoice.card_amount)))} 차이</span>}
+        </> : purchasePaymentStatus(invoice) === "출금 확인" ? <>
           <span>{invoice.bank_date}</span>
           <span>{[invoice.bank_account_name, invoice.bank_account_masked].filter(Boolean).join(" · ")}</span>
           <span>{invoice.bank_description}</span>

@@ -182,8 +182,10 @@ public class CounterpartyLedgerService {
             SELECT l.id,DATE_FORMAT(l.entry_date,'%Y-%m-%d') date,l.counterparty,l.description,l.amount,l.vat,
                    l.purchase_approval,l.purchase_bank_id,
                    DATE_FORMAT(b.trans_at,'%Y-%m-%d %H:%i') bank_date,b.withdraw_amount bank_amount,
-                   b.description bank_description,ba.alias bank_account_name,ba.account_num_masked bank_account_masked
+                   b.description bank_description,ba.alias bank_account_name,ba.account_num_masked bank_account_masked,
+                   c.card_transaction_id,DATE_FORMAT(c.card_date,'%Y-%m-%d') card_date,c.card_merchant,c.card_amount
             FROM accounting_counterparty_ledger l
+            LEFT JOIN accounting_kt_purchase_card_matches c ON c.invoice_id=l.id AND l.purchase_bank_id IS NULL
             LEFT JOIN accounting_bank_transactions b ON b.id=l.purchase_bank_id
             LEFT JOIN accounting_bank_accounts ba ON ba.id=b.bank_account_id
             WHERE l.kind='PURCHASE' AND l.purchase_approval IS NOT NULL AND l.voided=FALSE
@@ -195,8 +197,10 @@ public class CounterpartyLedgerService {
             SELECT l.id,DATE_FORMAT(l.entry_date,'%Y-%m-%d') date,l.counterparty,l.kind,l.description,
                    l.amount,l.vat,l.deductible,l.purchase_approval,l.purchase_bank_id,l.version,
                    DATE_FORMAT(b.trans_at,'%Y-%m-%d %H:%i') bank_date,b.description bank_description,
-                   b.withdraw_amount bank_amount,ba.alias bank_account_name,ba.account_num_masked bank_account_masked
+                   b.withdraw_amount bank_amount,ba.alias bank_account_name,ba.account_num_masked bank_account_masked,
+                   c.card_transaction_id,DATE_FORMAT(c.card_date,'%Y-%m-%d') card_date,c.card_merchant,c.card_amount
             FROM accounting_counterparty_ledger l
+            LEFT JOIN accounting_kt_purchase_card_matches c ON c.invoice_id=l.id AND l.purchase_bank_id IS NULL
             LEFT JOIN accounting_bank_transactions b ON b.id=l.purchase_bank_id
             LEFT JOIN accounting_bank_accounts ba ON ba.id=b.bank_account_id
             WHERE l.id=? AND l.kind='PURCHASE' AND l.purchase_approval IS NOT NULL AND l.voided=FALSE

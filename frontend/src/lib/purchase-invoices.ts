@@ -2,6 +2,10 @@ import type { Invoice, InvoiceSource } from "./tax-invoices";
 import type { LedgerRow } from "./counterparty-ledger";
 
 export type PurchaseInvoice = LedgerRow & {
+  card_transaction_id: number | null;
+  card_date: string | null;
+  card_merchant: string | null;
+  card_amount: number | null;
   bank_date: string | null;
   bank_description: string | null;
   bank_amount: number | null;
@@ -24,5 +28,5 @@ export function purchaseDocument(row: PurchaseInvoice, source: InvoiceSource): I
     customer_business_no: source.document.customer.corpNum, write_date: source.document.writeDate,
   };
 }
-export const purchasePaymentStatus = (row: Pick<PurchaseInvoice, "purchase_bank_id" | "bank_date" | "bank_amount">) =>
-  row.purchase_bank_id && row.bank_date && row.bank_amount != null ? "출금 확인" : "출금 미확인";
+export const purchasePaymentStatus = (row: Pick<PurchaseInvoice, "card_transaction_id" | "purchase_bank_id" | "bank_date" | "bank_amount">) =>
+  row.card_transaction_id ? "카드 결제" : row.purchase_bank_id && row.bank_date && row.bank_amount != null ? "출금 확인" : "출금 미확인";
