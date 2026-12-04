@@ -142,14 +142,20 @@ public class CounterpartyLedgerService {
                 SELECT b.id,b.trans_at,b.deposit_amount,m.invoice_id
                 FROM receipt_matches m JOIN accounting_bank_transactions b ON b.id=m.bank_id
                 WHERE m.invoice_count=1 AND m.receipt_count=1
+            ), original_purchase_parties AS (
+                SELECT %s party_key,MIN(counterparty) counterparty
+                FROM accounting_original_ledger WHERE kind='PURCHASE'
+                GROUP BY party_key HAVING COUNT(DISTINCT counterparty)=1
             ), entries AS (
                 SELECT p.id,COALESCE(i.write_date,p.planned_date) entry_date,p.counterparty,p.title description,
                        'SALE' kind,COALESCE(i.total_amount,p.amount) amount,
                        COALESCE(i.tax_amount,0) vat,p.document_id invoice_id
                 FROM plans p LEFT JOIN invoices i ON i.id=p.document_id WHERE p.direction='IN'
                 UNION ALL
-                SELECT l.id,l.entry_date,l.counterparty,l.description,'PURCHASE',l.amount,l.vat,NULL
-                FROM accounting_counterparty_ledger l WHERE l.kind='PURCHASE' AND l.purchase_approval IS NOT NULL AND l.voided=FALSE
+                SELECT l.id,l.entry_date,COALESCE(o.counterparty,l.counterparty),l.description,'PURCHASE',l.amount,l.vat,NULL
+                FROM accounting_counterparty_ledger l
+                LEFT JOIN original_purchase_parties o ON o.party_key=%s
+                WHERE l.kind='PURCHASE' AND l.purchase_approval IS NOT NULL AND l.voided=FALSE
                 UNION ALL
                 SELECT -i.id,i.write_date,i.customer_name,i.description,'SALE',i.total_amount,i.tax_amount,i.id
                 FROM standalone_invoices i
@@ -159,8 +165,9 @@ public class CounterpartyLedgerService {
                 FROM plans p JOIN accounting_payment_allocations a ON a.ledger_entry_id=p.id AND a.status='CONFIRMED'
                 WHERE p.direction='IN'
                 UNION ALL
-                SELECT -b.id,DATE(b.trans_at),l.counterparty,b.description,'PAYMENT',b.withdraw_amount,0,NULL
+                SELECT -b.id,DATE(b.trans_at),COALESCE(o.counterparty,l.counterparty),b.description,'PAYMENT',b.withdraw_amount,0,NULL
                 FROM accounting_counterparty_ledger l JOIN accounting_bank_transactions b ON b.id=l.purchase_bank_id
+                LEFT JOIN original_purchase_parties o ON o.party_key=%s
                 WHERE l.voided=FALSE AND l.kind='PURCHASE'
                 UNION ALL
                 SELECT -b.id,DATE(b.trans_at),o.counterparty,o.description,'PAYMENT',b.withdraw_amount,0,NULL
@@ -172,7 +179,12 @@ public class CounterpartyLedgerService {
             )
             """.formatted(ledgerPartyKey("i.customer_name","JSON_UNQUOTE(JSON_EXTRACT(i.document_json,'$.customer.addr'))"),
                 ledgerPartyKey("p.counterparty","''"),ledgerPartyKey("b.description","''"),
-                ledgerPartyKey("b.counterparty_text","''"));
+                ledgerPartyKey("b.counterparty_text","''"), purchasePartyKey("counterparty"),
+                purchasePartyKey("l.counterparty"), purchasePartyKey("l.counterparty"));
+
+    private static String purchasePartyKey(String name) {
+        return "REPLACE(REPLACE(REGEXP_REPLACE(" + name + ", '[[:space:]]+', ''), '(주)', ''), '주식회사', '')";
+    }
 
     private static final String PURCHASE_BANK_FROM="""
         FROM accounting_counterparty_ledger l JOIN accounting_bank_transactions b ON b.withdraw_amount=l.amount
