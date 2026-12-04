@@ -34,26 +34,26 @@ function PartyTable({parties, className}: {parties: {party: Party; supplier: boo
     <thead><tr>{groups.map(group => <th key={group.title} className={group.tone} scope="colgroup" colSpan={4}>{group.title}</th>)}</tr></thead>
     <tbody>{groups[0].rows.map(([key],i) => <tr key={key}>{groups.map(group => {
       const [label,value,other,detail] = group.rows[i];
-      return <Fragment key={group.title}><th className={group.tone}>{label}</th><td colSpan={other ? 1 : 3}>{value}</td>
-        {other && <><th className={group.tone}>{other}</th><td>{detail}</td></>}</Fragment>;
+      return <Fragment key={group.title}><th className={group.tone}>{label}</th><td colSpan={other ? 1 : 3}>{value || "—"}</td>
+        {other && <><th className={group.tone}>{other}</th><td>{detail || "—"}</td></>}</Fragment>;
     })}</tr>)}</tbody>
   </table>;
 }
 
-export function InvoiceDetail({invoice}: {invoice: Invoice}) {
+export function InvoiceDetail({invoice, purchase = false, paymentStatus}: {invoice: Invoice; purchase?: boolean; paymentStatus?: string}) {
   const doc = invoice.document;
   const parties = [{party: invoice.issuer, supplier: true}, {party: doc.customer, supplier: false}];
   const reason = invoiceStatusDetail(invoice);
   return <article className="invoice-paper">
     <header><div><h2>{invoice.original_id ? "수정" : ""}{doc.taxType === 3 ? "계산서" : doc.taxType === 2 ? "영세율 세금계산서" : "세금계산서"}</h2>
 </div>
-      <strong className={`tax-badge ${invoiceStatusKey(invoice).toLowerCase()}`}>{invoice.environment === "test" && "테스트 · "}{invoiceDisplayStatus(invoice)}</strong></header>
+      <strong className={`tax-badge ${purchase ? paymentStatus === "출금 확인" ? "transmitted" : "unknown" : invoiceStatusKey(invoice).toLowerCase()}`}>{purchase ? paymentStatus || "매입" : <>{invoice.environment === "test" && "테스트 · "}{invoiceDisplayStatus(invoice)}</>}</strong></header>
     <div className="invoice-identifiers"><div>국세청 승인번호 <b>{invoice.nts_key || "미확인"}</b></div>
-      {invoice.environment === "hometax" ? <><div>홈택스 발급일 <b>{invoice.issued_minute}</b></div><div>국세청 전송일 <b>{invoice.ntsTransmittedDate}</b></div></>
-        : <>{invoice.issued_minute && <div>바로빌 발급 시각 <b>{invoice.issued_minute}</b></div>}<div>관리번호 <b>{invoice.mgt_key}</b></div></>}
+      {!purchase && (invoice.environment === "hometax" ? <><div>홈택스 발급일 <b>{invoice.issued_minute}</b></div><div>국세청 전송일 <b>{invoice.ntsTransmittedDate}</b></div></>
+        : <>{invoice.issued_minute && <div>바로빌 발급 시각 <b>{invoice.issued_minute}</b></div>}<div>관리번호 <b>{invoice.mgt_key}</b></div></>)}
     </div>
     {invoice.status === "SCHEDULED" && <p><strong>예약 발급　{invoice.scheduled_date} 오전 2시 (한국시간)</strong></p>}
-    {invoice.environment === "hometax" ? <p>홈택스 기존 발급 내역</p> : <p>바로빌 <b>{stateLabel(invoice.remote_state,barobill)}</b> · 국세청 <b>{stateLabel(invoice.nts_state,nts)}</b></p>}
+    {purchase ? <p>매입 세금계산서 · 등록된 정보가 없는 항목은 —로 표시합니다.</p> : invoice.environment === "hometax" ? <p>홈택스 기존 발급 내역</p> : <p>바로빌 <b>{stateLabel(invoice.remote_state,barobill)}</b> · 국세청 <b>{stateLabel(invoice.nts_state,nts)}</b></p>}
     {reason && <p className="invoice-reason">{reason}</p>}
     <div className="invoice-parties">
       <PartyTable parties={parties} className="party-wide" />
@@ -70,12 +70,12 @@ export function InvoiceDetail({invoice}: {invoice: Invoice}) {
         const sign = BigInt(invoice.correction_sign ?? 1);
         const supply = amount.supply * sign;
         const tax = amount.tax * sign;
-        return <tr key={i}><td>{item.date}</td><td>{item.name}</td><td>{item.specification}</td><td>{invoice.correction_sign===-1?"−":""}{item.quantity}</td>
-          <td>{historical ? item.unitPrice ?? "—" : netUnitPriceText(item, amount.supply)}</td>
+        return <tr key={i}><td>{item.date || "—"}</td><td>{item.name}</td><td>{item.specification || "—"}</td><td>{invoice.correction_sign===-1?"−":""}{item.quantity || "—"}</td>
+          <td>{historical ? item.unitPrice || "—" : netUnitPriceText(item, amount.supply)}</td>
           <td>{supply.toLocaleString("ko-KR")}</td><td>{tax.toLocaleString("ko-KR")}</td>
           <td>{(supply + tax).toLocaleString("ko-KR")}</td><td>{item.note}</td></tr>;
       })}</tbody></table></div>
-    <div className="invoice-summary"><span>이 금액을 <b>{doc.purposeType === 1 ? "영수" : "청구"}</b>합니다.</span><strong>합계금액 {invoiceMoney(invoice.total_amount)}</strong></div>
+    <div className="invoice-summary"><span>{purchase ? "매입 합계" : <>이 금액을 <b>{doc.purposeType === 1 ? "영수" : "청구"}</b>합니다.</>}</span><strong>합계금액 {invoiceMoney(invoice.total_amount)}</strong></div>
 
   </article>;
 }

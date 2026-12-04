@@ -596,6 +596,10 @@ class AccountingDatabaseTest {
         var detail=ledger.purchaseInvoice(id);
         assertEquals("2026-12-02 14:01",detail.get("bank_date"));
         assertEquals("한국울트라",detail.get("bank_description"));
+        var list=(List<Map<String,Object>>)ledger.purchaseInvoices(java.time.YearMonth.of(2026,11));
+        assertEquals("2026-12-02 14:01",list.get(0).get("bank_date"));
+        assertEquals(1323145,((Number)list.get(0).get("bank_amount")).intValue());
+        assertNotNull(list.get(0).get("bank_account_name"));
         assertEquals(1323145,((Number)detail.get("bank_amount")).intValue());
         assertEquals(120286,((Number)detail.get("vat")).intValue());
         ledger.linkPurchase(id,null,bank,1);

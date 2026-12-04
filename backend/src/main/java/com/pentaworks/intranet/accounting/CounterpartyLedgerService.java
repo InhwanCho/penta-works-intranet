@@ -178,7 +178,17 @@ public class CounterpartyLedgerService {
           AND NOT EXISTS (SELECT 1 FROM accounting_counterparty_ledger used WHERE used.purchase_bank_id=b.id AND used.id<>l.id)
         """;
     public Object purchaseInvoices(java.time.YearMonth month){
-        return jdbc.queryForList("SELECT id,DATE_FORMAT(entry_date,'%Y-%m-%d') date,counterparty,description,amount,vat,purchase_approval,purchase_bank_id FROM accounting_counterparty_ledger WHERE kind='PURCHASE' AND purchase_approval IS NOT NULL AND voided=FALSE AND entry_date>=? AND entry_date<? ORDER BY entry_date DESC,id DESC",month.atDay(1),month.plusMonths(1).atDay(1));
+        return jdbc.queryForList("""
+            SELECT l.id,DATE_FORMAT(l.entry_date,'%Y-%m-%d') date,l.counterparty,l.description,l.amount,l.vat,
+                   l.purchase_approval,l.purchase_bank_id,
+                   DATE_FORMAT(b.trans_at,'%Y-%m-%d %H:%i') bank_date,b.withdraw_amount bank_amount,
+                   b.description bank_description,ba.alias bank_account_name,ba.account_num_masked bank_account_masked
+            FROM accounting_counterparty_ledger l
+            LEFT JOIN accounting_bank_transactions b ON b.id=l.purchase_bank_id
+            LEFT JOIN accounting_bank_accounts ba ON ba.id=b.bank_account_id
+            WHERE l.kind='PURCHASE' AND l.purchase_approval IS NOT NULL AND l.voided=FALSE
+              AND l.entry_date>=? AND l.entry_date<? ORDER BY l.entry_date DESC,l.id DESC
+            """,month.atDay(1),month.plusMonths(1).atDay(1));
     }
     public Map<String,Object> purchaseInvoice(long id){
         var rows=jdbc.queryForList("""
