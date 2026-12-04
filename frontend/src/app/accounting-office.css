@@ -234,6 +234,12 @@ html[data-theme] .office-frame :is(input,select,textarea):focus { border-color:v
   .ledger-invoice-status[data-state="TRANSMITTED"] {
     background:var(--ledger-receipt-bg); color:var(--ledger-receipt-ink);
   }
+  .ledger-entry-kind[data-kind="PAYMENT"] {
+    background:#fff1db; color:#804615;
+  }
+  html[data-theme="dark"] .ledger-entry-kind[data-kind="PAYMENT"] {
+    background:#473421; color:#ffd49c;
+  }
   .ledger-invoice-actions { display:flex; align-items:center; gap:6px; white-space:nowrap; }
   .ledger-invoice-status {
     display:inline-flex; align-items:center; gap:4px; padding:2px 7px; border-radius:4px;
