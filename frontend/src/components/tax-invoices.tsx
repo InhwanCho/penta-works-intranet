@@ -169,6 +169,12 @@ export function TaxInvoices() {
       </Modal>}
       {correctId===selected.id && <CorrectionForm key={selected.id} invoice={selected} close={()=>setCorrectId(null)} done={()=>{setCorrectId(null);void detail.refetch();}}/>}
       {selected.original_id && <Link href={base+"/"+selected.original_id}>원본 세금계산서 보기</Link>}
+      {isDetail && !!selected.receipts?.length && <section className="purchase-payment-summary" aria-label="확인된 입금 내역">
+        <span className="tax-badge transmitted">입금 확인</span>
+        {selected.receipts.map(receipt => <span key={receipt.id}>
+          {receipt.received_at} · {receipt.account_name} · {receipt.description} · <strong>{invoiceMoney(receipt.amount)}</strong>
+        </span>)}
+      </section>}
       {!!selected.corrections?.length && <section><h3>수정발급 내역</h3>{Array.from(new Set(selected.corrections.map(r=>r.correction_group))).map(group=>{
         const parts=selected.corrections!.filter(r=>r.correction_group===group);const next=parts.find(p=>p.status!=="ISSUED");
         return <div key={group}><strong>{correctionLabels[parts[0].correction_code]} · {parts.filter(p=>p.status==="ISSUED").length}/{parts.length}장 바로빌 발급 완료</strong>

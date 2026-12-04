@@ -226,6 +226,18 @@ public class TaxInvoiceService {
             row.put("issued_minute",issued==null?null:issued.toString().substring(0,Math.min(10,issued.toString().length())));
         } else row.put("document",read(stored,TaxInvoiceDocument.class));row.remove("request_key");
         row.put("corrections",jdbc.queryForList("SELECT id,correction_group,correction_part,correction_code,status,total_amount,deleted_at IS NOT NULL AS deleted FROM accounting_tax_invoices WHERE original_id=? ORDER BY id",id));
+        row.put("receipts", jdbc.queryForList("""
+            SELECT b.id, DATE_FORMAT(b.trans_at,'%Y-%m-%d %H:%i') received_at,
+                   b.description, SUM(a.allocated_amount) amount, ba.alias account_name
+            FROM accounting_cash_plans p
+            JOIN accounting_ledger_entries e ON e.id=p.ledger_entry_id AND e.direction='IN' AND e.status<>'VOID'
+            JOIN accounting_payment_allocations a ON a.ledger_entry_id=e.id AND a.status='CONFIRMED'
+            JOIN accounting_bank_transactions b ON b.id=a.bank_transaction_id AND b.deposit_amount>0
+            JOIN accounting_bank_accounts ba ON ba.id=b.bank_account_id
+            WHERE p.invoice_id=?
+            GROUP BY b.id,b.trans_at,b.description,ba.alias
+            ORDER BY b.trans_at,b.id
+            """, id));
         return row;}
     public Map<String,Object> save(Long id,String requestKey,int version,TaxInvoiceDocument document,long user){return save(id,requestKey,version,document,null,user);}
     public Map<String,Object> save(Long id,String requestKey,int version,TaxInvoiceDocument document,TaxInvoiceDocument.Party requestedIssuer,long user){require();var totals=document.validate(false);

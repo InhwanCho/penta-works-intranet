@@ -417,7 +417,7 @@ public class CashPlanService {
         if(input.invoiceId()!=null && reviewInvoices(bank,input.invoiceId()).size()!=1)
             throw new IllegalArgumentException("금액·거래처와 연결 상태가 일치하는 세금계산서를 다시 선택해주세요.");
         var old=new LinkedHashMap<>(bank);old.remove("raw_payload");
-        jdbc.update("UPDATE accounting_bank_transactions SET reviewed_without_plan=?,review_invoice_id=?,review_version=review_version+1,review_note=?,reviewed_by=?,reviewed_at=NOW(6) WHERE id=?",input.confirmed(),input.invoiceId(),text(input.note()),user,id);
+        jdbc.update("UPDATE accounting_bank_transactions SET reviewed_without_plan=?,review_invoice_id=?,original_ledger_id=IF(?,original_ledger_id,NULL),review_version=review_version+1,review_note=?,reviewed_by=?,reviewed_at=NOW(6) WHERE id=?",input.confirmed(),input.invoiceId(),input.confirmed(),text(input.note()),user,id);
         try {jdbc.update("INSERT INTO audit_logs(user_id,action,target_type,target_id,old_value,new_value) VALUES(?,'UPDATE','BANK_REVIEW',?,?,?)",user,id,mapper.writeValueAsString(clean(List.of(old)).get(0)),mapper.writeValueAsString(input));}catch(java.io.IOException e){throw new IllegalStateException(e);}
     }
     public record ReviewInput(int version,boolean complete,String note,List<CashPlanController.AllocationItem> items) {}

@@ -163,6 +163,10 @@ public class CounterpartyLedgerService {
                 FROM accounting_counterparty_ledger l JOIN accounting_bank_transactions b ON b.id=l.purchase_bank_id
                 WHERE l.voided=FALSE AND l.kind='PURCHASE'
                 UNION ALL
+                SELECT -b.id,DATE(b.trans_at),o.counterparty,o.description,'PAYMENT',b.withdraw_amount,0,NULL
+                FROM accounting_bank_transactions b JOIN accounting_original_ledger o ON o.id=b.original_ledger_id
+                WHERE o.kind='PURCHASE'
+                UNION ALL
                 SELECT -b.id,DATE(b.trans_at),i.customer_name,i.description,'RECEIPT',b.deposit_amount,0,NULL
                 FROM standalone_receipts b JOIN standalone_invoices i ON i.id=b.invoice_id
             )
@@ -174,6 +178,7 @@ public class CounterpartyLedgerService {
         FROM accounting_counterparty_ledger l JOIN accounting_bank_transactions b ON b.withdraw_amount=l.amount
         JOIN accounting_bank_accounts ba ON ba.id=b.bank_account_id AND ba.currency='KRW'
         WHERE l.id=? AND l.kind='PURCHASE' AND l.purchase_approval IS NOT NULL AND l.voided=FALSE
+          AND b.original_ledger_id IS NULL
           AND b.classification NOT IN ('INTERNAL_TRANSFER','CARD_PAYMENT','FINANCING')
           AND NOT EXISTS (SELECT 1 FROM accounting_counterparty_ledger used WHERE used.purchase_bank_id=b.id AND used.id<>l.id)
         """;
