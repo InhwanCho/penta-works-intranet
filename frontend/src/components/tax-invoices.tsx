@@ -1,7 +1,6 @@
 "use client";
 import { PurchaseInvoiceDetail } from "./purchase-invoice-detail";
 import { purchaseDescription, purchasePaymentStatus, type PurchaseInvoice } from "@/lib/purchase-invoices";
-import { PurchaseBankPicker } from "./counterparty-ledger";
 import { SearchField } from "./search-field";
 import { AccountingMonthNavigation } from "./accounting-month-navigation";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
@@ -607,7 +606,6 @@ function PurchaseInvoices({detailId}:{detailId?:string}){
  const normalize=(value:string)=>value.replace(/[\s-]/g,"").toLowerCase();
  const search=normalize(keyword);
  const [month,setMonth]=useState(koreaToday().slice(0,7));
- const [row,setRow]=useState<PurchaseInvoice|null>(null);
  const query=useApiQuery<PurchaseInvoice[]>(`/accounting/counterparty-ledger/purchase-invoices?month=${month}`, !detailId);
  const [filters,setFilters]=useState<Record<string,ColumnFilterValue>>({});
  const columns=[
@@ -634,7 +632,7 @@ function PurchaseInvoices({detailId}:{detailId?:string}){
  <label>검색 조건<select value={condition} onChange={e=>setCondition(e.target.value)}><option value="corpName">상호</option><option value="description">품목 / 적요</option><option value="approval">승인번호</option></select></label>
  <label>검색어<SearchField wrapperClassName="tax-search-input" leading={<Search size={16} aria-hidden/>} placeholder="검색어" value={keyword} onValueChange={setKeyword} maxLength={200}/></label>
  <InvoiceMonth month={month} change={changeMonth}/></div>
- <div className="tax-list"><div className="tax-list-scroll"><table><thead><tr><th>번호</th>{columns.map(({label,kind,read})=><th key={label}><TableColumnFilter label={label} dates={kind==="date"} amounts={kind==="amount"} allowNegative value={filters[label]??emptyColumnFilter} options={kind==="text"?Array.from(new Set((query.data??[]).map(r=>String(read(r))))).sort().map(value=>({value,label:value})):[]} onChange={next=>setFilters(prev=>({...prev,[label]:next}))}/></th>)}<th>상세</th></tr></thead><tbody>{rows.map((r,index)=><tr key={r.id} onDoubleClick={event=>{if(!(event.target as Element).closest("a,button"))router.push(`${base}/purchases/${r.id}`);}}><td className="invoice-sequence">{rows.length-index}</td><td>{r.counterparty}</td><td className="number">{invoiceMoney(r.amount)}</td><td className="tax-status-cell"><span className={`tax-badge ${purchasePaymentStatus(r)==="출금 확인"?"transmitted":"unknown"}`}>{purchasePaymentStatus(r)}</span><small><button onClick={()=>setRow(r)}>{r.purchase_bank_id?"연결 변경":"출금 연결"}</button></small></td><td>{r.date}</td><td>{purchaseDescription(r)}</td><td>{r.bank_date || "—"}{r.bank_account_name && <small>{r.bank_account_name}</small>}</td><td className="number">{r.bank_amount==null?"—":invoiceMoney(r.bank_amount)}</td><td><Link href={`${base}/purchases/${r.id}`}>상세보기</Link></td></tr>)}</tbody></table></div><div className="tax-pagination"><span>총 {rows.length.toLocaleString()}건</span></div></div>
+ <div className="tax-list"><div className="tax-list-scroll"><table><thead><tr><th>번호</th>{columns.map(({label,kind,read})=><th key={label}><TableColumnFilter label={label} dates={kind==="date"} amounts={kind==="amount"} allowNegative value={filters[label]??emptyColumnFilter} options={kind==="text"?Array.from(new Set((query.data??[]).map(r=>String(read(r))))).sort().map(value=>({value,label:value})):[]} onChange={next=>setFilters(prev=>({...prev,[label]:next}))}/></th>)}<th>상세</th></tr></thead><tbody>{rows.map((r,index)=><tr key={r.id} onDoubleClick={event=>{if(!(event.target as Element).closest("a,button"))router.push(`${base}/purchases/${r.id}`);}}><td className="invoice-sequence">{rows.length-index}</td><td>{r.counterparty}</td><td className="number">{invoiceMoney(r.amount)}</td><td className="tax-status-cell"><span className={`tax-badge ${purchasePaymentStatus(r)==="출금 확인"?"transmitted":"unknown"}`}>{purchasePaymentStatus(r)}</span></td><td>{r.date}</td><td>{purchaseDescription(r)}</td><td>{r.bank_date || "—"}{r.bank_account_name && <small>{r.bank_account_name}</small>}</td><td className="number">{r.bank_amount==null?"—":invoiceMoney(r.bank_amount)}</td><td><Link href={`${base}/purchases/${r.id}`}>상세보기</Link></td></tr>)}</tbody></table></div><div className="tax-pagination"><span>총 {rows.length.toLocaleString()}건</span></div></div>
  {query.isLoading&&<AccountingLoader label="매입 계산서를 불러오는 중"/>}{query.isError&&<p role="alert">{query.error.message}</p>}{Boolean(query.data?.length)&&rows.length===0&&<p className="cash-empty">필터 조건에 맞는 계산서가 없습니다.</p>}{query.data?.length===0&&<p className="cash-empty">이 달에 등록된 매입 세금계산서가 없습니다.</p>}
- {row&&<PurchaseBankPicker row={row} close={()=>setRow(null)} saved={()=>{setRow(null);void query.refetch();}}/>}</section>;
+ </section>;
 }
