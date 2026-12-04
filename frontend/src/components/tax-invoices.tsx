@@ -1,4 +1,6 @@
 "use client";
+import { PurchaseInvoiceDetail } from "./purchase-invoice-detail";
+import { purchaseDescription } from "@/lib/purchase-invoices";
 import { PurchaseBankPicker } from "./counterparty-ledger";
 import type { LedgerRow } from "@/lib/counterparty-ledger";
 import { SearchField } from "./search-field";
@@ -35,9 +37,10 @@ export function TaxInvoices() {
   const settings = useApiQuery<InvoiceSettings>(`${base}/settings`);
   const router = useRouter();
   const pathname = useOfficePathname();
-  const isDetail = pathname.startsWith(base + "/");
+  const isDetail = /^\/accounting\/tax-invoices\/[1-9]\d*$/.test(pathname);
+  const purchaseView = pathname === base + "/purchases" || pathname.startsWith(base + "/purchases/");
+  const purchaseDetailId = pathname.match(/^\/accounting\/tax-invoices\/purchases\/([1-9]\d*)$/)?.[1];
   const detail = useApiQuery<Invoice>(pathname, isDetail);
-  const [purchaseView,setPurchaseView]=useState(false);
   const [importSalesOpen, setImportSalesOpen] = useState(false);
   const [localSelection, setSelected] = useState<Invoice | "new" | null>(null);
   const selected = isDetail ? detail.data ?? null : localSelection;
@@ -96,7 +99,7 @@ export function TaxInvoices() {
   const active = useOfficeTabActive();
   const days = (Date.parse(to) - Date.parse(from)) / 86400000;
   const validDates = days >= 0 && days < 200;
-  const list = useApiQuery<{ rows: Invoice[]; total: number }>(`${base}?${new URLSearchParams({ from, to, keyword: listKeyword, condition, states: status.selected === null ? "" : status.selected.join(",") || "NONE", ...(supplyFilter.from?{supplyFrom:supplyFilter.from}:{}), ...(supplyFilter.to?{supplyTo:supplyFilter.to}:{}), bySupply:String(bySupply), ascending: String(sort === "asc"), page: String(page) })}`, validDates && !selected && !isDetail);
+  const list = useApiQuery<{ rows: Invoice[]; total: number }>(`${base}?${new URLSearchParams({ from, to, keyword: listKeyword, condition, states: status.selected === null ? "" : status.selected.join(",") || "NONE", ...(supplyFilter.from?{supplyFrom:supplyFilter.from}:{}), ...(supplyFilter.to?{supplyTo:supplyFilter.to}:{}), bySupply:String(bySupply), ascending: String(sort === "asc"), page: String(page) })}`, validDates && !selected && !isDetail && !purchaseView);
   function changeMonth(next:string){
     if(next){setMonth(next);setWritten(emptyColumnFilter);setPage(1);}
   }
@@ -110,8 +113,8 @@ export function TaxInvoices() {
     setEditingId(null); setSelected(null); setEditorDirty(false);  setError(""); setMessage("");
   }
   function create() { setEditingId(null); setSelected("new");  setError(""); setMessage(""); }
-  const tabs=<div className="cash-segment tax-kind-tabs" role="group" aria-label="세금계산서 종류">{["매출","매입"].map((label,index)=><button key={label} aria-pressed={purchaseView===Boolean(index)} className={purchaseView===Boolean(index)?"selected":""} onClick={()=>setPurchaseView(Boolean(index))}>{label}</button>)}</div>;
-  if(purchaseView && !isDetail && !selected)return <div className="accounting-dashboard tax-workspace accounting-office"><header className="cash-page-heading cash-plan-heading tax-page-heading"><h2 className="tax-page-title">세금계산서</h2></header>{tabs}<PurchaseInvoices /></div>;
+  const tabs=<div className="cash-segment tax-kind-tabs" role="group" aria-label="세금계산서 종류">{["매출","매입"].map((label,index)=><button key={label} aria-pressed={purchaseView===Boolean(index)} className={purchaseView===Boolean(index)?"selected":""} onClick={()=>router.push(index ? base+"/purchases" : base)}>{label}</button>)}</div>;
+  if(purchaseView)return <div className="accounting-dashboard tax-workspace accounting-office"><header className="cash-page-heading cash-plan-heading tax-page-heading"><h2 className="tax-page-title">세금계산서</h2></header>{!purchaseDetailId && tabs}<PurchaseInvoices detailId={purchaseDetailId} /></div>;
   return <div ref={workspace} className="accounting-dashboard tax-workspace accounting-office" data-unsaved={editorDirty} data-navigation-busy={busy}>
     {toast && <div className={`tax-result-toast ${toast.tone}`} role={toast.tone === "success" ? "status" : "alert"}><span>{toast.text}</span><button type="button" onClick={() => setToast(null)} aria-label="알림 닫기"><X size={16} /></button></div>}
     <header className="cash-page-heading cash-plan-heading tax-page-heading"><div><h2 className="tax-page-title">{selected || isDetail ? selected === "new" || (selected?.status === "DRAFT" && !draftDetail) ? "세금계산서 발행" : selected?.status === "SCHEDULED" && !draftDetail ? "예약 내용 수정" : "세금계산서 상세" : "세금계산서"}</h2></div>{selected || isDetail ? <button className="tax-back" onClick={closeEditor} disabled={busy}><ArrowLeft size={16} />목록으로</button> : <div className="tax-actions"><button onClick={() => setCustomerManager(true)}>거래처 관리</button><button disabled={!settings.data || busy} onClick={() => setProfile(true)}><Settings2 size={15} />공급자 설정</button></div>}</header>
@@ -594,25 +597,25 @@ function InvoiceMonth({month,change}:{month:string;change:(next:string)=>void}){
  return <div className="accounting-month-field"><span>작성월</span><AccountingMonthNavigation label="작성월" onMove={n=>change(shiftMonth(month,n))}><input aria-label="작성월" type="month" value={month} onChange={e=>change(e.target.value)}/></AccountingMonthNavigation></div>;
 }
 
-function PurchaseInvoices(){
+function PurchaseInvoices({detailId}:{detailId?:string}){
  const [condition,setCondition]=useState("corpName");
  const [keyword,setKeyword]=useState("");
  const normalize=(value:string)=>value.replace(/[\s-]/g,"").toLowerCase();
  const search=normalize(keyword);
  const [month,setMonth]=useState(koreaToday().slice(0,7));
  const [row,setRow]=useState<LedgerRow|null>(null);
- const query=useApiQuery<LedgerRow[]>(`/accounting/counterparty-ledger/purchase-invoices?month=${month}`);
+ const query=useApiQuery<LedgerRow[]>(`/accounting/counterparty-ledger/purchase-invoices?month=${month}`, !detailId);
  const [filters,setFilters]=useState<Record<string,ColumnFilterValue>>({});
  const columns=[
   {label:"작성일",kind:"date",read:(r:LedgerRow)=>r.date},
   {label:"공급자",kind:"text",read:(r:LedgerRow)=>r.counterparty},
-  {label:"승인번호",kind:"text",read:(r:LedgerRow)=>r.purchase_approval??""},
+  {label:"품목 / 적요",kind:"text",read:purchaseDescription},
   {label:"공급가액",kind:"amount",read:(r:LedgerRow)=>r.amount-r.vat},
   {label:"세액",kind:"amount",read:(r:LedgerRow)=>Number(r.vat)},
   {label:"합계금액",kind:"amount",read:(r:LedgerRow)=>Number(r.amount)},
   {label:"출금 연결",kind:"text",read:(r:LedgerRow)=>r.purchase_bank_id?"지급 연결됨":"미연결"},
  ];
- const rows=(query.data??[]).filter(r=>normalize(condition==="corpName"?r.counterparty:r.purchase_approval??"").includes(search)).filter(r=>columns.every(({label,kind,read})=>{
+ const rows=(query.data??[]).filter(r=>normalize(condition==="corpName"?r.counterparty:condition==="description"?purchaseDescription(r):r.purchase_approval??"").includes(search)).filter(r=>columns.every(({label,kind,read})=>{
   const f=filters[label];
   if(!f)return true;
   const v=read(r);
@@ -622,11 +625,12 @@ function PurchaseInvoices(){
  }));
  if(filters["작성일"]?.sort==="asc")rows.sort((a,b)=>a.date.localeCompare(b.date));
  function changeMonth(next:string){if(next){setMonth(next);setFilters({});}}
+ if(detailId)return <PurchaseInvoiceDetail key={detailId} id={detailId}/>;
  return <section className="purchase-invoice-list"><div className="accounting-filter-bar accounting-filter-spaced cash-plan-filter-card">
- <label>검색 조건<select value={condition} onChange={e=>setCondition(e.target.value)}><option value="corpName">상호</option><option value="approval">승인번호</option></select></label>
+ <label>검색 조건<select value={condition} onChange={e=>setCondition(e.target.value)}><option value="corpName">상호</option><option value="description">품목 / 적요</option><option value="approval">승인번호</option></select></label>
  <label>검색어<SearchField wrapperClassName="tax-search-input" leading={<Search size={16} aria-hidden/>} placeholder="검색어" value={keyword} onValueChange={setKeyword} maxLength={200}/></label>
  <InvoiceMonth month={month} change={changeMonth}/></div>
- <div className="cash-table-scroll"><table className="cash-table"><thead><tr>{columns.map(({label,kind,read})=><th key={label}><TableColumnFilter label={label} dates={kind==="date"} amounts={kind==="amount"} allowNegative value={filters[label]??emptyColumnFilter} options={kind==="text"?Array.from(new Set((query.data??[]).map(r=>String(read(r))))).sort().map(value=>({value,label:value})):[]} onChange={next=>setFilters(prev=>({...prev,[label]:next}))}/></th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.id}><td>{r.date}</td><td>{r.counterparty}</td><td>{r.purchase_approval}</td><td>{invoiceMoney(r.amount-r.vat)}</td><td>{invoiceMoney(r.vat)}</td><td>{invoiceMoney(r.amount)}</td><td><button onClick={()=>setRow(r)}>{r.purchase_bank_id?"지급 연결됨":"출금 연결"}</button></td></tr>)}</tbody></table></div>
+ <div className="cash-table-scroll"><table className="cash-table"><thead><tr>{columns.map(({label,kind,read})=><th key={label}><TableColumnFilter label={label} dates={kind==="date"} amounts={kind==="amount"} allowNegative value={filters[label]??emptyColumnFilter} options={kind==="text"?Array.from(new Set((query.data??[]).map(r=>String(read(r))))).sort().map(value=>({value,label:value})):[]} onChange={next=>setFilters(prev=>({...prev,[label]:next}))}/></th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.id}><td>{r.date}</td><td><Link href={`${base}/purchases/${r.id}`}>{r.counterparty}</Link></td><td><Link href={`${base}/purchases/${r.id}`}>{purchaseDescription(r)}</Link></td><td>{invoiceMoney(r.amount-r.vat)}</td><td>{invoiceMoney(r.vat)}</td><td>{invoiceMoney(r.amount)}</td><td><button onClick={()=>setRow(r)}>{r.purchase_bank_id?"지급 연결됨":"출금 연결"}</button></td></tr>)}</tbody></table></div>
  {query.isLoading&&<AccountingLoader label="매입 계산서를 불러오는 중"/>}{query.isError&&<p role="alert">{query.error.message}</p>}{Boolean(query.data?.length)&&rows.length===0&&<p className="cash-empty">필터 조건에 맞는 계산서가 없습니다.</p>}{query.data?.length===0&&<p className="cash-empty">이 달에 등록된 매입 세금계산서가 없습니다.</p>}
  {row&&<PurchaseBankPicker row={row} close={()=>setRow(null)} saved={()=>{setRow(null);void query.refetch();}}/>}</section>;
 }

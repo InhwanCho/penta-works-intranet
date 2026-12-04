@@ -14,6 +14,7 @@ public class CounterpartyLedgerController {
  @PutMapping("/{id}/invoice") public void invoice(@PathVariable long id,@RequestBody InvoiceLink link,Authentication a){service.linkInvoice(id,link.plans(),link.invoiceId(),link.previousId(),accounting.user(a.getName()));}
  @PostMapping("/invoice-links") public Object linkRecommendedInvoices(@RequestBody CounterpartyLedgerService.InvoiceBatch batch,Authentication a){return service.linkRecommendedInvoices(batch,accounting.user(a.getName()));}
  @GetMapping("/purchase-invoices") public Object purchases(@RequestParam String month){return service.purchaseInvoices(java.time.YearMonth.parse(month));}
+ @GetMapping("/purchase-invoices/{id}") public Object purchase(@PathVariable long id){return service.purchaseInvoice(id);}
  public record PurchaseLink(Long bankId,Long previousId){}
  @GetMapping("/{id}/purchase-bank") public Object purchaseBanks(@PathVariable long id){return service.purchaseCandidates(id);}
  @PutMapping("/{id}/purchase-bank") public void purchaseBank(@PathVariable long id,@RequestBody PurchaseLink link,Authentication a){service.linkPurchase(id,link.bankId(),link.previousId(),accounting.user(a.getName()));}

@@ -583,4 +583,28 @@ class AccountingDatabaseTest {
         assertEquals("APPLIED",service.uploads().get(0).get("status"));assertTrue(service.removedCards().isEmpty());
         jdbc.update("DELETE FROM accounting_ledger_entries");service.rollbackUpload(upload,1);assertEquals(1,service.removedCards().size());service.removeCard(id,true,1);assertTrue(service.removedCards().isEmpty());
     }
+    @Test void purchaseInvoiceDetailsIncludeLinkedBankAndExcludeOtherOrVoidedRows() {
+        long account=cashAccount();
+        jdbc.update("INSERT INTO accounting_bank_transactions(bank_account_id,trans_ref_key,trans_at,withdraw_amount,description,raw_payload) VALUES(?,'purchase-detail','2026-12-02 14:01:10',1323145,'한국울트라','{}')",account);
+        long bank=jdbc.queryForObject("SELECT id FROM accounting_bank_transactions WHERE trans_ref_key='purchase-detail'",Long.class);
+        jdbc.update("INSERT INTO accounting_counterparty_ledger(entry_date,counterparty,kind,description,amount,vat,purchase_approval,created_by,updated_by) VALUES('2026-11-10','한국울트라 주식회사','PURCHASE','전기요금',1323145,120286,'20261110-10261110-36191154',1,1)");
+        long id=jdbc.queryForObject("SELECT id FROM accounting_counterparty_ledger WHERE purchase_approval IS NOT NULL",Long.class);
+        var ledger=new CounterpartyLedgerService(jdbc,new ObjectMapper());
+        assertNull(ledger.purchaseInvoice(id).get("bank_date"));
+        assertTrue(ledger.purchaseInvoices(java.time.YearMonth.of(2026,11)).toString().contains("전기요금"));
+        ledger.linkPurchase(id,bank,null,1);
+        var detail=ledger.purchaseInvoice(id);
+        assertEquals("2026-12-02 14:01",detail.get("bank_date"));
+        assertEquals("한국울트라",detail.get("bank_description"));
+        assertEquals(1323145,((Number)detail.get("bank_amount")).intValue());
+        assertEquals(120286,((Number)detail.get("vat")).intValue());
+        ledger.linkPurchase(id,null,bank,1);
+        assertNull(ledger.purchaseInvoice(id).get("bank_date"));
+        jdbc.update("UPDATE accounting_counterparty_ledger SET kind='SALE' WHERE id=?",id);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->ledger.purchaseInvoice(id));
+        jdbc.update("UPDATE accounting_counterparty_ledger SET kind='PURCHASE',voided=TRUE WHERE id=?",id);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->ledger.purchaseInvoice(id));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->ledger.purchaseInvoice(Long.MAX_VALUE));
+    }
+
 }

@@ -937,3 +937,7 @@ html[data-theme="dark"] .plan-status-chip[data-status="완료"] { color: #9bdbbd
 html[data-theme="dark"] .plan-status-chip[data-status="취소"] { color: #c1c9d4; background: #333b46; }
 html[data-theme="dark"] .plan-status-chip[data-status="확정 대기"] { color: #acd3ff; background: #253e55; }
 html[data-theme="dark"] .plan-status-chip:is([data-status="재확인"],[data-status="반환 확인"]) { color: #ffb6af; background: #492e30; }
+
+.purchase-invoice-detail .invoice-amounts { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.purchase-invoice-detail .invoice-amounts > div { border:1px solid var(--line,#bdc7d2); }
+@media screen and (max-width:700px) { .purchase-invoice-detail .invoice-amounts { grid-template-columns:repeat(2,minmax(0,1fr)); } .purchase-invoice-detail .invoice-amounts > div:last-child { grid-column:auto; } }

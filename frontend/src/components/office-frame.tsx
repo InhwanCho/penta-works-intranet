@@ -24,7 +24,7 @@ export default function OfficeFrame({ children }: { children: React.ReactNode })
   const router = useRouter();
   const workshopRecordPage = pathname.startsWith("/workshop-repairs/");
   const tabPath = workshopRecordPage ? "/workshop-repairs"
-    : /^\/accounting\/tax-invoices\/[1-9]\d*$/.test(pathname) ? "/accounting/tax-invoices" : pathname;
+    : /^\/accounting\/tax-invoices\/(?:[1-9]\d*|purchases(?:\/[1-9]\d*)?)$/.test(pathname) ? "/accounting/tax-invoices" : pathname;
   const isLogin = pathname === "/login";
   const [tabs, setTabs] = useState<string[]>([]);
   function keepActiveTab(event: React.MouseEvent<HTMLAnchorElement>, href: string) {

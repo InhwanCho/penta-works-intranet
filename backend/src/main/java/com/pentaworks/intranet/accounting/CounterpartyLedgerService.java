@@ -178,7 +178,21 @@ public class CounterpartyLedgerService {
           AND NOT EXISTS (SELECT 1 FROM accounting_counterparty_ledger used WHERE used.purchase_bank_id=b.id AND used.id<>l.id)
         """;
     public Object purchaseInvoices(java.time.YearMonth month){
-        return jdbc.queryForList("SELECT id,DATE_FORMAT(entry_date,'%Y-%m-%d') date,counterparty,amount,vat,purchase_approval,purchase_bank_id FROM accounting_counterparty_ledger WHERE kind='PURCHASE' AND purchase_approval IS NOT NULL AND voided=FALSE AND entry_date>=? AND entry_date<? ORDER BY entry_date DESC,id DESC",month.atDay(1),month.plusMonths(1).atDay(1));
+        return jdbc.queryForList("SELECT id,DATE_FORMAT(entry_date,'%Y-%m-%d') date,counterparty,description,amount,vat,purchase_approval,purchase_bank_id FROM accounting_counterparty_ledger WHERE kind='PURCHASE' AND purchase_approval IS NOT NULL AND voided=FALSE AND entry_date>=? AND entry_date<? ORDER BY entry_date DESC,id DESC",month.atDay(1),month.plusMonths(1).atDay(1));
+    }
+    public Map<String,Object> purchaseInvoice(long id){
+        var rows=jdbc.queryForList("""
+            SELECT l.id,DATE_FORMAT(l.entry_date,'%Y-%m-%d') date,l.counterparty,l.kind,l.description,
+                   l.amount,l.vat,l.deductible,l.purchase_approval,l.purchase_bank_id,l.version,
+                   DATE_FORMAT(b.trans_at,'%Y-%m-%d %H:%i') bank_date,b.description bank_description,
+                   b.withdraw_amount bank_amount,ba.alias bank_account_name,ba.account_num_masked bank_account_masked
+            FROM accounting_counterparty_ledger l
+            LEFT JOIN accounting_bank_transactions b ON b.id=l.purchase_bank_id
+            LEFT JOIN accounting_bank_accounts ba ON ba.id=b.bank_account_id
+            WHERE l.id=? AND l.kind='PURCHASE' AND l.purchase_approval IS NOT NULL AND l.voided=FALSE
+            """,id);
+        if(rows.isEmpty())throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"매입 세금계산서를 찾을 수 없습니다.");
+        return rows.get(0);
     }
     public Object purchaseCandidates(long id){
         return jdbc.queryForList("SELECT b.id,DATE_FORMAT(b.trans_at,'%Y-%m-%d') date,b.description,b.withdraw_amount amount "+PURCHASE_BANK_FROM+" ORDER BY ABS(DATEDIFF(b.trans_at,l.entry_date)),b.id",id);
