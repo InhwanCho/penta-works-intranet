@@ -359,7 +359,7 @@ public class CashPlanService {
     }
     public Map<String,Object> bankReview(long id,LocalDate from,LocalDate to) {
         requireReady();dates(from,to);
-        var rows=jdbc.queryForList("SELECT t.id,t.bank_account_id,t.trans_at,t.description,t.counterparty_text,t.deposit_amount,t.withdraw_amount,t.classification,t.reviewed_without_plan,t.review_version,t.review_note,t.reviewed_at,t.review_invoice_id,a.alias account_name,a.currency,t.deposit_amount+t.withdraw_amount-(SELECT COALESCE(SUM(ABS(x.allocated_amount)),0) FROM accounting_payment_allocations x WHERE x.bank_transaction_id=t.id AND x.status='CONFIRMED') available FROM accounting_bank_transactions t JOIN accounting_bank_accounts a ON a.id=t.bank_account_id WHERE t.id=?",id);
+        var rows=jdbc.queryForList("SELECT t.id,t.bank_account_id,t.trans_at,t.description,t.counterparty_text,t.deposit_amount,t.withdraw_amount,t.classification,t.reviewed_without_plan,t.review_version,t.review_note,t.reviewed_at,t.review_invoice_id,t.receipt_party,a.alias account_name,a.currency,t.deposit_amount+t.withdraw_amount-(SELECT COALESCE(SUM(ABS(x.allocated_amount)),0) FROM accounting_payment_allocations x WHERE x.bank_transaction_id=t.id AND x.status='CONFIRMED') available FROM accounting_bank_transactions t JOIN accounting_bank_accounts a ON a.id=t.bank_account_id WHERE t.id=?",id);
         if(rows.isEmpty())throw new IllegalArgumentException("거래를 찾을 수 없습니다.");
         var bank=rows.get(0);
         var plans=new ArrayList<>(clean(jdbc.queryForList(SELECT+"WHERE e.status<>'VOID' AND ((e.planned_date BETWEEN ? AND ? AND p.execution_confirmed=FALSE AND (e.planned_bank_account_id IS NULL OR e.planned_bank_account_id=? OR (? AND e.title='BMW(7306)'))) OR EXISTS (SELECT 1 FROM accounting_payment_allocations x WHERE x.ledger_entry_id=e.id AND x.bank_transaction_id=? AND x.status='CONFIRMED'))"+PLAN_ORDER,from,to,bank.get("bank_account_id"),vehicleDebit(bank),id)));
@@ -371,7 +371,17 @@ public class CashPlanService {
             plan.put("linked_amount",jdbc.queryForObject("SELECT COALESCE(SUM(allocated_amount),0) FROM accounting_payment_allocations WHERE ledger_entry_id=? AND bank_transaction_id=? AND status='CONFIRMED'",BigDecimal.class,plan.get("id"),id));
         }
         plans.sort(Comparator.<Map<String,Object>,Boolean>comparing(p->money(p,"linked_amount").signum()!=0).reversed().thenComparing(p->!Boolean.TRUE.equals(p.get("recommended"))));
-        return Map.of("transaction",clean(rows).get(0),"plans",plans,"invoices",reviewInvoices(bank,null));
+        return Map.of("transaction",clean(rows).get(0),"plans",plans,"invoices",reviewInvoices(bank,null),
+                "receiptParties",receiptParties(bank));
+    }
+    private List<String> receiptParties(Map<String,Object> bank) {
+        if(money(bank,"deposit_amount").signum()<=0 || !"KRW".equals(bank.get("currency"))) return List.of();
+        var date=LocalDate.parse(clean(List.of(bank)).get(0).get("trans_at").toString().substring(0,10));
+        if(date.isBefore(LocalDate.of(2026,12,1))) return List.of();
+        return jdbc.queryForList("""
+            SELECT DISTINCT counterparty FROM accounting_original_ledger
+            WHERE kind IN ('SALE','RECEIPT') ORDER BY counterparty
+            """,String.class);
     }
     private List<Map<String,Object>> reviewInvoices(Map<String,Object> bank,Long invoiceId) {
         if(money(bank,"deposit_amount").signum()<=0 || !"KRW".equals(bank.get("currency"))) return List.of();
@@ -396,7 +406,10 @@ public class CashPlanService {
                 .anyMatch(memo -> party.equals(CounterpartyLedgerService.partyKey(Objects.toString(memo,""),null)));
         }).toList());
     }
-    public record BankReviewInput(int version,boolean confirmed,String note,BigDecimal amount,Long invoiceId) {
+    public record BankReviewInput(int version,boolean confirmed,String note,BigDecimal amount,Long invoiceId,String receiptParty) {
+        public BankReviewInput(int version,boolean confirmed,String note,BigDecimal amount,Long invoiceId) {
+            this(version,confirmed,note,amount,invoiceId,null);
+        }
         public BankReviewInput(int version,boolean confirmed,String note,BigDecimal amount) {
             this(version,confirmed,note,amount,null);
         }
@@ -414,10 +427,12 @@ public class CashPlanService {
         if(((Number)bank.get("review_version")).intValue()!=input.version() || input.amount()==null || input.amount().compareTo(money(bank,"deposit_amount").add(money(bank,"withdraw_amount")))!=0)throw new IllegalArgumentException("거래가 변경됐습니다. 새로고침해주세요.");
         if(text(input.note()).length()>1000 || (input.confirmed() && text(input.note()).isBlank()))throw new IllegalArgumentException("계획 없이 확인하는 사유를 1~1,000자로 입력해주세요.");
         if("INTERNAL_TRANSFER".equals(bank.get("classification")) || jdbc.queryForObject("SELECT COUNT(*) FROM accounting_payment_allocations WHERE bank_transaction_id=? AND status='CONFIRMED'",Integer.class,id)>0)throw new IllegalArgumentException("계획에 연결된 거래 또는 내부이체입니다. 연결된 내역에서 확인해주세요.");
+        if(input.receiptParty()!=null && (!input.confirmed() || input.invoiceId()!=null || !receiptParties(bank).contains(input.receiptParty())))
+            throw new IllegalArgumentException("수금 처리할 거래처를 다시 선택해주세요.");
         if(input.invoiceId()!=null && reviewInvoices(bank,input.invoiceId()).size()!=1)
             throw new IllegalArgumentException("금액·거래처와 연결 상태가 일치하는 세금계산서를 다시 선택해주세요.");
         var old=new LinkedHashMap<>(bank);old.remove("raw_payload");
-        jdbc.update("UPDATE accounting_bank_transactions SET reviewed_without_plan=?,review_invoice_id=?,original_ledger_id=IF(?,original_ledger_id,NULL),review_version=review_version+1,review_note=?,reviewed_by=?,reviewed_at=NOW(6) WHERE id=?",input.confirmed(),input.invoiceId(),input.confirmed(),text(input.note()),user,id);
+        jdbc.update("UPDATE accounting_bank_transactions SET reviewed_without_plan=?,review_invoice_id=?,receipt_party=?,original_ledger_id=IF(?,original_ledger_id,NULL),review_version=review_version+1,review_note=?,reviewed_by=?,reviewed_at=NOW(6) WHERE id=?",input.confirmed(),input.invoiceId(),input.receiptParty(),input.confirmed(),text(input.note()),user,id);
         try {jdbc.update("INSERT INTO audit_logs(user_id,action,target_type,target_id,old_value,new_value) VALUES(?,'UPDATE','BANK_REVIEW',?,?,?)",user,id,mapper.writeValueAsString(clean(List.of(old)).get(0)),mapper.writeValueAsString(input));}catch(java.io.IOException e){throw new IllegalStateException(e);}
     }
     public record ReviewInput(int version,boolean complete,String note,List<CashPlanController.AllocationItem> items) {}

@@ -16,6 +16,7 @@ export function planStatus(plan: CashPlan, today = seoulToday()) {
   if (plan.execution_confirmed) return "완료";
   if (plan.execution_confirmed === undefined && Number(plan.remaining) <= 0 && !hasPendingAmount(plan)) return "완료";
   if (Number(plan.settled) > 0) return "집행 연결 · 확정 대기";
+  if (plan.execution_reviewed && plan.direction === "IN" && plan.review_note?.startsWith("미집행 확인:")) return "입금 대기";
   if (plan.execution_reviewed) return "재확인 필요";
   if (shiftDate(plan.planned_date, plan.match_days ?? 7) < today) return "거래 미확인";
   return "예정 · 확인 대기";

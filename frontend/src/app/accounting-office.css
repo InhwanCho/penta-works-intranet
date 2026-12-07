@@ -861,6 +861,12 @@ html.large-text[data-theme="dark"] .office-frame .bank-dense-table .bank-plan-hi
   width: 100%;
   padding-right: 36px;
 }
+html[data-theme] .office-frame .ledger-party-search .clearable-search:has(.search-clear-button) > input {
+  padding-inline-end: 66px;
+}
+html[data-theme] .office-frame .ledger-party-search .clearable-search button.search-clear-button {
+  inset-inline-end: 36px;
+}
 .ledger-party-search input::-webkit-calendar-picker-indicator {
   position: absolute;
   inset: 0 0 0 auto;

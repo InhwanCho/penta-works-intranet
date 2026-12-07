@@ -25,7 +25,7 @@ type BankTransaction = Candidate & { bank_account_id: number; deposit_amount: nu
 type ReviewData = { plans: ReviewPlan[]; unlinked: BankTransaction[]; reviewedTransactions?: BankTransaction[]; accounts: BankCollectionAccount[] };
 const statusLabels: Record<string,string> = {
   "거래 미확인":"미확인", "예정 · 확인 대기":"미확인", "집행 연결 · 확정 대기":"확정 대기",
-  "재확인 필요":"재확인", "반환 확인":"반환 확인", "완료":"완료", "취소":"취소",
+  "입금 대기":"입금 대기", "재확인 필요":"재확인", "반환 확인":"반환 확인", "완료":"완료", "취소":"취소",
 };
 const shortStatus = (status:string) => statusLabels[status] ?? status;
 const reviewStatus = (p: ReviewPlan) => p.status !== "VOID" && Number(p.settled) > 0 && p.recommendations.some(c => c.reversal) ? "반환 확인" : planStatus(p);

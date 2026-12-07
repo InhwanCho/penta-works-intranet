@@ -130,7 +130,7 @@ public class CounterpartyLedgerService {
                   ON i.original_id IS NULL AND i.total_amount=b.deposit_amount AND b.deposit_amount>0
                   AND EXTRACT(YEAR_MONTH FROM b.trans_at)=EXTRACT(YEAR_MONTH FROM i.write_date)
                   AND i.party_key IN (%s,%s)
-                WHERE b.reviewed_without_plan=TRUE AND b.review_invoice_id IS NULL AND b.reviewed_by IS NOT NULL
+                WHERE b.reviewed_without_plan=TRUE AND b.receipt_party IS NULL AND b.review_invoice_id IS NULL AND b.reviewed_by IS NOT NULL
                   AND b.classification<>'INTERNAL_TRANSFER' AND ba.currency='KRW'
                   AND NOT EXISTS (SELECT 1 FROM accounting_bank_transactions linked WHERE linked.review_invoice_id=i.id)
                   AND NOT EXISTS (SELECT 1 FROM accounting_tax_invoices c WHERE c.original_id=i.id AND c.status='ISSUED' AND c.deleted_at IS NULL)
@@ -173,6 +173,10 @@ public class CounterpartyLedgerService {
                 SELECT -b.id,DATE(b.trans_at),o.counterparty,o.description,'PAYMENT',b.withdraw_amount,0,NULL
                 FROM accounting_bank_transactions b JOIN accounting_original_ledger o ON o.id=b.original_ledger_id
                 WHERE o.kind='PURCHASE'
+                UNION ALL
+                SELECT -b.id,DATE(b.trans_at),b.receipt_party,b.description,'RECEIPT',b.deposit_amount,0,NULL
+                FROM accounting_bank_transactions b
+                WHERE b.reviewed_without_plan=TRUE AND b.receipt_party IS NOT NULL AND b.review_invoice_id IS NULL
                 UNION ALL
                 SELECT -b.id,DATE(b.trans_at),i.customer_name,i.description,'RECEIPT',b.deposit_amount,0,NULL
                 FROM standalone_receipts b JOIN standalone_invoices i ON i.id=b.invoice_id
