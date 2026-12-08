@@ -1,5 +1,6 @@
 package com.pentaworks.intranet.auth;
 
+import com.pentaworks.intranet.config.PersistentSessionConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -44,7 +45,10 @@ public class AuthController {
         Authentication authentication = authenticationManager.authenticate(
             UsernamePasswordAuthenticationToken.unauthenticated(body.loginId(), body.password()));
         if (request.getSession(false) != null) request.changeSessionId();
-        request.getSession(true).setAttribute("accountHash", jdbc.queryForObject("SELECT password_hash FROM users WHERE login_id=?", String.class, body.loginId()));
+        var session = request.getSession(true);
+        session.setMaxInactiveInterval(body.rememberMe() ? PersistentSessionConfig.MONTH : PersistentSessionConfig.DAY);
+        request.setAttribute("persistentLogin", body.rememberMe());
+        session.setAttribute("accountHash", jdbc.queryForObject("SELECT password_hash FROM users WHERE login_id=?", String.class, body.loginId()));
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);
@@ -70,5 +74,5 @@ public class AuthController {
         return jdbc.queryForMap("SELECT id, login_id, name, role FROM users WHERE login_id = ?", authentication.getName());
     }
 
-    public record LoginRequest(@NotBlank String loginId, @NotBlank String password) {}
+    public record LoginRequest(@NotBlank String loginId, @NotBlank String password, boolean rememberMe) {}
 }

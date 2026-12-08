@@ -12,6 +12,7 @@ export default function LoginPage() {
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("Password123!!");
   const [error, setError] = useState("");
+  const [rememberMe, setRememberMe] = useState(false);
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -25,7 +26,7 @@ export default function LoginPage() {
   async function submit(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError("");
     try {
-      await api("/auth/login", { method: "POST", body: JSON.stringify({ loginId, password }) });
+      await api("/auth/login", { method: "POST", body: JSON.stringify({ loginId, password, rememberMe }) });
       router.replace("/");
     } catch (reason) { setBusy(false); setError(reason instanceof Error ? reason.message : "로그인에 실패했습니다."); }
   }
@@ -45,6 +46,10 @@ export default function LoginPage() {
           <input id="login-password" name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           <button type="button" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "비밀번호 숨기기" : "비밀번호 표시"} aria-pressed={showPassword}>{showPassword ? <EyeOff aria-hidden /> : <Eye aria-hidden />}</button>
         </div>
+        <label style={{display:"flex", alignItems:"center", gap:8}}>
+          <input type="checkbox" style={{width:16,height:16,padding:0}} checked={rememberMe} onChange={e => setRememberMe(e.target.checked)} />
+          로그인 유지 (30일 · 개인 기기에서만 사용)
+        </label>
         {error && <div className="signin-error" role="alert">{error}</div>}
         <button className="signin-submit" disabled={busy || !loginId || !password}>{busy ? <><ButtonSpinner /> 로그인 중…</> : "로그인"}</button>
       </form>

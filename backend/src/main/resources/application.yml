@@ -3,7 +3,7 @@ server:
   forward-headers-strategy: framework
   servlet:
     session:
-      timeout: 12h
+      timeout: 24h
       cookie:
         name: PENTA_SESSION
         http-only: true
@@ -12,7 +12,7 @@ server:
 
 spring:
   session:
-    timeout: 12h
+    timeout: 24h
     jdbc:
       initialize-schema: never
       table-name: SPRING_SESSION

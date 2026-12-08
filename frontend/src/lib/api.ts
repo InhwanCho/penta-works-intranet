@@ -57,8 +57,15 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
     throw new Error("서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.");
   }
   if (response.status === 401 && typeof window !== "undefined" && path !== "/auth/login") {
-    getQueryClient().clear();
-    if (window.location.pathname !== "/login") window.location.href = "/login";
+    const check = await fetchWithTimeout(API_BASE + "/auth/me", {
+      credentials: "include", cache: "no-store",
+    }, 10_000).catch(() => null);
+    if (check?.status === 401 && window.location.pathname !== "/login") {
+      getQueryClient().clear();
+      window.location.href = "/login";
+    } else if (check?.ok && path === "/auth/me") {
+      return await check.json() as T;
+    }
   }
   if (!response.ok) {
     throw Object.assign(new Error(await responseError(response)), { status: response.status });

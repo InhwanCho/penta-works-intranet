@@ -24,6 +24,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration
+@org.springframework.context.annotation.Import(PersistentSessionConfig.class)
 public class SecurityConfig {
     @Bean
     PasswordEncoder passwordEncoder() {
@@ -51,7 +52,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http,
+    SecurityFilterChain securityFilterChain(HttpSecurity http, org.springframework.session.web.http.CookieSerializer cookies,
         org.springframework.jdbc.core.JdbcTemplate jdbc,
         @Value("${app.integrations.mreyes.api-key:}") String mreyesApiKey) throws Exception {
         CookieCsrfTokenRepository csrf = CookieCsrfTokenRepository.withHttpOnlyFalse();
@@ -65,7 +66,7 @@ public class SecurityConfig {
             .cors(cors -> {})
             .csrf(config -> config.csrfTokenRepository(csrf).csrfTokenRequestHandler(csrfHandler))
             .addFilterBefore(new MreyesApiKeyFilter(mreyesApiKey), UsernamePasswordAuthenticationFilter.class)
-            .addFilterBefore(new com.pentaworks.intranet.auth.AccountStateFilter(jdbc), UsernamePasswordAuthenticationFilter.class)
+            .addFilterBefore(new com.pentaworks.intranet.auth.AccountStateFilter(jdbc, cookies), UsernamePasswordAuthenticationFilter.class)
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/actuator/health", "/api/v1/auth/csrf", "/api/v1/auth/login").permitAll()
                 .requestMatchers("/api/v1/schedules", "/api/v1/schedules/**",

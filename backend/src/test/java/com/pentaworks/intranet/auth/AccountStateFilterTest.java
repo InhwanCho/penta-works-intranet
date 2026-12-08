@@ -20,9 +20,14 @@ class AccountStateFilterTest {
         when(jdbc.queryForList("SELECT password_hash,role,active FROM users WHERE login_id=?","qa")).thenReturn(List.of(Map.of("password_hash","new-hash","role",currentRole,"active",active)));
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("qa",null,AuthorityUtils.createAuthorityList("ROLE_ADMIN")));
         var request = new MockHttpServletRequest(); request.getSession().setAttribute("accountHash",storedHash);
+        request.getSession().setMaxInactiveInterval(2592000);
         var response = new MockHttpServletResponse();
-        new AccountStateFilter(jdbc).doFilter(request,response,(req,res) -> res.getWriter().write("ok"));
+        new AccountStateFilter(jdbc, new org.springframework.session.web.http.DefaultCookieSerializer()).doFilter(request,response,(req,res) -> res.getWriter().write("ok"));
         return response;
+    }
+    @Test void renewOnlyValidPersistentSessions() throws Exception {
+        assertTrue(run(true,"new-hash","USER").getHeader("Set-Cookie").contains("Max-Age=2592000"));
+        assertNull(run(false,"new-hash","USER").getHeader("Set-Cookie"));
     }
     @Test void disabledAccountIsRejected() throws Exception { assertEquals(401,run(false,"new-hash","USER").getStatus()); }
     @Test void changedPasswordRejectsExistingSession() throws Exception { assertEquals(401,run(true,"old-hash","USER").getStatus()); }

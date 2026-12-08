@@ -1,5 +1,7 @@
 package com.pentaworks.intranet.auth;
 
+import org.springframework.session.web.http.CookieSerializer;
+import static com.pentaworks.intranet.config.PersistentSessionConfig.*;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -14,7 +16,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /** Existing sessions must respect account deactivation, password reset and role changes. */
 public class AccountStateFilter extends OncePerRequestFilter {
     private final JdbcTemplate jdbc;
-    public AccountStateFilter(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    private final CookieSerializer cookies;
+    public AccountStateFilter(JdbcTemplate jdbc, CookieSerializer cookies) { this.jdbc = jdbc; this.cookies = cookies; }
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.isAuthenticated() && request.getSession(false) != null && auth.getAuthorities().stream().noneMatch(a -> a.getAuthority().equals("ROLE_MREYES_INTEGRATION"))) {
@@ -26,6 +29,15 @@ public class AccountStateFilter extends OncePerRequestFilter {
                 session.invalidate(); SecurityContextHolder.clearContext();
                 response.setStatus(401); response.setContentType("application/json;charset=UTF-8");
                 response.getWriter().write("{\"message\":\"계정 상태가 변경되었습니다. 다시 로그인해주세요.\"}"); return;
+            }
+            if (session.getMaxInactiveInterval() == MONTH) {
+                if (!request.getRequestURI().matches(".*/auth/(login|logout)$")) {
+                    var value = new CookieSerializer.CookieValue(request, response, session.getId());
+                    value.setCookieMaxAge(MONTH);
+                    cookies.writeCookieValue(value);
+                }
+            } else if (session.getMaxInactiveInterval() == 43200) {
+                session.setMaxInactiveInterval(DAY);
             }
             session.setAttribute("accountHash", rows.get(0).get("password_hash"));
             var context = SecurityContextHolder.createEmptyContext();
