@@ -584,7 +584,7 @@ function InvoiceEditor({ invoice, settings, busy, act, onSaved, onIssued, onIssu
   const scheduleMode=mode==="scheduled";
   const immediate=mode==="immediate";
   const [scheduleTime,setScheduleTime]=useState("02:00");
-  const [scheduleDate, setScheduleDate] = useState(earliestInvoiceScheduleDate);
+  const [scheduleDate, setScheduleDate] = useState(() => invoice?.scheduled_date?.slice(0,10) || earliestInvoiceScheduleDate());
   const modePicker=<div className="tax-issue-mode"><RadioField label="발급 방식" value={mode} onChange={setMode}
     options={[{value:"normal",label:"일반 발급",disabled:busy},{value:"immediate",label:"국세청 즉시 전송",disabled:busy},{value:"scheduled",label:"예약 발급",disabled:busy}]} /></div>;
   const [review, setReview] = useState(false);
@@ -672,7 +672,11 @@ function InvoiceEditor({ invoice, settings, busy, act, onSaved, onIssued, onIssu
         <SectionHead title="발행 옵션" action={<span className="tax-required-note"><RequiredMark /> 발급 시 필수 항목</span>} />
         <IssueTimingHelp />
         <div className="tax-option-top tax-issue-fields">
-          <label className="tax-labeled tax-write-date"><span>작성일자 <RequiredMark /></span><input type="date" aria-label="작성일자" required max={koreaToday()} value={document.writeDate} onChange={e => changeWriteDate(e.target.value)} /></label>
+          <label className="tax-labeled tax-write-date"><span>{scheduleMode ? "예약 발급일자" : "작성일자"} <RequiredMark /></span>
+            {scheduleMode ? <input type="date" aria-label="예약 발급일자" required min={earliestInvoiceScheduleDate()} value={scheduleDate}
+              disabled={invoice?.status==="SCHEDULED"} onChange={e=>setScheduleDate(e.target.value)} />
+              : <input type="date" aria-label="작성일자" required max={koreaToday()} value={document.writeDate} onChange={e=>changeWriteDate(e.target.value)} />}
+          </label>
           <div className="tax-labeled"><span>거래처 <span className="tax-required">*</span></span><button className="tax-client-trigger" type="button" onClick={() => setPicker(true)}><span className={document.customer.corpName ? "" : "placeholder"}>{document.customer.corpName || "사업자번호로 거래처 검색"}</span><Search size={16} /></button></div>
         </div>
         {invoice?.status==="SCHEDULED" ? <p>발급 방식　예약 발급</p> : modePicker}
@@ -717,7 +721,7 @@ function InvoiceEditor({ invoice, settings, busy, act, onSaved, onIssued, onIssu
         (scheduleMode ? "예약한 일시에 일반 발급합니다." : "지금 일반 발급합니다.")+" 국세청에는 발급 다음 영업일 오후 2시부터 순차 전송합니다."}</p>
       {scheduleMode && <div><label>예약 발급일 <input type="date" min={earliestInvoiceScheduleDate()} value={scheduleDate} onChange={e => setScheduleDate(e.target.value)} /></label>
         <label>발급 시간 (한국시간)<input type="time" value={scheduleTime} onChange={e=>setScheduleTime(e.target.value)} /></label><p>내일부터 예약할 수 있습니다. 예약 발급에는 즉시 전송이 적용되지 않습니다.</p></div>}
-      {error && <p className="error" role="alert">{error}</p>}<p><strong>{issuer.corpName}</strong> → <strong>{document.customer.corpName}</strong></p><p>{document.writeDate} · {document.purposeType === 1 ? "영수" : "청구"} · {invoiceMoney(totals.total)}</p><p>공급받는자 이메일: {document.customer.email || "미입력"}</p>
+      {error && <p className="error" role="alert">{error}</p>}<p><strong>{issuer.corpName}</strong> → <strong>{document.customer.corpName}</strong></p><p>계산서 작성일자 {document.writeDate} · {document.purposeType === 1 ? "영수" : "청구"} · {invoiceMoney(totals.total)}</p><p>공급받는자 이메일: {document.customer.email || "미입력"}</p>
     </Modal>}
   </form>;
 }

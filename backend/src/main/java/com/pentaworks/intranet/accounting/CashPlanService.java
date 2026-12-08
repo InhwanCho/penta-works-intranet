@@ -32,7 +32,7 @@ public class CashPlanService {
         """;
     private static final String SELECT = """
         SELECT e.id,e.entry_group_key,e.title,e.direction,e.amount,e.planned_date,e.planned_bank_account_id account_id,
-        e.memo,e.status,e.version,p.original_date,p.original_amount,p.counterparty_name,p.category_name,p.certainty,
+        e.memo,e.status,e.version,p.original_date,p.contract_end_date,p.original_amount,p.counterparty_name,p.category_name,p.certainty,
         p.card_issuer,p.billing_month,p.execution_confirmed,p.execution_reviewed,p.match_keywords,p.match_days,p.review_note,p.reviewed_at,p.reviewed_by,a.alias account_name,%s settled,CASE WHEN p.execution_confirmed THEN 0 ELSE GREATEST(0,e.amount-%s) END remaining
         FROM accounting_ledger_entries e JOIN accounting_cash_plans p ON e.id=p.ledger_entry_id
         LEFT JOIN accounting_bank_accounts a ON a.id=e.planned_bank_account_id

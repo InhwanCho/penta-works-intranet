@@ -339,6 +339,7 @@ export function PlanEditor({ plan, bill, date, accounts, onSaved }: { plan: Cash
       {form.direction === "OUT" && <label className="cash-check"><input type="checkbox" checked={form.amountPending}
         disabled={!!plan && Number(plan.settled) > 0} onChange={e => { field("amountPending", e.target.checked); if (e.target.checked) field("certainty", "ESTIMATED"); }} />금액 미정</label>}
     </div>
+    {plan?.contract_end_date && <p>계약 종료일　<strong>{plan.contract_end_date}</strong></p>}
     {!bill && <div className="wide"><PlanScheduleFields value={form} single={!!plan} onChange={schedule => setForm(current => ({ ...current, ...schedule }))} /></div>}
     {bill && <PlanChoice label="카드사" value={form.cardIssuer} options={[["BC", "BC카드"], ["HANA", "하나카드"]]} onChange={v => { field("cardIssuer", v); field("direction", "OUT"); }} />}
     <PlanChoice label="입출금 계좌" value={form.accountId} options={[["", form.cardIssuer ? "선택" : "미지정"], ...eligibleAccounts.map(a => [String(a.id), a.alias] as [string, string])]} onChange={v => field("accountId", v)} />
