@@ -55,7 +55,8 @@ export function TaxInvoices() {
   const mailEnabled=!!(isDetail && selected && selected!=="new" && selected.environment!=="hometax" &&
     ["ISSUED","CANCELLED","SENDING","UNKNOWN"].includes(selected.status));
   const mail=useApiQuery<MailHistory>(pathname+"/emails",mailEnabled);
-  const providerMail=useApiQuery<{opened:string; rows:{seq:string;type:string;date:string;memo:string}[]}>(pathname+"/emails/provider",mailEnabled);
+  const hasResentEmail = mailEnabled && mail.data?.rows.some(row => row.result === "ACCEPTED" || row.result === "UNKNOWN") === true;
+  const providerMail=useApiQuery<{opened:string; rows:{seq:string;type:string;date:string;memo:string}[]}>(pathname+"/emails/provider",hasResentEmail);
   const [recipient,setRecipient]=useState<{id:number;email:string}|null>(null);
   const autoSyncPath = useRef("");
   const [syncingPath, setSyncingPath] = useState("");
@@ -205,7 +206,7 @@ export function TaxInvoices() {
                     ? {tone:"success",text:email+" 재발송 요청을 바로빌이 접수했습니다."}
                     : {tone:"warning",text:response.result==="FAILED"?"바로빌이 발송을 거절했습니다. 이력에서 코드를 확인해주세요.":"발송 결과가 불분명합니다. 다시 보내기 전에 바로빌 이력을 확인해주세요."});
                 } finally {
-                  await Promise.all([detail.refetch(),mail.refetch(),providerMail.refetch()]);
+                  await Promise.all([detail.refetch(),mail.refetch()]);
                 }
               });
             }}>재발송</button>
@@ -218,10 +219,11 @@ export function TaxInvoices() {
           <p>기존 계산서를 이메일로만 보냅니다. 원본과 거래처 기본정보는 변경되지 않으며 국세청에 다시 전송되지 않습니다.</p>
           {error && <p role="alert">{error} 다시 보내기 전에 재발송 이력을 확인해주세요.</p>}
         </Modal>}
-      {mailEnabled && <section className="invoice-mail-history">
+      {hasResentEmail && <section className="invoice-mail-history" aria-busy={providerMail.isFetching}>
         <div className="tax-section-head"><h3>바로빌 이메일 발송 이력</h3>
           <button type="button" disabled={providerMail.isFetching} onClick={()=>void providerMail.refetch()}> {providerMail.isFetching?"조회 중":"새로 조회"} </button>
         </div>
+        {providerMail.isFetching && <AccountingLoader label="바로빌 이메일 발송 이력을 불러오는 중" />}
         {providerMail.isError && <p role="alert">{providerMail.error.message}</p>}
         {providerMail.data && <>
           <p>계산서 이메일 개봉 상태　<strong>{providerMail.data.opened==="1"?"개봉":providerMail.data.opened==="0"?"미개봉":"미확인"}</strong></p>
