@@ -89,15 +89,26 @@ html[data-theme] .office-frame .accounting-office :is(.cash-text-button,.tax-row
 /* Calendar keeps the same flat borders and compact labels as the transaction lists. */
 .office-frame .accounting-office .cash-calendar { border:1px solid var(--line); border-radius:0; }
 .office-frame .accounting-office .cash-weekdays { background:var(--bg); color:var(--muted); }
-html[data-theme] .office-frame .accounting-office .cash-date-grid>button { display:flex; border:0; border-right:1px solid var(--line); border-bottom:1px solid var(--line); border-radius:0; min-height:112px; padding:10px; align-items:stretch; }
+html[data-theme] .office-frame .accounting-office .cash-date-grid>button {
+  display:grid; grid-row:span 3; grid-template-rows:subgrid;
+  border:0; border-right:1px solid var(--line); border-bottom:1px solid var(--line); border-radius:0;
+  min-width:0; min-height:112px; padding:10px; align-items:stretch; white-space:normal;
+}
+html[data-theme] .office-frame .accounting-office .cash-date-grid[data-single-bank]>button { grid-row:span 2; }
 html[data-theme] .office-frame .accounting-office .cash-date-grid>button.selected { background:var(--accent-soft); box-shadow:inset 0 0 0 1px var(--accent); }
 .office-frame .accounting-office .cash-date-grid>button.outside { background:var(--bg); color:var(--muted); }
-.office-frame .accounting-office .cash-day-number { font-size:12px; }
-.cash-calendar.month .cash-date-grid > button { min-width:0; overflow-wrap:anywhere; white-space:normal; }
+.office-frame .accounting-office .cash-day-number {
+  align-items:center; flex-wrap:wrap; gap:4px; margin:0; font-size:17px; font-weight:700; line-height:1.2;
+}
+.cash-date-grid > button[aria-current="date"] .cash-day-number time {
+  color:var(--ink); background:var(--accent-soft); border:1px solid var(--accent);
+  border-radius:4px; padding:3px 6px;
+}
+html.large-text .office-frame .accounting-office .cash-day-number { font-size:25px; }
+html.large-text .office-frame .accounting-office .cash-day-number small { font-size:14px; }
 @media (max-width:880px) {
-  .cash-calendar.month .cash-weekdays span { padding:6px 2px; }
-  html[data-theme] .office-frame .accounting-office .cash-calendar.month .cash-date-grid > button { padding:5px 3px; gap:3px; }
-  .cash-calendar.month .cash-day-number { flex-wrap:wrap; margin-bottom:3px; }
+  .office-frame .accounting-office .cash-calendar.month { min-width:650px; }
+  .office-frame .accounting-office .cash-calendar-swipe { touch-action:pan-x pan-y pinch-zoom; }
 }
 .office-frame .accounting-office .cash-day-detail { margin-top:18px; border:0; padding:0; }
 /* Invoice document, dialogs and form labels share the office palette. */
@@ -159,8 +170,15 @@ html[data-theme] .office-frame :is(input,select,textarea):focus { border-color:v
 .cash-plan-tracks { display:grid; gap:16px; min-width:0; }
 .cash-plan-tracks h3 { margin:0; padding:10px 12px; font-size:13px; background:var(--bg); border:1px solid var(--line); }
 .cash-plan-tracks h3 small { margin-left:8px; font-weight:400; color:var(--muted); }
-.cash-calendar-track { display:flex; flex-direction:column; gap:3px; padding:6px 0; border-top:1px solid var(--line); min-height:32px; }
-.cash-calendar-track b { font-weight:500; color:var(--accent); font-size:11px; }
+.cash-calendar-track {
+  display:flex; flex-direction:column; gap:4px; padding:7px 0 4px; border-top:1px solid var(--line);
+  min-width:0; font-size:12px; line-height:1.45; overflow-wrap:anywhere;
+}
+.cash-calendar-track b { font-weight:700; color:var(--ink); }
+.cash-calendar-balance { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 6px; margin-top:auto; padding-top:5px; color:var(--muted); }
+.cash-calendar-balance strong { color:var(--ink); font-weight:700; }
+.cash-calendar-balance[data-negative] strong { color:var(--danger,#c2413b); }
+html.large-text .cash-calendar-track { font-size:14px; }
 .tax-customer-search { display:flex; gap:8px; margin-bottom:12px; }
 .tax-customer-search input { flex:1; min-width:0; }
 .tax-picker-table small { display:block; margin-top:4px; color:var(--muted); }

@@ -4,8 +4,8 @@ import test from 'node:test';
 import ts from 'typescript';
 
 const source = readFileSync(new URL('../src/lib/cash-planning.ts', import.meta.url), 'utf8');
-const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText;
-const { cashTotals, monthBounds } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
+const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2017 } }).outputText;
+const { cashTotals, monthBounds, projectCashBalances } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
 test('cash net includes only remaining plans, counts card bills once and excludes transfer principal', () => {
   const plans = [
     { direction: 'IN', remaining: 400, status: 'ACTIVE' },
@@ -21,6 +21,25 @@ test('empty day is zero and month bounds include leap day and year end', () => {
   assert.equal(cashTotals([], []).net, 0);
   assert.equal(monthBounds('2028-02').to, '2028-02-29');
   assert.equal(monthBounds('2026-12').to, '2026-12-31');
+});
+
+test('bank forecasts add only remaining plans to closing snapshots and carry prior forecast days forward', () => {
+  const dates = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'];
+  const balances = dates.flatMap((date, index) => [
+    { date, account_id: 1, balance: 1000 + index * 100 },
+    { date, account_id: 2, balance: index === 2 ? null : 200 },
+    { date, account_id: 3, balance: 5000 },
+  ]);
+  const plans = [
+    { planned_date: dates[0], direction: 'OUT', remaining: 10000, status: 'PLANNED' },
+    { planned_date: dates[1], direction: 'IN', remaining: 100, status: 'PLANNED' },
+    { planned_date: dates[1], direction: 'OUT', remaining: 1800, status: 'PLANNED', card_issuer: 'BC' },
+    { planned_date: dates[2], direction: 'OUT', remaining: 100, status: 'PLANNED' },
+    { planned_date: dates[3], direction: 'OUT', remaining: 6000, status: 'VOID' },
+    { planned_date: dates[3], direction: 'OUT', remaining: 6000, status: 'PLANNED', execution_confirmed: true },
+  ];
+  assert.deepEqual([...projectCashBalances(balances, [1, 2], plans, dates[1], 0).values()], [1200, -400, null, -300]);
+  assert.equal(projectCashBalances(balances.slice(9), [1, 2], [], dates[1], -500).get(dates[3]), 1000);
 });
 
 test('positive cash net includes plus sign, zero and negative remain unambiguous', async () => {

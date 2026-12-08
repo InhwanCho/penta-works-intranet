@@ -16,7 +16,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, CreditCard, Plus, RefreshCw, S
 import { api, request } from "@/lib/api";
 import { apiKey, staleTime } from "@/lib/query-client";
 import { useApiQuery } from "@/lib/use-api-query";
-import { accountTrack, planTrack, bankTracks, cashTotals, signedCashMoney, cashMoney as money, isOpenPlan, hasPendingAmount, needsIncomeCheck, monthBounds, planStatus, seoulToday, shiftDate, shiftMonth, type UndatedPlan, type CashAccount, type CashData, type CashDay, type CashPlan } from "@/lib/cash-planning";
+import { accountTrack, planTrack, bankTracks, cashTotals, projectCashBalances, cashMoney as money, isOpenPlan, hasPendingAmount, needsIncomeCheck, monthBounds, planStatus, seoulToday, shiftDate, shiftMonth, type UndatedPlan, type CashAccount, type CashData, type CashDay, type CashBalance, type CashForecastCarry, type CashPlan } from "@/lib/cash-planning";
 import { minute } from "@/lib/accounting-format";
 
 type View = "overview" | "calendar" | "plans" | "bills";
@@ -77,7 +77,7 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
     monthPlans,
   ), [days, monthPlans, bounds.from, bounds.to]);
   const open = useMemo(() => view === "overview" ? monthPlans.filter(isOpenPlan) : [], [monthPlans, view]);
-  const reviewPlans = useMemo(() => [...earlier, ...monthPlans], [earlier, monthPlans]);
+  const reviewPlans = useMemo(() => [...earlier, ...monthPlans].filter(p => view !== "overview" || !p.planned_date.startsWith("2026-10-")), [earlier, monthPlans, view]);
   const dueInMonth = useMemo(() => view === "overview" ? reviewPlans.filter(p => isOpenPlan(p) && shiftDate(p.planned_date, p.match_days ?? 7) < today) : [], [reviewPlans, view, today]);
   const incomeAttention = useMemo(() => view === "overview" || view === "plans" ? reviewPlans.filter(p => needsIncomeCheck(p, today)) : [], [reviewPlans, view, today]);
   const listFilter = useCallback((p: CashPlan) => {
@@ -137,13 +137,13 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
       </div>
 
       {(view === "calendar" || view === "overview") && <section className="cash-panel cash-calendar-panel"><div className="cash-panel-heading"><div><h2>{view === "overview" ? "이번 달 자금흐름" : "자금 일정"}</h2></div><div className="cash-segment" aria-label="달력 보기">{(["month", "week"] as const).map(m => <button key={m} aria-pressed={mode === m} className={mode === m ? "selected" : ""} onClick={() => setMode(m)}>{m === "month" ? "월간" : "주간"}</button>)}</div></div><CashCalendar accounts={accounts} start={gridStart} month={month} selected={selected} setSelected={selectWeekDate}
-        onOpenDate={openDate} onMoveMonth={move} monthDirection={monthDirection} ready={ready} loading={data.isPending} mode={mode} plans={plans} days={days} />
+        onOpenDate={openDate} onMoveMonth={move} monthDirection={monthDirection} ready={ready} loading={data.isPending} mode={mode} plans={plans} days={days}
+        balances={data.data?.balances} forecastCarry={data.data?.forecastCarry} track={track} account={account} />
         {view === "overview" && ready && <dl className="cash-calendar-totals" aria-label={month + " 자금흐름 합계"}>
           <div><dt>실제 입금 합계</dt><dd>{money(monthTotals.income)}</dd></div>
           <div><dt>실제 출금 합계</dt><dd>{money(monthTotals.expense)}</dd></div>
           <div><dt>남은 입금 계획</dt><dd>{money(monthTotals.plannedIn)}</dd></div>
           <div><dt>남은 출금 계획</dt><dd>{money(monthTotals.plannedOut + monthTotals.cardOut)}</dd></div>
-          <div><dt>순자금흐름 · 계획 포함</dt><dd>{signedCashMoney(monthTotals.net)}</dd></div>
         </dl>}
 
       </section>}
@@ -156,7 +156,7 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
         })}</div>
         {open.some(p => !planTrack(p, accounts)) && <p className="cash-guidance">은행 미지정 계획 {open.filter(p => !planTrack(p, accounts)).length}건은 은행별 합계에서 제외됩니다. 계획에서 입출금 계좌를 지정해주세요.</p>}
         <section className="cash-panel"><div className="cash-panel-heading"><h2>계좌별 잔액</h2><Link href="/accounting/banks">은행거래 보기 →</Link></div><div className="cash-table-scroll cash-account-scroll"><table className="cash-table cash-account-table"><thead><tr><th>계좌명</th><th>계좌번호</th><th className="number">잔액</th><th>잔액 기준</th></tr></thead><tbody>{accounts.filter(a => (!account || String(a.id) === account) && (!track || accountTrack(a) === track)).map(a => <tr key={a.id}><td>{a.alias}</td><td>{a.account_num_masked}</td><td className="number"><strong>{money(a.balance)}</strong></td><td>{minute(a.balance_at)}{a.last_sync_error && <small className="cash-error">수집 확인 필요 · {a.last_sync_error}</small>}</td></tr>)}</tbody></table>{!accounts.length && <div className="cash-empty">연결된 계좌가 없습니다. 은행거래에서 계좌 목록을 불러오세요.</div>}</div></section>
-        <section className="cash-panel" id="cash-priority-plans"><div className="cash-panel-heading"><h2>먼저 확인할 계획</h2><Link href="/accounting/plans">입출금 계획으로 →</Link></div><BankPlanTables accounts={accounts} plans={[...incomeAttention, ...dueInMonth.filter(p => p.direction !== "IN"), ...open.filter(p => p.planned_date >= today && !needsIncomeCheck(p, today))].slice(0, 5)} onEdit={setEditor} empty={partialHistory ? "현재 조회한 계획 중 확인할 항목이 없습니다." : "기한이 지났거나 처리가 필요한 계획이 없습니다."} />{historyControls}</section>
+        <section className="cash-panel" id="cash-priority-plans"><div className="cash-panel-heading"><h2>먼저 확인할 계획</h2><Link href="/accounting/plans">입출금 계획으로 →</Link></div><BankPlanTables accounts={accounts} plans={[...incomeAttention, ...dueInMonth.filter(p => p.direction !== "IN"), ...open.filter(p => p.planned_date >= today && !p.planned_date.startsWith("2026-10-") && !needsIncomeCheck(p, today))].slice(0, 5)} onEdit={setEditor} empty={partialHistory ? "현재 조회한 계획 중 확인할 항목이 없습니다." : "기한이 지났거나 처리가 필요한 계획이 없습니다."} />{historyControls}</section>
       </>}
       {(view === "plans" || view === "bills") && <>
         {view === "bills" && <div className="cash-guidance"><CreditCard /><div><strong>사용내역과 결제예정액은 따로 관리합니다.</strong><p>청구서를 확인한 금액만 ‘확정’으로 등록하세요. 승인내역 합계는 자동으로 청구액이 되지 않습니다. 카드사별 결제월 합계로 등록하며, 은행 출금 내역을 확인하면 중복 집계하지 않습니다.</p></div><Link href="/accounting/cards/upload">사용내역 업로드 →</Link></div>}
@@ -211,10 +211,11 @@ function PlanTable({ plans, onEdit, empty, directionFilter }: { directionFilter?
     </td><td title={p.account_name || undefined}>{directionFilter ? p.account_name?.match(/기업은행|하나은행/)?.[0] || p.account_name || "미지정" : p.account_name || "미지정"}</td><td className="number">{hasPendingAmount(p) ? "금액 미정" : money(p.amount)}</td><td className="number">{Number(p.settled) > 0 ? money(p.settled) : directionFilter ? "—" : "아직 없음"}</td><td><div className="cash-actions cash-plan-actions"><button onClick={() => onEdit(p)}>{directionFilter ? "수정" : "계획 수정"}</button></div></td></tr>)}</tbody></table></div>;
 }
 
-const CashCalendar = memo(function CashCalendar({ accounts, start, month, selected, setSelected, onOpenDate, onMoveMonth, monthDirection, ready, loading, mode, plans, days }: {
+const CashCalendar = memo(function CashCalendar({ accounts, start, month, selected, setSelected, onOpenDate, onMoveMonth, monthDirection, ready, loading, mode, plans, days, balances, forecastCarry, track, account }: {
   accounts: CashAccount[]; start: string; month: string; selected: string; setSelected: (d: string) => void;
   onOpenDate: (d: string) => void; onMoveMonth: (direction: number) => void; monthDirection: number;
-  ready: boolean; loading: boolean; mode: "month" | "week"; plans: CashPlan[]; days: CashDay[];
+  ready: boolean; loading: boolean; mode: "month" | "week"; plans: CashPlan[]; days: CashDay[]; balances?: CashBalance[]; forecastCarry?: CashForecastCarry[];
+  track: string; account: string;
 }) {
   const gesture = useRef<{ id: number; x: number; y: number; dragging: boolean } | null>(null);
   const dragged = useRef(false);
@@ -222,6 +223,8 @@ const CashCalendar = memo(function CashCalendar({ accounts, start, month, select
   function startDrag(event: PointerEvent<HTMLDivElement>) {
     if (!event.isPrimary || event.button !== 0) return;
     dragged.current = false;
+    const scroll = event.currentTarget.parentElement;
+    if (scroll && scroll.scrollWidth > scroll.clientWidth) return;
     gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: false };
   }
 
@@ -259,10 +262,21 @@ const CashCalendar = memo(function CashCalendar({ accounts, start, month, select
   const today = seoulToday();
   const weekStart = shiftDate(selected, -(new Date(`${selected}T12:00:00Z`).getUTCDay() + 6) % 7);
   const dates = Array.from({ length: mode === "month" ? 42 : 7 }, (_, i) => shiftDate(mode === "month" ? start : weekStart, i));
-  const indexed = useMemo(() => {
-    return { actual: groupByDate(days, d => d.date), pending: groupByDate(plans.filter(isOpenPlan), p => p.planned_date) };
-  }, [days, plans]);
-  return <><div className="cash-calendar-legend"><span>실제 거래</span><span>예정: 아직 확인하지 않은 예정액</span><span>순 = 실적 입금 − 출금 + 잔여 입금예정 − 출금예정(카드 포함), 내부이체 제외</span>{mode === "week" && <div className="cash-actions"><button aria-label="이전 주" onClick={() => setSelected(shiftDate(selected, -7))}><ChevronLeft /></button><button aria-label="다음 주" onClick={() => setSelected(shiftDate(selected, 7))}><ChevronRight /></button></div>}</div><div className={`cash-calendar-scroll ${mode === "month" ? "cash-calendar-swipe" : ""}`} aria-busy={loading}>
+  const banks = useMemo(() => bankTracks.filter(bank => !track || bank.id === track).map(bank => {
+    const accountIds = accounts.filter(a => (!account || String(a.id) === account) && accountTrack(a) === bank.id).map(a => a.id);
+    const bankPlans = plans.filter(p => planTrack(p, accounts) === bank.id);
+    const carry = (forecastCarry ?? []).filter(p =>
+      (!account || String(p.account_id) === account) && planTrack(p, accounts) === bank.id,
+    ).reduce((sum, p) => sum + Number(p.net), 0);
+    return {
+      ...bank,
+      actual: groupByDate(days.filter(day => accountIds.includes(day.account_id)), day => day.date),
+      pending: groupByDate(bankPlans.filter(isOpenPlan), plan => plan.planned_date),
+      projected: projectCashBalances(balances ?? [], accountIds, bankPlans, today, carry),
+    };
+  }), [accounts, account, balances, days, forecastCarry, plans, today, track]);
+
+  return <><div className="cash-calendar-legend"><span>예상 잔액은 확인 잔액에 오늘부터의 남은 예정액을 반영합니다.</span>{mode === "week" && <div className="cash-actions"><button aria-label="이전 주" onClick={() => setSelected(shiftDate(selected, -7))}><ChevronLeft /></button><button aria-label="다음 주" onClick={() => setSelected(shiftDate(selected, 7))}><ChevronRight /></button></div>}</div><div className={`cash-calendar-scroll ${mode === "month" ? "cash-calendar-swipe" : ""}`} aria-busy={loading}>
     <div className="cash-calendar-drag"
       onPointerDown={mode === "month" ? startDrag : undefined} onPointerMove={mode === "month" ? drag : undefined}
       onPointerUp={mode === "month" ? endDrag : undefined} onPointerCancel={endDrag}
@@ -275,12 +289,34 @@ const CashCalendar = memo(function CashCalendar({ accounts, start, month, select
         event.stopPropagation();
       }}>
     <div key={mode === "month" ? month : "week"} className={`cash-calendar ${mode}${mode === "month" && monthDirection ? " cash-calendar-enter" : ""}`}
-      data-direction={monthDirection < 0 ? "previous" : "next"}><div className="cash-weekdays">{["월", "화", "수", "목", "금", "토", "일"].map(d => <span key={d}>{d}</span>)}</div><div className="cash-date-grid">{dates.map(date => {
-    const actual = indexed.actual.get(date) ?? []; const pending = indexed.pending.get(date) ?? [];
-    const total = cashTotals(actual, pending);
-    const incomeToCheck = pending.filter(p => needsIncomeCheck(p, today));
-    return <button key={date} aria-label={`${date} 상세`} aria-pressed={selected === date} className={`${selected === date ? "selected" : ""} ${date.slice(0, 7) !== month ? "outside" : ""}`} aria-haspopup="dialog" disabled={!ready} onClick={() => onOpenDate(date)}><span className="cash-day-number">{Number(date.slice(8))}{date === today && <small>오늘</small>}</span>{ready && <>{bankTracks.map(t => { const a = actual.filter(d => accountTrack(accounts.find(account => account.id === d.account_id)) === t.id); const p = pending.filter(plan => planTrack(plan, accounts) === t.id); const incoming=a.reduce((s,d)=>s+Number(d.income),0), outgoing=a.reduce((s,d)=>s+Number(d.expense),0), plannedIn=p.filter(p=>p.direction==="IN").reduce((s,p)=>s+Number(p.remaining),0), plannedOut=p.filter(p=>p.direction==="OUT").reduce((s,p)=>s+Number(p.remaining),0); return <span className="cash-calendar-track" key={t.id}><b>{t.label}</b>{incoming>0 && <span>입 {money(incoming)}</span>}{outgoing>0 && <span>출 {money(outgoing)}</span>}{plannedIn>0 && <span>입 예정 {money(plannedIn)}</span>}{plannedOut>0 && <span>출 예정 {money(plannedOut)}</span>}{p.some(hasPendingAmount) && <span>금액 미정 {p.filter(hasPendingAmount).length}건</span>}</span>; })}<span className={`cash-net ${total.net < 0 ? "negative" : ""}`}>순 {signedCashMoney(total.net)}</span>{incomeToCheck.length > 0 && <span className={`cash-income-badge ${date === today ? "today" : ""}`}>{date === today ? "입금 확인" : "입금 지연"} {incomeToCheck.length}건</span>}{pending.some(p => !planTrack(p, accounts)) && <small>은행 미지정 계획 포함</small>}{actual.some(d => Number(d.transfer) !== 0) && <small>내부이체 있음</small>}{mode === "week" && pending.map(p => <span className="cash-week-item" key={p.id}>{p.title}<small>{p.counterparty_name || p.account_name}</small></span>)}</>}</button>;
-  })}</div></div></div></div></>;
+      data-direction={monthDirection < 0 ? "previous" : "next"}>
+      <div className="cash-weekdays">{["월", "화", "수", "목", "금", "토", "일"].map(d => <span key={d}>{d}</span>)}</div>
+      <div className="cash-date-grid" data-single-bank={banks.length === 1 ? true : undefined}>
+        {dates.map(date => <button key={date} aria-label={`${date} 상세`} aria-current={date === today ? "date" : undefined}
+          aria-pressed={selected === date} className={`${selected === date ? "selected" : ""} ${date.slice(0, 7) !== month ? "outside" : ""}`}
+          aria-haspopup="dialog" disabled={!ready} onClick={() => onOpenDate(date)}>
+          <span className="cash-day-number"><time dateTime={date}>{Number(date.slice(8))}</time>{date === today && <small>오늘</small>}</span>
+          {ready && banks.map(bank => {
+            const pending = bank.pending.get(date) ?? [];
+            const { income, expense, plannedIn, plannedOut, cardOut } = cashTotals(bank.actual.get(date) ?? [], pending);
+            const balance = bank.projected.get(date) ?? null;
+            const unknownAmounts = pending.filter(hasPendingAmount).length;
+            return <span className="cash-calendar-track" key={bank.id} data-bank={bank.id}>
+              <b>{bank.label}</b>
+              {income > 0 && <span>입금 {money(income)}</span>}
+              {expense > 0 && <span>출금 {money(expense)}</span>}
+              {plannedIn > 0 && <span>입금 예정 {money(plannedIn)}</span>}
+              {plannedOut + cardOut > 0 && <span>출금 예정 {money(plannedOut + cardOut)}</span>}
+              {unknownAmounts > 0 && <span>금액 미정 {unknownAmounts}건</span>}
+              <span className="cash-calendar-balance" data-negative={balance !== null && balance < 0 ? true : undefined}>
+                <span>{date < today ? "확인 잔액" : "예상 잔액"}</span>
+                <strong>{money(balance)}</strong>
+              </span>
+            </span>;
+          })}
+        </button>)}
+      </div>
+    </div></div></div></>;
 });
 
 function DayTransactions({ date, account, track, accounts }: { date: string; account: string; track: string; accounts: CashAccount[] }) {

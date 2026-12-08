@@ -65,8 +65,35 @@ public class CashPlanService {
         }
         var accounts=(view.equals("full") || view.equals("overview")) ? jdbc.queryForList("SELECT a.id,a.alias,a.bank_name,a.bank_code,a.account_num_masked,a.last_sync_at,a.last_sync_error,CASE WHEN t.id IS NULL THEN a.opening_balance ELSE t.balance_after END balance,CASE WHEN t.id IS NULL THEN a.opening_balance_at ELSE t.trans_at END balance_at FROM accounting_bank_accounts a LEFT JOIN accounting_bank_transactions t ON t.id=(SELECT t2.id FROM accounting_bank_transactions t2 WHERE t2.bank_account_id=a.id ORDER BY t2.trans_at DESC,t2.id DESC LIMIT 1) WHERE a.active=TRUE AND a.currency='KRW' ORDER BY a.id") : jdbc.queryForList("SELECT id,alias,bank_name,bank_code,account_num_masked FROM accounting_bank_accounts WHERE active=TRUE AND currency='KRW' ORDER BY id");
         var days=jdbc.queryForList("SELECT DATE(trans_at) date,bank_account_id account_id,SUM(CASE WHEN classification<>'INTERNAL_TRANSFER' THEN deposit_amount ELSE 0 END) income,SUM(CASE WHEN classification<>'INTERNAL_TRANSFER' THEN withdraw_amount ELSE transfer_fee END) expense,SUM(CASE WHEN classification='INTERNAL_TRANSFER' THEN deposit_amount-withdraw_amount+transfer_fee ELSE 0 END) transfer FROM accounting_bank_transactions WHERE trans_at>=? AND trans_at<? GROUP BY DATE(trans_at),bank_account_id ORDER BY date",from,to.plusDays(1));
-        List<Map<String,Object>> balances=(view.equals("full") || view.equals("daily")) ? jdbc.queryForList("WITH RECURSIVE dates AS (SELECT CAST(? AS DATE) day UNION ALL SELECT day+INTERVAL 1 DAY FROM dates WHERE day<CAST(? AS DATE)) SELECT dates.day date,a.id account_id,CASE WHEN t.id IS NOT NULL THEN t.balance_after WHEN a.opening_balance_at<dates.day+INTERVAL 1 DAY THEN a.opening_balance ELSE NULL END balance,CASE WHEN t.id IS NOT NULL THEN t.trans_at WHEN a.opening_balance_at<dates.day+INTERVAL 1 DAY THEN a.opening_balance_at ELSE NULL END balance_at FROM dates CROSS JOIN accounting_bank_accounts a LEFT JOIN accounting_bank_transactions t ON t.id=(SELECT t2.id FROM accounting_bank_transactions t2 WHERE t2.bank_account_id=a.id AND t2.trans_at<dates.day+INTERVAL 1 DAY ORDER BY t2.trans_at DESC,t2.id DESC LIMIT 1) WHERE a.active=TRUE AND a.currency='KRW' ORDER BY dates.day,a.id",from,to) : List.of();
-        return Map.of("plans",clean(plans),"accounts",clean(accounts),"days",clean(days),"balances",clean(balances));
+        var balances=jdbc.queryForList("""
+            WITH RECURSIVE dates AS (
+                SELECT CAST(? AS DATE) day UNION ALL
+                SELECT day+INTERVAL 1 DAY FROM dates WHERE day<CAST(? AS DATE)
+            )
+            SELECT dates.day date,a.id account_id,
+                   CASE WHEN t.id IS NOT NULL THEN t.balance_after
+                        WHEN a.opening_balance_at<dates.day+INTERVAL 1 DAY THEN a.opening_balance END balance,
+                   CASE WHEN t.id IS NOT NULL THEN t.trans_at
+                        WHEN a.opening_balance_at<dates.day+INTERVAL 1 DAY THEN a.opening_balance_at END balance_at
+            FROM dates CROSS JOIN accounting_bank_accounts a
+            LEFT JOIN accounting_bank_transactions t ON t.id=(
+                SELECT t2.id FROM accounting_bank_transactions t2
+                WHERE t2.bank_account_id=a.id AND t2.trans_at<dates.day+INTERVAL 1 DAY
+                ORDER BY t2.trans_at DESC,t2.id DESC LIMIT 1
+            )
+            WHERE a.active=TRUE AND a.currency='KRW' ORDER BY dates.day,a.id
+            """,from,to);
+        LocalDate today=LocalDate.now(ZoneId.of("Asia/Seoul"));
+        boolean calendar=view.equals("overview") || view.equals("calendar");
+        var forecastCarry=calendar && from.isAfter(today) ? jdbc.queryForList("""
+            SELECT e.planned_bank_account_id account_id,p.card_issuer,
+                   SUM(CASE WHEN e.direction='IN' THEN 1 ELSE -1 END * GREATEST(0,e.amount-%s)) net
+            FROM accounting_cash_plans p JOIN accounting_ledger_entries e ON e.id=p.ledger_entry_id
+            WHERE %s AND e.planned_date>=? AND e.planned_date<?
+            GROUP BY e.planned_bank_account_id,p.card_issuer
+            """.formatted(SETTLED,OPEN),today,from) : List.<Map<String,Object>>of();
+        return Map.of("plans",clean(plans),"accounts",clean(accounts),"days",clean(days),"balances",clean(balances),
+            "forecastCarry",clean(forecastCarry));
     }
     public List<Map<String,Object>> undatedPlans() {
         requireReady();

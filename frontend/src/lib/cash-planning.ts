@@ -3,7 +3,8 @@ export type UndatedPlan = Omit<CashPlan,"planned_date"|"original_date"> & {plann
 export type CashAccount = { id: number; alias: string; bank_name: string; bank_code?: string; account_num_masked: string; balance: number | null; balance_at: string | null; last_sync_at: string | null; last_sync_error: string | null };
 export type CashDay = { date: string; account_id: number; income: number; expense: number; transfer: number };
 export type CashBalance = { date: string; account_id: number; balance: number | null; balance_at: string | null };
-export type CashData = { plans: CashPlan[]; accounts: CashAccount[]; days: CashDay[]; balances: CashBalance[] };
+export type CashForecastCarry = Pick<CashPlan, "account_id" | "card_issuer"> & { net: number };
+export type CashData = { plans: CashPlan[]; accounts: CashAccount[]; days: CashDay[]; balances: CashBalance[]; forecastCarry?: CashForecastCarry[] };
 export const cashMoney = (v: unknown) => v == null ? "미확인" : `${Number(v).toLocaleString("ko-KR")}원`;
 export const seoulToday = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
 export function shiftDate(date: string, days: number) { const d = new Date(`${date}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); }
@@ -55,9 +56,40 @@ export function accountTrack(account?: CashAccount): BankTrack | null {
   if (["IBK", "003", "3"].includes(account.bank_code ?? "") || /기업|ibk/i.test(account.bank_name)) return "IBK";
   return null;
 }
-export function planTrack(plan: CashPlan, accounts: CashAccount[]): BankTrack | null {
+export function planTrack(plan: Pick<CashPlan, "account_id" | "card_issuer">, accounts: CashAccount[]): BankTrack | null {
   if (plan.card_issuer) return plan.card_issuer === "BC" ? "IBK" : "HANA";
   return accountTrack(accounts.find(a => a.id === plan.account_id));
+}
+
+export function projectCashBalances(
+  balances: CashBalance[], accountIds: number[], plans: CashPlan[], today: string, carry: number,
+) {
+  const selected = new Set(accountIds);
+  const byDate = new Map<string, CashBalance[]>();
+  for (const snapshot of balances) {
+    if (!selected.has(snapshot.account_id)) continue;
+    const rows = byDate.get(snapshot.date) ?? [];
+    rows.push(snapshot);
+    byDate.set(snapshot.date, rows);
+  }
+
+  const planNet = new Map<string, number>();
+  for (const plan of plans) {
+    if (!isOpenPlan(plan) || plan.planned_date < today) continue;
+    const net = Number(plan.remaining) * (plan.direction === "IN" ? 1 : -1);
+    planNet.set(plan.planned_date, (planNet.get(plan.planned_date) ?? 0) + net);
+  }
+
+  const result = new Map<string, number | null>();
+  let pending = carry;
+  for (const date of [...byDate.keys()].sort()) {
+    const rows = byDate.get(date)!;
+    if (date >= today) pending += planNet.get(date) ?? 0;
+    const known = rows.length === selected.size && rows.every(row => row.balance != null);
+    const actual = rows.reduce((sum, row) => sum + Number(row.balance), 0);
+    result.set(date, known ? actual + (date >= today ? pending : 0) : null);
+  }
+  return result;
 }
 
 export const signedCashMoney = (v: number) => `${v > 0 ? "+" : ""}${cashMoney(v)}`;

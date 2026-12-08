@@ -360,6 +360,19 @@ class AccountingDatabaseTest {
         assertEquals(new java.math.BigDecimal("300.00"),rows.get(2).get("balance"));
         assertEquals(new java.math.BigDecimal("300.00"),rows.get(3).get("balance"));
         assertNull(rows.get(4).get("balance"));
+        var overview=cash().workspace(LocalDate.of(2026,1,2),LocalDate.of(2026,1,2),false,"overview",false);
+        assertEquals(rows.get(2),((List<?>)overview.get("balances")).get(0));
+
+        var service=cash();
+        LocalDate today=LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
+        var input=new CashPlanService.PlanInput("다음 달 전망에 반영","OUT",java.math.BigDecimal.valueOf(900),
+            today.plusDays(1),account,"","","ESTIMATED","",1,false,null,null,0,UUID.randomUUID().toString());
+        service.create(input,1);
+        var forecast=service.workspace(today.plusDays(3),today.plusDays(4),false,"overview",false);
+        var carry=((List<Map<String,Object>>)forecast.get("forecastCarry")).get(0);
+        assertEquals(account,((Number)carry.get("account_id")).longValue());
+        assertEquals(-900,((Number)carry.get("net")).intValue());
+        assertTrue(((List<?>)forecast.get("plans")).isEmpty());
     }
     @Test @SuppressWarnings("unchecked") void cardCashDetailsPersistAndRejectStaleEdits() {
         long account=cashAccount();
