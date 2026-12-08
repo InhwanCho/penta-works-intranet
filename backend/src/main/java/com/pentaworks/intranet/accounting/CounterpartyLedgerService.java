@@ -232,6 +232,84 @@ public class CounterpartyLedgerService {
     public Object purchaseCandidates(long id){
         return jdbc.queryForList("SELECT b.id,DATE_FORMAT(b.trans_at,'%Y-%m-%d') date,b.description,b.withdraw_amount amount "+PURCHASE_BANK_FROM+" ORDER BY ABS(DATEDIFF(b.trans_at,l.entry_date)),b.id",id);
     }
+
+    private static final String PURCHASE_PLAN_COLUMNS = """
+        e.id,e.title,p.counterparty_name,e.amount,e.status,
+        DATE_FORMAT(e.planned_date,'%Y-%m-%d') planned_date,
+        DATE_FORMAT(p.original_date,'%Y-%m-%d') original_date,
+        a.alias account_name
+        """;
+    private static final String PURCHASE_PLAN_FROM = """
+        FROM accounting_cash_plans p JOIN accounting_ledger_entries e ON e.id=p.ledger_entry_id
+        LEFT JOIN accounting_bank_accounts a ON a.id=e.planned_bank_account_id
+        """;
+
+    public Object purchasePlans(long id,String search) {
+        var invoice = purchaseInvoice(id);
+        var linked = jdbc.queryForList("SELECT "+PURCHASE_PLAN_COLUMNS+PURCHASE_PLAN_FROM+"""
+            JOIN accounting_counterparty_ledger l ON l.purchase_cash_plan_id=e.id WHERE l.id=?
+            """,id);
+        LocalDate written = LocalDate.parse((String) invoice.get("date"));
+        LocalDate month = written.withDayOfMonth(1);
+        var candidates = jdbc.queryForList("""
+            WITH eligible AS (
+                SELECT %s,
+                       (%s=%s OR (CHAR_LENGTH(%s)>=2 AND LOCATE(%s,%s)>0)) party_match,
+                       e.amount=l.amount amount_match
+                %s
+                JOIN accounting_counterparty_ledger l ON l.id=?
+                WHERE e.direction='OUT' AND e.status<>'VOID' AND p.card_issuer IS NULL
+                  AND l.amount>0
+                  AND (e.planned_date IS NULL OR COALESCE(p.original_date,e.planned_date)>=?
+                       AND COALESCE(p.original_date,e.planned_date)<?)
+                  AND NOT EXISTS (SELECT 1 FROM accounting_counterparty_ledger used WHERE used.purchase_cash_plan_id=e.id)
+            )
+            SELECT * FROM eligible
+            WHERE (?='' AND (party_match OR amount_match))
+               OR (?<>'' AND LOCATE(?,%s)>0)
+            ORDER BY party_match DESC,
+                     COALESCE(original_date,planned_date)>=? AND COALESCE(original_date,planned_date)<? DESC,
+                     amount_match DESC,ABS(DATEDIFF(COALESCE(original_date,planned_date),?)),id
+            LIMIT 30
+            """.formatted(PURCHASE_PLAN_COLUMNS,purchasePartyKey("l.counterparty"),
+                purchasePartyKey("p.counterparty_name"),purchasePartyKey("l.counterparty"),
+                purchasePartyKey("l.counterparty"),purchasePartyKey("e.title"),PURCHASE_PLAN_FROM,
+                purchasePartyKey("CONCAT_WS(' ',title,counterparty_name,account_name)")),
+            id,month.minusMonths(1),month.plusMonths(2),search.strip(),search.strip(),
+            search.replaceAll("\\s+",""),month,month.plusMonths(1),written);
+        var result = new LinkedHashMap<String,Object>();
+        result.put("linked",linked.isEmpty()?null:linked.get(0));
+        result.put("candidates",candidates);
+        return result;
+    }
+
+    @Transactional
+    public void linkPurchasePlan(long id,Long planId,Long previousId,long user) {
+        var rows = jdbc.queryForList("""
+            SELECT purchase_cash_plan_id,amount FROM accounting_counterparty_ledger
+            WHERE id=? AND kind='PURCHASE' AND purchase_approval IS NOT NULL AND NOT voided FOR UPDATE
+            """,id);
+        if(rows.isEmpty()) throw new IllegalArgumentException("매입 세금계산서를 찾을 수 없습니다.");
+        var current = (Number) rows.get(0).get("purchase_cash_plan_id");
+        Long currentId = current==null?null:current.longValue();
+        if(!Objects.equals(currentId,previousId))
+            throw new IllegalArgumentException("계획 연결이 변경되었습니다. 다시 조회해주세요.");
+        if(Objects.equals(currentId,planId)) return;
+        if(planId!=null && (((BigDecimal) rows.get(0).get("amount")).signum()<=0
+            || jdbc.queryForList("""
+                SELECT p.ledger_entry_id FROM accounting_cash_plans p
+                JOIN accounting_ledger_entries e ON e.id=p.ledger_entry_id
+                WHERE e.id=? AND e.direction='OUT' AND e.status<>'VOID' AND p.card_issuer IS NULL FOR UPDATE
+                """,planId).isEmpty()))
+            throw new IllegalArgumentException("연결할 수 있는 출금 계획을 선택해주세요.");
+        try {
+            jdbc.update("UPDATE accounting_counterparty_ledger SET purchase_cash_plan_id=?,updated_by=?,version=version+1 WHERE id=?",planId,user,id);
+        } catch(org.springframework.dao.DuplicateKeyException ex) {
+            throw new IllegalArgumentException("다른 매입 세금계산서에 연결된 계획입니다.",ex);
+        }
+        audit(id,user,Collections.singletonMap("purchase_cash_plan_id",currentId),
+            Collections.singletonMap("purchase_cash_plan_id",planId));
+    }
     @Transactional
     public void linkPurchase(long id,Long bank,Long previous,long user){
         if(bank!=null && jdbc.queryForList("SELECT b.id "+PURCHASE_BANK_FROM+" AND b.id=? FOR UPDATE",id,bank).isEmpty())

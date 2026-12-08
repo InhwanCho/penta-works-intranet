@@ -5,6 +5,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, Printer } from "lucide-react";
 import { useApiQuery } from "@/lib/use-api-query";
+import { api } from "@/lib/api";
 import { invoiceMoney, type InvoiceSource } from "@/lib/tax-invoices";
 import { purchaseDocument, purchasePaymentStatus, type PurchaseInvoice } from "@/lib/purchase-invoices";
 import { AccountingLoader } from "./loading-indicator";
@@ -42,6 +43,7 @@ export function PurchaseInvoiceDetail({ id }: { id: string }) {
           <strong>{invoice.bank_amount == null ? "—" : invoiceMoney(invoice.bank_amount)}</strong>
         </> : <span>출금 연결 후 지급 여부를 확인할 수 있습니다.</span>}
       </section>
+      {Number(invoice.amount) > 0 && <PurchasePlanSection key={id} id={id} />}
       <p className="invoice-lookup-help">홈택스 로그인 후 ‘전자(세금)계산서 조회 → 발급 목록조회’에서 매입을 선택하고 작성일자로 조회하세요.</p>
       {source.isLoading && <AccountingLoader label="세금계산서 원본 상세를 불러오는 중" />}
       {source.isError && <p className="error" role="alert">원본 상세를 불러오지 못했습니다. {source.error.message} <button onClick={() => void source.refetch()}>원본 다시 조회</button></p>}
@@ -50,4 +52,83 @@ export function PurchaseInvoiceDetail({ id }: { id: string }) {
       {linking && <PurchaseBankPicker row={invoice} close={() => setLinking(false)} saved={() => { setLinking(false); void query.refetch(); }} />}
     </>}
   </>;
+}
+
+type CashPlanCandidate = {
+  id: number;
+  title: string;
+  amount: number;
+  planned_date: string | null;
+  original_date: string | null;
+  account_name: string | null;
+  status: string;
+  party_match?: number | boolean;
+  amount_match?: number | boolean;
+};
+
+function PurchasePlanSection({ id }: { id: string }) {
+  const path = `/accounting/counterparty-ledger/purchase-invoices/${id}/cash-plan`;
+  const [expanded, setExpanded] = useState(false);
+  const [input, setInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const query = useApiQuery<{ linked: CashPlanCandidate | null; candidates: CashPlanCandidate[] }>(path);
+  const searchQuery = useApiQuery<{ candidates: CashPlanCandidate[] }>(`${path}?search=${encodeURIComponent(search)}`, expanded && !!search);
+  const linked = query.data?.linked;
+  const results = search ? searchQuery : query;
+
+  async function save(planId: number | null) {
+    setBusy(true);
+    setError("");
+    try {
+      await api(path, { method: "PUT", body: JSON.stringify({ planId, previousId: linked?.id ?? null }) });
+      await query.refetch();
+      setExpanded(false);
+      setInput("");
+      setSearch("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "계획 연결을 저장하지 못했습니다.");
+      void query.refetch();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="purchase-payment-summary purchase-plan-summary" aria-label="출금 계획">
+    <strong>출금 계획</strong>
+    {query.isLoading && <AccountingLoader label="출금 계획을 확인하는 중" />}
+    {query.isError && <span role="alert">{query.error.message} <button onClick={() => void query.refetch()}>다시 조회</button></span>}
+    {linked && <>
+      <span>{linked.title} · {linked.planned_date ?? "날짜 미정"} · {invoiceMoney(linked.amount)}</span>
+      {linked.status === "VOID" && <span className="tax-badge unknown">취소된 계획</span>}
+      <button disabled={busy || query.isFetching} onClick={() => void save(null)}>연결 해제</button>
+    </>}
+    {query.data && <button aria-expanded={expanded} disabled={busy} onClick={() => setExpanded(!expanded)}>
+      {expanded ? "후보 닫기" : linked ? "연결 변경" : `기존 계획 후보${query.data.candidates.length ? ` · ${query.data.candidates.length}건` : ""}`}
+    </button>}
+    {error && <span role="alert">{error}</span>}
+    {expanded && <div className="purchase-plan-candidates">
+      <form className="purchase-plan-search" onSubmit={(event) => { event.preventDefault(); setSearch(input.trim()); }}>
+        <input aria-label="출금 계획 검색" placeholder="계획명 또는 거래처 검색" maxLength={100} value={input} onChange={(event) => setInput(event.target.value)} />
+        <button type="submit" disabled={busy}>검색</button>
+        {search && <button type="button" onClick={() => { setInput(""); setSearch(""); }}>추천 보기</button>}
+      </form>
+      {results.isLoading && <AccountingLoader label="출금 계획을 찾는 중" />}
+      {results.isError && <p role="alert">{results.error.message} <button onClick={() => void results.refetch()}>다시 조회</button></p>}
+      {results.data?.candidates.length === 0 && <p>작성월 전후 1개월과 날짜 미정 계획에서 후보를 찾지 못했습니다.</p>}
+      {!!results.data?.candidates.length && <div className="cash-table-scroll">
+        <table className="cash-table">
+          <thead><tr><th>예정일</th><th>계획 / 계좌</th><th className="number">계획액</th><th>추천 근거</th><th>연결</th></tr></thead>
+          <tbody>{results.data.candidates.map((plan) => <tr key={plan.id}>
+            <td>{plan.planned_date ?? "날짜 미정"}</td>
+            <td>{plan.title}{plan.account_name && <small>{plan.account_name}</small>}</td>
+            <td className="number">{invoiceMoney(plan.amount)}</td>
+            <td>{[plan.party_match ? "거래처" : "", plan.amount_match ? "금액 일치" : ""].filter(Boolean).join(" · ") || "검색 결과"}</td>
+            <td><button disabled={busy || results.isFetching || query.isFetching} onClick={() => void save(plan.id)}>연결</button></td>
+          </tr>)}</tbody>
+        </table>
+      </div>}
+    </div>}
+  </section>;
 }

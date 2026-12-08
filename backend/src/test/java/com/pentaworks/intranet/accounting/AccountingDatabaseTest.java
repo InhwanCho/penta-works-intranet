@@ -17,7 +17,7 @@ class AccountingDatabaseTest {
     JdbcTemplate admin,jdbc;String db;AccountingService service;CardExcelParser parser=new CardExcelParser();
     @BeforeEach void setup(){String url=System.getenv("ACCOUNTING_TEST_DB_URL");admin=new JdbcTemplate(new DriverManagerDataSource(url,"root",""));db="accounting_api_test_"+UUID.randomUUID().toString().replace("-","");admin.execute("CREATE DATABASE "+db);
         var data=new DriverManagerDataSource(url.replace("/mysql","/"+db),"root","");jdbc=new JdbcTemplate(data);
-        var scripts=new ResourceDatabasePopulator();for(String s:List.of("001_schema.sql","002_service_schema.sql","013_accounting.sql","014_accounting_import.sql","015_sessions_sync_history.sql","016_session_charset.sql","022_cash_planning.sql","024_card_cash_details.sql","025_counterparty_ledger.sql","026_bank_transaction_memo.sql","027_cash_plan_amount_pending.sql","028_cash_execution.sql","029_bank_review.sql","033_card_statement.sql","035_card_statement_match.sql","017_tax_invoices.sql","034_invoice_corrections.sql","036_invoice_archive.sql","037_ledger_invoice.sql","041_bank_review_invoice.sql","042_purchase_invoice_approval.sql","043_purchase_bank_link.sql","046_original_ledger.sql","047_invoice_sources.sql","048_kt_card_matches.sql","049_original_ledger_bank_link.sql","050_bank_receipt_party.sql","053_cash_contract_end.sql","054_cash_undated.sql"))scripts.addScript(new FileSystemResource("../database/init/"+s));scripts.execute(data);
+        var scripts=new ResourceDatabasePopulator();for(String s:List.of("001_schema.sql","002_service_schema.sql","013_accounting.sql","014_accounting_import.sql","015_sessions_sync_history.sql","016_session_charset.sql","022_cash_planning.sql","024_card_cash_details.sql","025_counterparty_ledger.sql","026_bank_transaction_memo.sql","027_cash_plan_amount_pending.sql","028_cash_execution.sql","029_bank_review.sql","033_card_statement.sql","035_card_statement_match.sql","017_tax_invoices.sql","034_invoice_corrections.sql","036_invoice_archive.sql","037_ledger_invoice.sql","041_bank_review_invoice.sql","042_purchase_invoice_approval.sql","043_purchase_bank_link.sql","046_original_ledger.sql","047_invoice_sources.sql","048_kt_card_matches.sql","049_original_ledger_bank_link.sql","050_bank_receipt_party.sql","053_cash_contract_end.sql","054_cash_undated.sql","055_purchase_cash_plan.sql"))scripts.addScript(new FileSystemResource("../database/init/"+s));scripts.execute(data);
         jdbc.update("INSERT INTO users(id,login_id,password_hash,name,role) VALUES(1,'test','test','테스트','ACCOUNTING')");
         String key=Base64.getEncoder().encodeToString(new byte[32]);service=new AccountingService(jdbc,new ObjectMapper().findAndRegisterModules(),new AccountCrypto(key,key),new DataSourceTransactionManager(data),new CashPlanService(jdbc,new ObjectMapper().findAndRegisterModules()));
     }
@@ -626,6 +626,30 @@ class AccountingDatabaseTest {
         jdbc.update("UPDATE accounting_counterparty_ledger SET kind='PURCHASE',voided=TRUE WHERE id=?",id);
         assertThrows(org.springframework.web.server.ResponseStatusException.class,()->ledger.purchaseInvoice(id));
         assertThrows(org.springframework.web.server.ResponseStatusException.class,()->ledger.purchaseInvoice(Long.MAX_VALUE));
+    }
+
+    @Test void purchasePlanRecommendationAndLinkDoNotConfirmPayment() {
+        var service = new CounterpartyLedgerService(jdbc,new ObjectMapper());
+        jdbc.update("""
+            INSERT INTO accounting_counterparty_ledger(entry_date,counterparty,kind,description,amount,vat,purchase_approval,created_by,updated_by)
+            VALUES ('2026-01-10','테스트 업체 주식회사','PURCHASE','임차료',600,0,'purchase-plan-1',1,1),
+                   ('2026-01-11','테스트 업체','PURCHASE','임차료',500,0,'purchase-plan-2',1,1)
+            """);
+        long invoice = jdbc.queryForObject("SELECT id FROM accounting_counterparty_ledger WHERE purchase_approval='purchase-plan-1'",Long.class);
+        long another = jdbc.queryForObject("SELECT id FROM accounting_counterparty_ledger WHERE purchase_approval='purchase-plan-2'",Long.class);
+        long plan = createdId(cash().create(plan(UUID.randomUUID().toString(),cashAccount(),1,null,java.math.BigDecimal.valueOf(500),0),1));
+        var candidates = (Map<?,?>) service.purchasePlans(invoice,"");
+        assertEquals(plan,((Number)((List<Map<String,Object>>)candidates.get("candidates")).get(0).get("id")).longValue());
+        assertEquals(1,((List<?>)((Map<?,?>)service.purchasePlans(invoice,"테스트 지급")).get("candidates")).size());
+        service.linkPurchasePlan(invoice,plan,null,1);
+        assertNotNull(((Map<?,?>)service.purchasePlans(invoice,"")).get("linked"));
+        assertNull(service.purchaseInvoice(invoice).get("purchase_bank_id"));
+        assertEquals(500,jdbc.queryForObject("SELECT amount FROM accounting_ledger_entries WHERE id=?",Integer.class,plan));
+        assertEquals(0,jdbc.queryForObject("SELECT execution_confirmed FROM accounting_cash_plans WHERE ledger_entry_id=?",Integer.class,plan));
+        assertThrows(IllegalArgumentException.class,()->service.linkPurchasePlan(another,plan,null,1));
+        assertThrows(IllegalArgumentException.class,()->service.linkPurchasePlan(invoice,null,null,1));
+        service.linkPurchasePlan(invoice,null,plan,1);
+        assertNull(((Map<?,?>)service.purchasePlans(invoice,"")).get("linked"));
     }
 
     @Test void originalDocumentsAreVerifiedBeforeCachingAndReusableWithoutProviderCalls() throws Exception {

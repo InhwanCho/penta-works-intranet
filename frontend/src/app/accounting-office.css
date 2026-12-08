@@ -950,4 +950,8 @@ html[data-theme="dark"] .plan-status-chip:is([data-status="재확인"],[data-sta
 
 
 .purchase-payment-summary { display:flex; align-items:center; flex-wrap:wrap; gap:8px 18px; padding:12px 16px; margin:12px 0; border:1px solid var(--line); background:var(--panel); font-size:13px; }
+.purchase-plan-candidates { flex:1 0 100%; min-width:0; }
+.purchase-plan-search { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 12px; }
+.purchase-plan-search input { min-width:0; padding:6px 8px; }
+.purchase-plan-candidates td small { display:block; color:var(--muted); }
 .purchase-invoice-list .tax-status-cell button { font-size:12px; }
