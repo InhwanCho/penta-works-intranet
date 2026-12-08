@@ -54,7 +54,7 @@ public class TaxInvoiceController {
     public record ScheduleRequest(int version, LocalDate date, String time, boolean immediate) {}
     @PutMapping("/{id}/schedule")
     public Object schedule(@PathVariable long id,@RequestBody ScheduleRequest req,Authentication auth) {
-        if(req.immediate()) throw new IllegalArgumentException("예약은 일반 발급만 가능합니다.");
+        if(req.immediate()) throw new IllegalArgumentException("예약은 바로빌 발급만 가능합니다.");
         return service.schedule(id,req.version(),req.date(),req.time(),accounting.user(auth.getName()));
     }
     @PostMapping("/{id}/cancel-schedule")
