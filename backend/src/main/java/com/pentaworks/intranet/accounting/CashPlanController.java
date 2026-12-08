@@ -28,6 +28,7 @@ public class CashPlanController {
         @RequestParam(required=false) Long afterId) {
         return service.earlierPlans(before,billsOnly,afterDate,afterId);
     }
+    @GetMapping("/undated-plans") public Object undatedPlans() { return service.undatedPlans(); }
     @PostMapping("/plans") public Object create(@RequestBody CashPlanService.PlanInput input,Authentication auth) { return service.create(input,accounting.user(auth.getName())); }
     @PostMapping("/plans/batch")
     public Object createBatch(@RequestBody java.util.List<CashPlanService.PlanInput> plans,Authentication auth){

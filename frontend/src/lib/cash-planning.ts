@@ -1,4 +1,5 @@
 export type CashPlan = { contract_end_date?: string | null; execution_confirmed?: boolean; execution_reviewed?: boolean; match_keywords?: string; match_days?: number; review_note?: string; reviewed_at?: string; id: number; title: string; direction: "IN" | "OUT"; amount: number; planned_date: string; account_id: number | null; account_name: string | null; original_date: string; original_amount: number; counterparty_name: string; category_name: string; certainty: "CONFIRMED" | "ESTIMATED"; card_issuer: "BC" | "HANA" | null; billing_month: string | null; memo: string; status: string; version: number; settled: number; remaining: number };
+export type UndatedPlan = Omit<CashPlan,"planned_date"|"original_date"> & {planned_date:null;original_date:string|null};
 export type CashAccount = { id: number; alias: string; bank_name: string; bank_code?: string; account_num_masked: string; balance: number | null; balance_at: string | null; last_sync_at: string | null; last_sync_error: string | null };
 export type CashDay = { date: string; account_id: number; income: number; expense: number; transfer: number };
 export type CashBalance = { date: string; account_id: number; balance: number | null; balance_at: string | null };
@@ -21,7 +22,7 @@ export function planStatus(plan: CashPlan, today = seoulToday()) {
   if (shiftDate(plan.planned_date, plan.match_days ?? 7) < today) return "거래 미확인";
   return "예정 · 확인 대기";
 }
-export const hasPendingAmount = (plan: CashPlan) => Number(plan.amount) === 0;
+export const hasPendingAmount = (plan: Pick<CashPlan,"amount">) => Number(plan.amount) === 0;
 export function matchesPlanAmount(plan: CashPlan, { from, to }: { from: string; to: string }) {
   if (!from && !to) return true;
   const amount = Number(plan.amount);

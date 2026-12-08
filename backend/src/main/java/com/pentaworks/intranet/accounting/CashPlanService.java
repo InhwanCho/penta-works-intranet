@@ -16,12 +16,12 @@ public class CashPlanService {
     public CashPlanService(JdbcTemplate jdbc,ObjectMapper mapper) { this.jdbc=jdbc; this.mapper=mapper; }
     public record PlanInput(String title,String direction,BigDecimal amount,LocalDate plannedDate,Long accountId,
         String counterparty,String category,String certainty,String memo,int months,boolean monthEnd,
-        String cardIssuer,LocalDate billingMonth,int version,String requestKey,boolean previousBusinessDay,boolean nextBusinessDay,boolean quarterEnd) {
+        String cardIssuer,LocalDate billingMonth,int version,String requestKey,boolean previousBusinessDay,boolean nextBusinessDay,boolean quarterEnd,boolean datePending) {
         public PlanInput(String title,String direction,BigDecimal amount,LocalDate plannedDate,Long accountId,
             String counterparty,String category,String certainty,String memo,int months,boolean monthEnd,
             String cardIssuer,LocalDate billingMonth,int version,String requestKey) {
             this(title,direction,amount,plannedDate,accountId,counterparty,category,certainty,memo,months,monthEnd,
-                cardIssuer,billingMonth,version,requestKey,false,false,false);
+                cardIssuer,billingMonth,version,requestKey,false,false,false,false);
         }
     }
     public boolean ready() { return jdbc.queryForObject("SELECT COUNT(*) FROM schema_migrations WHERE version='029_bank_review'",Integer.class)==1; }
@@ -67,6 +67,10 @@ public class CashPlanService {
         var days=jdbc.queryForList("SELECT DATE(trans_at) date,bank_account_id account_id,SUM(CASE WHEN classification<>'INTERNAL_TRANSFER' THEN deposit_amount ELSE 0 END) income,SUM(CASE WHEN classification<>'INTERNAL_TRANSFER' THEN withdraw_amount ELSE transfer_fee END) expense,SUM(CASE WHEN classification='INTERNAL_TRANSFER' THEN deposit_amount-withdraw_amount+transfer_fee ELSE 0 END) transfer FROM accounting_bank_transactions WHERE trans_at>=? AND trans_at<? GROUP BY DATE(trans_at),bank_account_id ORDER BY date",from,to.plusDays(1));
         List<Map<String,Object>> balances=(view.equals("full") || view.equals("daily")) ? jdbc.queryForList("WITH RECURSIVE dates AS (SELECT CAST(? AS DATE) day UNION ALL SELECT day+INTERVAL 1 DAY FROM dates WHERE day<CAST(? AS DATE)) SELECT dates.day date,a.id account_id,CASE WHEN t.id IS NOT NULL THEN t.balance_after WHEN a.opening_balance_at<dates.day+INTERVAL 1 DAY THEN a.opening_balance ELSE NULL END balance,CASE WHEN t.id IS NOT NULL THEN t.trans_at WHEN a.opening_balance_at<dates.day+INTERVAL 1 DAY THEN a.opening_balance_at ELSE NULL END balance_at FROM dates CROSS JOIN accounting_bank_accounts a LEFT JOIN accounting_bank_transactions t ON t.id=(SELECT t2.id FROM accounting_bank_transactions t2 WHERE t2.bank_account_id=a.id AND t2.trans_at<dates.day+INTERVAL 1 DAY ORDER BY t2.trans_at DESC,t2.id DESC LIMIT 1) WHERE a.active=TRUE AND a.currency='KRW' ORDER BY dates.day,a.id",from,to) : List.of();
         return Map.of("plans",clean(plans),"accounts",clean(accounts),"days",clean(days),"balances",clean(balances));
+    }
+    public List<Map<String,Object>> undatedPlans() {
+        requireReady();
+        return clean(jdbc.queryForList(SELECT+"WHERE e.planned_date IS NULL AND "+OPEN+" ORDER BY e.id DESC"));
     }
     public Map<String,Object> earlierPlans(LocalDate before,boolean billsOnly,LocalDate afterDate,Long afterId) {
         requireReady();
@@ -150,6 +154,8 @@ public class CashPlanService {
     }
     @Transactional(isolation=Isolation.READ_COMMITTED) public Map<String,Object> update(long id,PlanInput p,long user) {
         requireReady();validate(p);billLock(p);lock(id);var old=read(id);version(old,p.version());
+        if(p.datePending() && (Boolean.TRUE.equals(old.get("execution_confirmed")) || money(old,"settled").signum()!=0 || old.get("card_issuer")!=null || old.get("contract_end_date")!=null))
+            throw new IllegalArgumentException("집행되었거나 계약·카드에 연결된 계획입니다.");
         if("VOID".equals(old.get("status")))throw new IllegalArgumentException("취소된 계획은 변경할 수 없습니다.");
         if(jdbc.queryForObject("SELECT COUNT(*) FROM accounting_payment_allocations WHERE ledger_entry_id=? AND status='CONFIRMED'",Integer.class,id)>0) {
             if(!Objects.equals(old.get("direction"),p.direction()) || !Objects.equals(number(old.get("account_id")),p.accountId()) || !Objects.equals(old.get("card_issuer"),p.cardIssuer()))throw new IllegalArgumentException("거래 연결을 해제한 뒤 입출금 방향·계좌·카드사를 변경해주세요.");
@@ -184,6 +190,7 @@ public class CashPlanService {
         return Map.of("plan",plan,"candidates",clean(candidates),"truncated",false,"allocations",clean(allocations),"effectiveKeywords",matchWords(plan));
     }
     private List<Map<String,Object>> bankCandidates(Map<String,Object> plan,LocalDate from,LocalDate to) {
+        if(plan.get("planned_date")==null) return List.of();
         var rows=availableBankRows(plan,from,to);
         var pair=cardPair(plan);
         var competitors=clean(jdbc.queryForList(SELECT+"WHERE e.status<>'VOID' AND p.execution_confirmed=FALSE AND e.planned_date BETWEEN ? AND ?",from.minusDays(28),to.plusDays(28)));
@@ -640,7 +647,10 @@ public class CashPlanService {
             if(!"OUT".equals(p.direction()) || !"ESTIMATED".equals(p.certainty()))
                 throw new IllegalArgumentException("금액 미정은 추정 출금 계획에만 사용할 수 있습니다.");
         } else positive(p.amount());
-        if(p.plannedDate()==null || p.plannedDate().getYear()<2000 || p.plannedDate().getYear()>2100 || p.months()<1 || p.months()>200 || scheduledOccurrence(p,p.months()-1).getYear()>2100)throw new IllegalArgumentException("예정일과 종료월을 확인해주세요. 한 번에 최대 200회차까지 등록할 수 있습니다.");
+        if(p.datePending()) {
+            if(p.plannedDate()!=null || p.months()!=1 || p.monthEnd() || p.quarterEnd() || p.cardIssuer()!=null || p.previousBusinessDay() || p.nextBusinessDay())
+                throw new IllegalArgumentException("날짜 미정은 일회성 계획에서만 선택할 수 있습니다.");
+        } else if(p.plannedDate()==null || p.plannedDate().getYear()<2000 || p.plannedDate().getYear()>2100 || p.months()<1 || p.months()>200 || scheduledOccurrence(p,p.months()-1).getYear()>2100)throw new IllegalArgumentException("예정일과 종료월을 확인해주세요. 한 번에 최대 200회차까지 등록할 수 있습니다.");
         if(text(p.counterparty()).length()>200 || text(p.category()).length()>100 || text(p.memo()).length()>5000)throw new IllegalArgumentException("거래처·분류·메모가 너무 깁니다.");
         if(p.accountId()!=null && jdbc.queryForObject("SELECT COUNT(*) FROM accounting_bank_accounts WHERE id=? AND active=TRUE AND currency='KRW'",Integer.class,p.accountId())!=1)throw new IllegalArgumentException("사용 가능한 원화 계좌를 선택해주세요.");
         if(p.quarterEnd() && p.cardIssuer()!=null)throw new IllegalArgumentException("카드대금은 분기 말일 일정을 사용할 수 없습니다.");
@@ -652,6 +662,7 @@ public class CashPlanService {
         if(p.cardIssuer()==null && p.billingMonth()!=null)throw new IllegalArgumentException("일반 계획에는 카드 결제월을 지정할 수 없습니다.");
     }
     private static LocalDate scheduledOccurrence(PlanInput plan,int index) {
+        if(plan.datePending()) return null;
         LocalDate start = plan.plannedDate();
         if(!plan.quarterEnd()) return occurrence(start,index,plan.monthEnd());
         int monthsUntilQuarterEnd = (3 - start.getMonthValue() % 3) % 3;

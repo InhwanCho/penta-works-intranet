@@ -17,9 +17,26 @@ class AccountingDatabaseTest {
     JdbcTemplate admin,jdbc;String db;AccountingService service;CardExcelParser parser=new CardExcelParser();
     @BeforeEach void setup(){String url=System.getenv("ACCOUNTING_TEST_DB_URL");admin=new JdbcTemplate(new DriverManagerDataSource(url,"root",""));db="accounting_api_test_"+UUID.randomUUID().toString().replace("-","");admin.execute("CREATE DATABASE "+db);
         var data=new DriverManagerDataSource(url.replace("/mysql","/"+db),"root","");jdbc=new JdbcTemplate(data);
-        var scripts=new ResourceDatabasePopulator();for(String s:List.of("001_schema.sql","002_service_schema.sql","013_accounting.sql","014_accounting_import.sql","015_sessions_sync_history.sql","016_session_charset.sql","022_cash_planning.sql","024_card_cash_details.sql","025_counterparty_ledger.sql","026_bank_transaction_memo.sql","027_cash_plan_amount_pending.sql","028_cash_execution.sql","029_bank_review.sql","033_card_statement.sql","035_card_statement_match.sql","017_tax_invoices.sql","034_invoice_corrections.sql","036_invoice_archive.sql","037_ledger_invoice.sql","041_bank_review_invoice.sql","042_purchase_invoice_approval.sql","043_purchase_bank_link.sql","046_original_ledger.sql","047_invoice_sources.sql","048_kt_card_matches.sql","049_original_ledger_bank_link.sql","050_bank_receipt_party.sql","053_cash_contract_end.sql"))scripts.addScript(new FileSystemResource("../database/init/"+s));scripts.execute(data);
+        var scripts=new ResourceDatabasePopulator();for(String s:List.of("001_schema.sql","002_service_schema.sql","013_accounting.sql","014_accounting_import.sql","015_sessions_sync_history.sql","016_session_charset.sql","022_cash_planning.sql","024_card_cash_details.sql","025_counterparty_ledger.sql","026_bank_transaction_memo.sql","027_cash_plan_amount_pending.sql","028_cash_execution.sql","029_bank_review.sql","033_card_statement.sql","035_card_statement_match.sql","017_tax_invoices.sql","034_invoice_corrections.sql","036_invoice_archive.sql","037_ledger_invoice.sql","041_bank_review_invoice.sql","042_purchase_invoice_approval.sql","043_purchase_bank_link.sql","046_original_ledger.sql","047_invoice_sources.sql","048_kt_card_matches.sql","049_original_ledger_bank_link.sql","050_bank_receipt_party.sql","053_cash_contract_end.sql","054_cash_undated.sql"))scripts.addScript(new FileSystemResource("../database/init/"+s));scripts.execute(data);
         jdbc.update("INSERT INTO users(id,login_id,password_hash,name,role) VALUES(1,'test','test','테스트','ACCOUNTING')");
         String key=Base64.getEncoder().encodeToString(new byte[32]);service=new AccountingService(jdbc,new ObjectMapper().findAndRegisterModules(),new AccountCrypto(key,key),new DataSourceTransactionManager(data),new CashPlanService(jdbc,new ObjectMapper().findAndRegisterModules()));
+    }
+    @Test void undatedOneTimePlanMovesToItsAssignedMonth() {
+        var cash=cash();
+        String key=UUID.randomUUID().toString();
+        var pending=new CashPlanService.PlanInput("일회성 대금","OUT",java.math.BigDecimal.TEN,null,null,
+            "","","ESTIMATED","",1,false,null,null,0,key,false,false,false,true);
+        cash.create(pending,1);
+        var saved=cash.undatedPlans().get(0);
+        assertNull(saved.get("planned_date"));
+        long id=((Number)saved.get("id")).longValue();
+        LocalDate day=LocalDate.of(2027,1,8);
+        assertTrue(((List<?>)cash.workspace(day,day,true).get("plans")).isEmpty());
+        var dated=new CashPlanService.PlanInput("일회성 대금","OUT",java.math.BigDecimal.TEN,day,null,
+            "","","ESTIMATED","",1,false,null,null,0,key);
+        cash.update(id,dated,1);
+        assertTrue(cash.undatedPlans().isEmpty());
+        assertEquals(1,((List<?>)cash.workspace(day,day,true).get("plans")).size());
     }
     @AfterEach void cleanup(){if(admin!=null && db!=null)admin.execute("DROP DATABASE "+db);}
     @Test
