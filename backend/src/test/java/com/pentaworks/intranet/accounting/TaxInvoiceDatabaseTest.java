@@ -16,12 +16,50 @@ class TaxInvoiceDatabaseTest {
     JdbcTemplate admin,jdbc;String db;TaxInvoiceService service;TaxInvoiceClient remote;
     @BeforeEach void setup(){String url=System.getenv("ACCOUNTING_TEST_DB_URL");admin=new JdbcTemplate(new DriverManagerDataSource(url,"root",""));db="tax_api_test_"+UUID.randomUUID().toString().replace("-","");admin.execute("CREATE DATABASE "+db);
         var data=new DriverManagerDataSource(url.replace("/mysql","/"+db),"root","");jdbc=new JdbcTemplate(data);
-        var scripts=new ResourceDatabasePopulator();for(String s:List.of("001_schema.sql","002_service_schema.sql","013_accounting.sql","017_tax_invoices.sql","023_invoice_customers.sql","031_invoice_issue_time.sql","032_invoice_schedule.sql","034_invoice_corrections.sql","036_invoice_archive.sql"))scripts.addScript(new FileSystemResource("../database/init/"+s));scripts.execute(data);
+        var scripts=new ResourceDatabasePopulator();for(String s:List.of("001_schema.sql","002_service_schema.sql","013_accounting.sql","017_tax_invoices.sql","023_invoice_customers.sql","031_invoice_issue_time.sql","032_invoice_schedule.sql","034_invoice_corrections.sql","036_invoice_archive.sql","014_accounting_import.sql","022_cash_planning.sql","025_counterparty_ledger.sql","037_ledger_invoice.sql","051_invoice_schedule_time.sql"))scripts.addScript(new FileSystemResource("../database/init/"+s));scripts.execute(data);
         jdbc.update("INSERT INTO users(id,login_id,password_hash,name,role) VALUES(1,'test','test','테스트','ACCOUNTING')");
         remote=mock(TaxInvoiceClient.class);when(remote.ready()).thenReturn(true);when(remote.environment()).thenReturn("test");when(remote.corpNumber()).thenReturn("6758700483");
         service=new TaxInvoiceService(jdbc,new ObjectMapper().findAndRegisterModules(),remote,new DataSourceTransactionManager(data));service.saveIssuer(TaxInvoiceDocumentTest.party(),0,1);
     }
     @AfterEach void cleanup(){if(admin!=null&&db!=null)admin.execute("DROP DATABASE "+db);}
+    @Test void immediateIssuesOnceAndDoesNotClaimFinalDelivery() {
+        long id=((Number)save().get("id")).longValue();
+        when(remote.issue(anyString(),any(),any())).thenReturn(1);
+        when(remote.sendToNts(anyString())).thenReturn(1);
+        var result=service.issueNow(id,0,1,true);
+        assertEquals("ISSUED",result.get("status"));
+        assertEquals("2",result.get("nts_state"));
+        assertThrows(RuntimeException.class,()->service.issueNow(id,0,1,true));
+        verify(remote).issue(anyString(),any(),any());
+        verify(remote).sendToNts(result.get("mgt_key").toString());
+    }
+    @Test void uncertainTransmissionKeepsIssuedDocumentAndRequiresFreshState() {
+        long id=((Number)save().get("id")).longValue();
+        when(remote.issue(anyString(),any(),any())).thenReturn(1);
+        when(remote.sendToNts(anyString())).thenThrow(new RuntimeException("timeout")).thenReturn(1);
+        var result=service.issueNow(id,0,1,true);
+        assertEquals("ISSUED",result.get("status"));
+        assertNotNull(result.get("error_message"));
+        when(remote.state(anyString())).thenReturn(Map.of("BarobillState","3014","NTSSendState","1","NTSSendKey","","IssueDT","20261201130000"));
+        var fresh=service.sync(id,1);
+        int version=((Number)fresh.get("version")).intValue();
+        assertEquals("2",service.transmit(id,version,1).get("nts_state"));
+        assertThrows(RuntimeException.class,()->service.transmit(id,version,1));
+        verify(remote).issue(anyString(),any(),any());
+        verify(remote,times(2)).sendToNts(anyString());
+    }
+    @Test void scheduledIssueChecksCompanyOptionAgainAndNeverRequestsImmediateDelivery() {
+        long id=((Number)save().get("id")).longValue();
+        var tomorrow=java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).plusDays(1);
+        assertThrows(IllegalArgumentException.class,()->service.schedule(id,0,tomorrow,"25:30",1));
+        assertEquals("09:45",service.schedule(id,0,tomorrow,"09:45",1).get("scheduled_time"));
+        jdbc.update("UPDATE accounting_tax_invoices SET scheduled_date=CURRENT_DATE-INTERVAL 1 DAY WHERE id=?",id);
+        doThrow(new IllegalArgumentException("setting changed")).when(remote).requireNextDay(anyInt());
+        service.dispatchScheduled();
+        verify(remote,never()).issue(anyString(),any(),any());
+        verify(remote,never()).sendToNts(anyString());
+        assertEquals("FAILED",service.detail(id).get("status"));
+    }
     @Test void onlyClosedInvoicesCanBeRemovedAtTheirCurrentVersion() {
         var row=save(); long id=((Number)row.get("id")).longValue();
         int version=((Number)row.get("version")).intValue();
@@ -37,10 +75,10 @@ class TaxInvoiceDatabaseTest {
         String key="202611241234567890123456";
         jdbc.update("UPDATE accounting_tax_invoices SET status='ISSUED',environment='test',issued_at=CURRENT_TIMESTAMP WHERE id=?",id);
         when(remote.state(anyString())).thenReturn(Map.of("BarobillState","3014","NTSSendState","4","NTSSendKey",key,"IssueDT","20261124130000"));
-        service.refreshPendingTransmissions();
+        service.refreshPendingTransmissions(true);
         assertEquals("4",service.detail(id).get("nts_state"));
         assertEquals(key,service.detail(id).get("nts_key"));
-        service.refreshPendingTransmissions();
+        service.refreshPendingTransmissions(true);
         verify(remote,times(1)).state(anyString());
     }
 
@@ -111,6 +149,7 @@ class TaxInvoiceDatabaseTest {
         service.dispatchScheduled();
         assertEquals("ISSUED",service.detail(id).get("status"));
         verify(remote,times(1)).issue(anyString(),eq(changed),any());
+        verify(remote,never()).sendToNts(anyString());
         assertThrows(RuntimeException.class,()->service.cancelSchedule(id,5,1));
     }
     @Test void customersCanBeSavedSearchedAndUpdatedWithoutChangingInvoiceHistory() {

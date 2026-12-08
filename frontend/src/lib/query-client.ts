@@ -24,6 +24,7 @@ export const apiKey = (path: string) => ["api", path] as const;
 export const bankTransactionCacheTime = 60 * 60_000;
 export const isBankTransactionQuery = (path: string) => path.split("?")[0] === "/accounting/bank-transactions";
 export function staleTime(path: string) {
+  if (path.startsWith("/accounting/tax-invoices/delivery-check?")) return 0;
   if (path === "/accounting/status" || path === "/accounting/cash/status") return 30 * 60_000;
   if (isBankTransactionQuery(path)) return bankTransactionCacheTime;
   if (path.startsWith("/accounting/cash?")) return 60_000;

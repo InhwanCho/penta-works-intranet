@@ -200,12 +200,12 @@ public class TaxInvoiceService {
         params=bounds.toArray();
         String order = " ORDER BY "+(bySupply?"supply_date":"("+LIST_DATE+")")+(ascending?" ASC,id ASC":" DESC,id DESC");
         var args=new ArrayList<Object>(Arrays.asList(params));args.add((page-1)*30);
-        var rows=jdbc.queryForList("SELECT id,original_id,correction_code,mgt_key,write_date,"+supplyDate+" supply_date,scheduled_date,DATE_FORMAT(created_at,'%Y-%m-%d %H:%i') AS created_minute,DATE_FORMAT(issued_at,'%Y-%m-%d') AS issue_day,customer_name,JSON_UNQUOTE(JSON_EXTRACT(document_json,'$.customer.addr')) AS customer_address,customer_business_no,supply_amount,tax_amount,total_amount,status,environment,nts_state,nts_key,error_message,version FROM accounting_tax_invoices"+where+order+" LIMIT 30 OFFSET ?",args.toArray());
+        var rows=jdbc.queryForList("SELECT id,original_id,correction_code,mgt_key,write_date,"+supplyDate+" supply_date,scheduled_date,scheduled_time,DATE_FORMAT(created_at,'%Y-%m-%d %H:%i') AS created_minute,DATE_FORMAT(issued_at,'%Y-%m-%d') AS issue_day,customer_name,JSON_UNQUOTE(JSON_EXTRACT(document_json,'$.customer.addr')) AS customer_address,customer_business_no,supply_amount,tax_amount,total_amount,status,environment,nts_state,nts_key,error_message,version FROM accounting_tax_invoices"+where+order+" LIMIT 30 OFFSET ?",args.toArray());
         for (var row : rows) {
             Object issued = row.remove("issue_day");
             if (issued == null || !"ISSUED".equals(row.get("status")) || "test".equals(row.get("environment"))) continue;
             Object nts = row.get("nts_state");
-            if (nts != null && !Set.of("", "1", "2").contains(nts.toString())) continue;
+            if (nts != null && !Set.of("", "1").contains(nts.toString())) continue;
             try {
                 var date = KoreanBusinessCalendar.onOrAfter(LocalDate.parse(issued.toString()).plusDays(1));
                 row.put("nts_expected", date + " 14:00");
@@ -263,16 +263,21 @@ public class TaxInvoiceService {
         if(issuer.corpNum().equals(doc.customer().corpNum()))throw new IllegalArgumentException("공급자와 공급받는자의 사업자번호가 같습니다.");
         if(!issuer.corpNum().equals(remote.corpNumber()))throw new IllegalArgumentException("공급자와 바로빌 연동 사업자번호가 다릅니다.");
     }
-    private static final String DUE_DATE = "DATE(UTC_TIMESTAMP() + INTERVAL 7 HOUR)";
-    // In Seoul, today's 02:00 becomes due at 17:00 UTC on the previous day.
+
     public Map<String,Object> schedule(long id,int version,LocalDate date,long user) {
+        return schedule(id,version,date,"02:00",user);
+    }
+    public Map<String,Object> schedule(long id,int version,LocalDate date,String time,long user) {
+        String clock=time==null?"02:00":time;
+        if(!clock.matches("([01][0-9]|2[0-3]):[0-5][0-9]")) throw new IllegalArgumentException("예약 시간을 확인해주세요.");
+        checkDelivery(detail(id));
         require();
         if(date==null) throw new IllegalArgumentException("예약 발행일을 선택해주세요.");
         return tx.execute(t -> {
             var row = detail(id);
             validateIssue((TaxInvoiceDocument)row.get("document"), (TaxInvoiceDocument.Party)row.get("issuer"));
-            if(jdbc.update("UPDATE accounting_tax_invoices SET status='SCHEDULED',scheduled_date=?,environment=?,updated_by=?,version=version+1 WHERE id=? AND version=? AND status IN ('DRAFT','SCHEDULED') AND ?>DATE(UTC_TIMESTAMP() + INTERVAL 9 HOUR)",
-                date,remote.environment(),user,id,version,date)!=1) {
+            if(jdbc.update("UPDATE accounting_tax_invoices SET status='SCHEDULED',scheduled_date=?,scheduled_time=?,environment=?,updated_by=?,version=version+1 WHERE id=? AND version=? AND status IN ('DRAFT','SCHEDULED') AND ?>DATE(UTC_TIMESTAMP() + INTERVAL 9 HOUR)",
+                date,clock,remote.environment(),user,id,version,date)!=1) {
                 if(!date.isAfter(LocalDate.now(java.time.ZoneId.of("Asia/Seoul"))))
                     throw new IllegalArgumentException("예약 발급일은 한국시간 기준 내일부터 선택할 수 있습니다.");
                 throw conflict();
@@ -291,23 +296,38 @@ public class TaxInvoiceService {
     @org.springframework.scheduling.annotation.Scheduled(cron="0 * * * * *",zone="Asia/Seoul")
     public void dispatchScheduled() {
         if(!remote.ready()) return;
-        var due = jdbc.queryForList("SELECT id,version,updated_by FROM accounting_tax_invoices WHERE status='SCHEDULED' AND scheduled_date<="+DUE_DATE+" ORDER BY scheduled_date,id LIMIT 50");
+        var due = jdbc.queryForList("SELECT id,version,updated_by FROM accounting_tax_invoices WHERE status='SCHEDULED' AND TIMESTAMP(scheduled_date,CONCAT(scheduled_time,':00'))<=UTC_TIMESTAMP()+INTERVAL 9 HOUR ORDER BY scheduled_date,scheduled_time,id LIMIT 50");
         for(var row : due) {
             long id=((Number)row.get("id")).longValue();
             int version=((Number)row.get("version")).intValue();
             try {
-                issue(id,version,((Number)row.get("updated_by")).longValue(),true);
+                issue(id,version,((Number)row.get("updated_by")).longValue(),true,false);
             } catch (ResponseStatusException conflict) {
                 if(conflict.getStatusCode()!=HttpStatus.CONFLICT) throw conflict;
             } catch (IllegalArgumentException invalid) {
                 jdbc.update("UPDATE accounting_tax_invoices SET status='FAILED',error_message=?,version=version+1 WHERE id=? AND version=? AND status='SCHEDULED'",invalid.getMessage(),id,version);
+            } catch (RuntimeException unavailable) {
+                org.slf4j.LoggerFactory.getLogger(TaxInvoiceService.class).warn("Scheduled invoice {} could not be processed",id);
+                jdbc.update("UPDATE accounting_tax_invoices SET error_message=? WHERE id=? AND version=? AND status='SCHEDULED'",
+                    "전송 설정 조회 또는 예약 처리 지연 중입니다. 다시 확인합니다.",id,version);
             }
         }
     }
     public Map<String,Object> issue(long id,int version,long user) {
-        return issue(id,version,user,false);
+        return issueNow(id,version,user,false);
     }
-    private Map<String,Object> issue(long id,int version,long user,boolean scheduled) {
+    public Map<String,Object> issueNow(long id,int version,long user,boolean immediate) {
+        return issue(id,version,user,false,immediate);
+    }
+    public void verifyDelivery(int taxType) {
+        require();
+        remote.requireNextDay(taxType);
+    }
+    private void checkDelivery(Map<String,Object> row) {
+        remote.requireNextDay(((TaxInvoiceDocument)row.get("document")).taxType());
+    }
+    private Map<String,Object> issue(long id,int version,long user,boolean scheduled,boolean immediate) {
+        checkDelivery(detail(id));
         require();
         String expected = scheduled ? "SCHEDULED" : "DRAFT";
         Map<String,Object> claimed=tx.execute(t -> {
@@ -319,20 +339,58 @@ public class TaxInvoiceService {
             audit(user,"UPDATE","TAX_INVOICE",id);
             return row;
         });
-        try{int result=remote.issue(String.valueOf(claimed.get("mgt_key")),(TaxInvoiceDocument)claimed.get("document"),(TaxInvoiceDocument.Party)claimed.get("issuer"));
-            String state=result==1?"ISSUED":result<0&&result!=-11024?"FAILED":"UNKNOWN";jdbc.update("UPDATE accounting_tax_invoices SET status=?,issued_at=IF(?,CURRENT_TIMESTAMP,issued_at),error_message=?,version=version+1 WHERE id=? AND status='SENDING'",state,result==1,result==1?null:"바로빌 응답 코드: "+result,id);
-        }catch(RuntimeException e){jdbc.update("UPDATE accounting_tax_invoices SET status='UNKNOWN',error_message=?,version=version+1 WHERE id=? AND status='SENDING'","발급 결과를 확인하지 못했습니다. 중복 발급을 막기 위해 상태 조회 후 확인해주세요.",id);}
+        int result;
+        try{result=remote.issue(String.valueOf(claimed.get("mgt_key")),(TaxInvoiceDocument)claimed.get("document"),(TaxInvoiceDocument.Party)claimed.get("issuer"));
+        }catch(RuntimeException e){
+            jdbc.update("UPDATE accounting_tax_invoices SET status='UNKNOWN',error_message=?,version=version+1 WHERE id=? AND status='SENDING'","발급 결과를 확인하지 못했습니다. 중복 발급을 막기 위해 상태 조회 후 확인해주세요.",id);
+            return detail(id);
+        }
+        if(result==1 && immediate) {
+            jdbc.update("UPDATE accounting_tax_invoices SET issued_at=CURRENT_TIMESTAMP,remote_state='3014' WHERE id=? AND status='SENDING'",id);
+            return sendClaimed(id,claimed.get("mgt_key").toString());
+        }
+        String state=result==1?"ISSUED":result<0&&result!=-11024?"FAILED":"UNKNOWN";jdbc.update("UPDATE accounting_tax_invoices SET status=?,issued_at=IF(?,CURRENT_TIMESTAMP,issued_at),error_message=?,version=version+1 WHERE id=? AND status='SENDING'",state,result==1,result==1?null:"바로빌 응답 코드: "+result,id);
         return detail(id);
     }
-    @org.springframework.scheduling.annotation.Scheduled(cron="0 5,20,35,50 14-19 * * MON-FRI",zone="Asia/Seoul")
-    public void refreshPendingTransmissions() {
+    public Map<String,Object> transmit(long id,int version,long user) {
+        var row=detail(id);
+        if(!"ISSUED".equals(row.get("status")) || !"3014".equals(row.get("remote_state"))
+            || !Set.of("1","5").contains(String.valueOf(row.get("nts_state")))) throw conflict();
+        var state=liveState(row);
+        if(!"3014".equals(state.get("BarobillState")) || !Objects.equals(row.get("nts_state"),state.get("NTSSendState")))
+            throw new IllegalArgumentException("국세청 전송 상태가 변경되었습니다. 상태를 다시 조회해주세요.");
+        if(jdbc.update("UPDATE accounting_tax_invoices SET status='SENDING',updated_by=?,version=version+1 WHERE id=? AND version=? AND status='ISSUED'",user,id,version)!=1) throw conflict();
+        audit(user,"UPDATE","TAX_INVOICE",id);
+        return sendClaimed(id,row.get("mgt_key").toString());
+    }
+    // Issuance already succeeded. Never retry issuance when transmission fails.
+    private Map<String,Object> sendClaimed(long id,String key) {
+        String state="0", message="발급 완료. 즉시 전송 결과가 불분명합니다. 재발급하지 말고 상태를 조회해주세요.";
+        try {
+            int code=remote.sendToNts(key);
+            if(code==1){state="2";message=null;}
+            else if(code<0) message="발급 완료. 즉시 전송 거절 (바로빌 "+code+"). 상태를 조회해주세요.";
+        } catch(RuntimeException uncertain) {
+            org.slf4j.LoggerFactory.getLogger(TaxInvoiceService.class).warn("Unconfirmed NTS request for invoice {}",id);
+        }
+        jdbc.update("UPDATE accounting_tax_invoices SET status='ISSUED',nts_state=?,error_message=?,version=version+1 WHERE id=? AND status='SENDING'",state,message,id);
+        return detail(id);
+    }
+    @org.springframework.scheduling.annotation.Scheduled(cron="0 5,20,35,50 * * * *",zone="Asia/Seoul")
+    public void refreshDueTransmissions() {
+        var now=java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Seoul"));
+        boolean regularWindow=now.getDayOfWeek().getValue()<=5 && now.getHour()>=14 && now.getHour()<20;
+        refreshPendingTransmissions(regularWindow);
+    }
+    void refreshPendingTransmissions(boolean includeRegular) {
         if(!remote.ready() || !ready()) return;
         var pending=jdbc.queryForList("""
             SELECT id,updated_by FROM accounting_tax_invoices
             WHERE status='ISSUED' AND environment=? AND COALESCE(nts_state,'') NOT IN ('4','5')
+              AND (? OR nts_state IN ('0','2','3'))
               AND issued_at >= CURRENT_TIMESTAMP - INTERVAL 30 DAY
             ORDER BY updated_at,id LIMIT 20
-            """,remote.environment());
+            """,remote.environment(),includeRegular);
         for(var row:pending) {
             try { sync(((Number)row.get("id")).longValue(),((Number)row.get("updated_by")).longValue()); }
             catch(RuntimeException ex) {
@@ -344,7 +402,7 @@ public class TaxInvoiceService {
         var issuer=(TaxInvoiceDocument.Party)row.get("issuer");if(!issuer.corpNum().equals(remote.corpNumber()))throw new IllegalArgumentException("발급 당시 사업자번호와 현재 연동 사업자번호가 다릅니다.");
         if("SENDING".equals(row.get("status")) && jdbc.queryForObject("SELECT updated_at>CURRENT_TIMESTAMP-INTERVAL 2 MINUTE FROM accounting_tax_invoices WHERE id=?",Boolean.class,id)) throw new IllegalArgumentException("처리 중입니다. 잠시 후 다시 조회해주세요.");
         var state=remote.state(String.valueOf(row.get("mgt_key")));boolean issued=!state.get("IssueDT").isBlank();
-        tx.executeWithoutResult(t->{jdbc.update("UPDATE accounting_tax_invoices SET status=CASE WHEN ?='5031' THEN 'CANCELLED' WHEN ? THEN 'ISSUED' WHEN original_id IS NOT NULL AND ?='1000' THEN 'CORRECTION_READY' ELSE status END,registered=IF(original_id IS NOT NULL AND ?='1000',TRUE,registered),issued_at=COALESCE(STR_TO_DATE(NULLIF(?,''),'%Y%m%d%H%i%s'),issued_at),remote_state=?,nts_state=?,nts_key=?,error_message=IF(?,NULL,COALESCE(error_message,?)),version=version+1,updated_by=? WHERE id=? AND version=?",state.get("BarobillState"),issued,state.get("BarobillState"),state.get("BarobillState"),state.get("IssueDT"),state.get("BarobillState"),state.get("NTSSendState"),state.get("NTSSendKey"),issued,"바로빌 상태를 확인해주세요. 자동 재발급하지 않습니다.",user,id,row.get("version"));audit(user,"UPDATE","TAX_INVOICE",id);});return detail(id);
+        tx.executeWithoutResult(t->{jdbc.update("UPDATE accounting_tax_invoices SET status=CASE WHEN ?='5031' THEN 'CANCELLED' WHEN ? THEN 'ISSUED' WHEN original_id IS NOT NULL AND ?='1000' THEN 'CORRECTION_READY' ELSE status END,registered=IF(original_id IS NOT NULL AND ?='1000',TRUE,registered),issued_at=COALESCE(STR_TO_DATE(NULLIF(?,''),'%Y%m%d%H%i%s'),issued_at),remote_state=?,nts_state=?,nts_key=?,error_message=IF(?,?,COALESCE(error_message,?)),version=version+1,updated_by=? WHERE id=? AND version=?",state.get("BarobillState"),issued,state.get("BarobillState"),state.get("BarobillState"),state.get("IssueDT"),state.get("BarobillState"),state.get("NTSSendState"),state.get("NTSSendKey"),issued,"5".equals(state.get("NTSSendState"))?"국세청 전송 실패 · "+state.getOrDefault("NTSSendResult","결과 확인 필요"):null,"바로빌 상태를 확인해주세요. 자동 재발급하지 않습니다.",user,id,row.get("version"));audit(user,"UPDATE","TAX_INVOICE",id);});return detail(id);
     }
     public void deleteClosed(long id,int version,long user) {
         tx.executeWithoutResult(t->{
@@ -436,6 +494,7 @@ public class TaxInvoiceService {
         for(long childId:children) {
             var child=detail(childId,true);
             if("ISSUED".equals(child.get("status"))) continue;
+            checkDelivery(child);
             if(jdbc.update("UPDATE accounting_tax_invoices SET status='SENDING',deleted_at=NULL,version=version+1,updated_by=? WHERE id=? AND version=? AND status IN ('CORRECTION_READY','FAILED')",user,childId,child.get("version"))!=1) break;
             String status="UNKNOWN",error="요청 결과를 확인해주세요.";
             try {

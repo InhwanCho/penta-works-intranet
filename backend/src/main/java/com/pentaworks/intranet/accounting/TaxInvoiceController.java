@@ -51,10 +51,11 @@ public class TaxInvoiceController {
     @PostMapping public Object create(@RequestBody SaveRequest req,Authentication auth){return save(null,req,auth);}
     @PutMapping("/{id}") public Object update(@PathVariable long id,@RequestBody SaveRequest req,Authentication auth){return save(id,req,auth);}
     private Object save(Long id,SaveRequest req,Authentication auth){if(req.document()==null)throw new IllegalArgumentException("세금계산서 내용을 입력해주세요.");return service.save(id,req.requestKey(),req.version(),req.document(),req.issuer(),accounting.user(auth.getName()));}
-    public record ScheduleRequest(int version, LocalDate date) {}
+    public record ScheduleRequest(int version, LocalDate date, String time, boolean immediate) {}
     @PutMapping("/{id}/schedule")
     public Object schedule(@PathVariable long id,@RequestBody ScheduleRequest req,Authentication auth) {
-        return service.schedule(id,req.version(),req.date(),accounting.user(auth.getName()));
+        if(req.immediate()) throw new IllegalArgumentException("예약은 일반 발급만 가능합니다.");
+        return service.schedule(id,req.version(),req.date(),req.time(),accounting.user(auth.getName()));
     }
     @PostMapping("/{id}/cancel-schedule")
     public Object cancelSchedule(@PathVariable long id,@RequestBody VersionRequest req,Authentication auth) {
@@ -66,6 +67,21 @@ public class TaxInvoiceController {
     @PostMapping("/{id}/corrections/preview") public Object preview(@PathVariable long id,@RequestBody InvoiceCorrection req){return service.previewCorrection(id,req);}
     @PostMapping("/{id}/corrections") public Object correct(@PathVariable long id,@RequestBody InvoiceCorrection req,Authentication auth){return service.correct(id,req,accounting.user(auth.getName()));}
     @PostMapping("/{id}/corrections/{group}/resume") public Object resume(@PathVariable long id,@PathVariable String group,Authentication auth){return service.finishGroup(id,group,accounting.user(auth.getName()));}
-    @PostMapping("/{id}/issue") public Object issue(@PathVariable long id,@RequestBody VersionRequest req,Authentication auth){return service.issue(id,req.version(),accounting.user(auth.getName()));}
+    @GetMapping("/delivery-check")
+    public Object checkDelivery(@RequestParam int taxType) {
+        service.verifyDelivery(taxType);
+        return Map.of("nextDay",true);
+    }
+    public record TransmissionRequest(int version,boolean immediate,boolean confirmed) {}
+    @PostMapping("/{id}/issue")
+    public Object issue(@PathVariable long id,@RequestBody TransmissionRequest req,Authentication auth){
+        if(req.immediate() && !req.confirmed()) throw new IllegalArgumentException("국세청 즉시 전송을 확인해주세요.");
+        return service.issueNow(id,req.version(),accounting.user(auth.getName()),req.immediate());
+    }
+    @PostMapping("/{id}/send-nts")
+    public Object transmit(@PathVariable long id,@RequestBody TransmissionRequest req,Authentication auth){
+        if(!req.confirmed()) throw new IllegalArgumentException("국세청 즉시 전송을 확인해주세요.");
+        return service.transmit(id,req.version(),accounting.user(auth.getName()));
+    }
     @PostMapping("/{id}/sync") public Object sync(@PathVariable long id,Authentication auth){return service.sync(id,accounting.user(auth.getName()));}
 }

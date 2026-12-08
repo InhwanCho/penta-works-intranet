@@ -8,7 +8,7 @@ export type InvoiceReceipt = {
   amount: number;
   account_name: string;
 };
-export type Invoice = { receipts?: InvoiceReceipt[]; supply_date?:string|null; historicalAmounts?: { supply: number; tax: number }[]; ntsTransmittedDate?: string; original_id?: number; correction_code?: number; correction_sign?: number; corrections?: {id:number; correction_group:string; correction_code:number; correction_part:number; deleted?:boolean | number; status:string; total_amount:number}[]; id: number; mgt_key: string; document: InvoiceDocument; issuer: Party; status: string; version: number; environment: string | null; remote_state: string | null; nts_state: string | null; nts_key: string | null; error_message: string | null; supply_amount: number; tax_amount: number; total_amount: number; customer_name: string; customer_address?: string; customer_business_no: string; write_date: string; scheduled_date?: string | null; created_minute?: string; issued_minute?: string | null; nts_expected?: string | null };
+export type Invoice = { receipts?: InvoiceReceipt[]; supply_date?:string|null; historicalAmounts?: { supply: number; tax: number }[]; ntsTransmittedDate?: string; original_id?: number; correction_code?: number; correction_sign?: number; corrections?: {id:number; correction_group:string; correction_code:number; correction_part:number; deleted?:boolean | number; status:string; total_amount:number}[]; id: number; mgt_key: string; document: InvoiceDocument; issuer: Party; status: string; version: number; environment: string | null; remote_state: string | null; nts_state: string | null; nts_key: string | null; error_message: string | null; supply_amount: number; tax_amount: number; total_amount: number; customer_name: string; customer_address?: string; customer_business_no: string; write_date: string; scheduled_time?: string; scheduled_date?: string | null; created_minute?: string; issued_minute?: string | null; nts_expected?: string | null };
 export type InvoiceSettings = { issuer: Party; version: number; issueReady: boolean; environment: string };
 export const emptyParty = (): Party => ({ corpNum: "", corpName: "", ceoName: "", addr: "", bizType: "", bizClass: "", contactName: "", email: "", tel: "", hp: "", taxRegId: "" });
 export const koreaToday = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
@@ -23,7 +23,11 @@ export function invoiceStatusKey(invoice: Pick<Invoice, "status" | "nts_state">)
   return invoice.status === "ISSUED" && String(invoice.nts_state) === "4" ? "TRANSMITTED" : invoice.status;
 }
 export function invoiceDisplayStatus(invoice: Pick<Invoice, "status" | "nts_state">) {
-  return invoiceStatusKey(invoice) === "TRANSMITTED" ? "국세청 전송 완료" : invoiceStatuses[invoice.status];
+  if (invoice.status === "ISSUED") {
+    const labels: Record<string,string> = {"0":"전송 결과 확인 필요","1":"발급 완료 · 전송 전","2":"국세청 전송 대기","3":"국세청 전송 중","4":"국세청 전송 완료","5":"국세청 전송 실패"};
+    return labels[String(invoice.nts_state)] ?? invoiceStatuses.ISSUED;
+  }
+  return invoiceStatuses[invoice.status];
 }
 const rejectionReasons: Record<string, string> = {
   "-11207": "공급받는자 담당자명을 확인해주세요.",

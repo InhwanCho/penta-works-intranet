@@ -59,6 +59,7 @@ export function TaxInvoices() {
   }, [isDetail, syncTarget]);
   const syncing = syncingPath === pathname;
   const [correctId,setCorrectId] = useState<number|null>(null);
+  const [newTime,setNewTime] = useState("02:00");
   const [reschedule, setReschedule] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const workspace = useRef<HTMLDivElement>(null);
@@ -131,7 +132,7 @@ export function TaxInvoices() {
         <a href="https://www.hometax.go.kr/" target="_blank" rel="noopener noreferrer">홈택스 열기 ↗</a>
         {selected.status === "SCHEDULED" ? <>
           <button disabled={busy} onClick={() => setEditingId(selected.id)}>예약 내용 수정</button>
-          <button disabled={busy} onClick={() => setReschedule([String(selected.scheduled_date).slice(0,10), earliestInvoiceScheduleDate()].sort()[1])}>예약일 변경</button>
+          <button disabled={busy} onClick={() => {setNewTime(selected.scheduled_time || "02:00"); setReschedule([String(selected.scheduled_date).slice(0,10), earliestInvoiceScheduleDate()].sort()[1]);}}>예약 일시 변경</button>
           <button disabled={busy} onClick={() => void act(async () => {
             if (!window.confirm("예약을 삭제할까요? 이 계산서는 발송되지 않습니다.")) return;
             await api(base + "/" + selected.id + "/reservation?version="+selected.version, {method:"DELETE"});
@@ -144,6 +145,15 @@ export function TaxInvoices() {
           await api(base+"/"+selected.id+"?version="+selected.version,{method:"DELETE"});
           setSelected(null); setEditingId(null); router.replace(base); setToast({tone:"success",text:"세금계산서를 삭제했습니다."});
         })}>삭제</button>}
+        {selected.environment!=="hometax" && selected.status==="ISSUED" && selected.remote_state==="3014" && ["1","5"].includes(String(selected.nts_state)) &&
+          <button disabled={busy || syncing} onClick={() => {
+            if(!confirmTransmission(selected.customer_name,invoiceMoney(selected.total_amount),false)) return;
+            void act(async () => {
+              const row=await api<Invoice>(base+"/"+selected.id+"/send-nts",{method:"POST",body:JSON.stringify({version:selected.version,confirmed:true})});
+              setToast(row.error_message ? {tone:"warning",text:row.error_message} : {tone:"success",text:"국세청 전송을 요청했습니다. 상태 조회에서 완료 여부를 확인하세요."});
+              await detail.refetch();
+            });
+          }}>{String(selected.nts_state)==="5"?"국세청 재전송":"국세청 즉시 전송"}</button>}
         {selected.status==="ISSUED" && selected.remote_state==="3014" && String(selected.nts_state)==="1" && <button disabled={busy || syncing} onClick={() => void act(async () => {
           if(!window.confirm("바로빌 발급을 취소할까요? 취소되면 목록에서 자동으로 삭제됩니다.")) return;
           const row=await api<Invoice>(base+"/"+selected.id+"/cancel",{method:"POST",body:JSON.stringify({version:selected.version})});
@@ -160,12 +170,12 @@ export function TaxInvoices() {
         {selected.environment!=="hometax" && selected.status==="ISSUED" && String(selected.nts_state)==="4" && selected.correction_sign!==-1 && <button disabled={busy} onClick={()=>setCorrectId(selected.id)}>수정발급</button>}
         <button disabled={sourceRequired && !source.data} onClick={() => window.print()}><Printer size={16} />인쇄 / PDF 저장</button>
       </div>
-      {selected.status === "SCHEDULED" && reschedule !== null && <Modal title="예약일 변경" close={() => setReschedule(null)} actions={<button disabled={busy || reschedule < earliestInvoiceScheduleDate()} type="button" onClick={() => void act(async () => {
-        await api(base + "/" + selected.id + "/schedule", {method:"PUT", body:JSON.stringify({version:selected.version,date:reschedule})});
+      {selected.status === "SCHEDULED" && reschedule !== null && <Modal title="예약 일시 변경" close={() => setReschedule(null)} actions={<button disabled={busy || !newTime || reschedule < earliestInvoiceScheduleDate()} type="button" onClick={() => void act(async () => {
+        await api(base + "/" + selected.id + "/schedule", {method:"PUT", body:JSON.stringify({version:selected.version,date:reschedule,time:newTime})});
         await detail.refetch(); setReschedule(null); setMessage("예약일을 변경했습니다.");
       })}>변경 저장</button>}>
         <label>발급일 <input type="date" min={earliestInvoiceScheduleDate()} value={reschedule} onChange={e => setReschedule(e.target.value)} /></label>
-        <p>내일부터 예약할 수 있으며, 선택한 날짜 오전 2시(한국시간)에 자동 발급합니다.</p>{error && <p role="alert">{error}</p>}
+        <label>시간 (한국시간)<input type="time" value={newTime} onChange={e=>setNewTime(e.target.value)} /></label><p>예약은 일반 발급으로만 처리됩니다.</p>{error && <p role="alert">{error}</p>}
       </Modal>}
       {correctId===selected.id && <CorrectionForm key={selected.id} invoice={selected} close={()=>setCorrectId(null)} done={()=>{setCorrectId(null);void detail.refetch();}}/>}
       {selected.original_id && <Link href={base+"/"+selected.original_id}>원본 세금계산서 보기</Link>}
@@ -198,7 +208,7 @@ export function TaxInvoices() {
         if (row.status === "ISSUED" || row.status === "SCHEDULED") {
           if (isDetail) router.replace(base);
           setEditingId(null); setSelected(null); setEditorDirty(false);
-          setToast({ tone: "success", text: row.status === "SCHEDULED" ? `${row.scheduled_date} 오전 2시로 발급을 예약했습니다.` : "바로빌에서 세금계산서를 발급했습니다." });
+          setToast({ tone: row.error_message ? "warning" : "success", text: row.error_message || (row.status === "SCHEDULED" ? `${row.scheduled_date} ${row.scheduled_time} 일반 발급을 예약했습니다.` : row.nts_state==="2" ? "발급 완료. 국세청 전송을 요청했습니다." : "일반 발급을 완료했습니다.") });
         } else {
           setSelected(null); setEditorDirty(false); setEditingId(null);
           if (isDetail) void detail.refetch(); else router.push(base + "/" + row.id);
@@ -226,7 +236,7 @@ export function TaxInvoices() {
           setSupplyFilter(next);
           if(next.sort || bySupply){setBySupply(true);setSort(next.sort || "desc");}
           setPage(1);
-        }}/></th><th>상세</th></tr></thead><tbody>{list.data.rows.map((row, index) => <tr key={row.id} onDoubleClick={event => { if (!(event.target as Element).closest("a")) { setEditingId(null); router.push(base + "/" + row.id); } }}><td className="invoice-sequence">{sort === "asc" ? (page - 1) * 30 + index + 1 : list.data!.total - (page - 1) * 30 - index}</td><td>{row.customer_name}{row.customer_address && <small>{recipientRegion(row.customer_address)}</small>}<small>{formatBusinessNo(row.customer_business_no ?? "")}</small></td><td className="number">{invoiceMoney(row.total_amount)}</td><td className="tax-status-cell"><span className={`tax-badge ${invoiceStatusKey(row).toLowerCase()}`}>{row.original_id?"수정 · ":""}{invoiceDisplayStatus(row)}</span>{row.status === "SCHEDULED" && <small>{row.scheduled_date} 오전 2시</small>}{invoiceStatusDetail(row) && <small>{invoiceStatusDetail(row)}</small>}{row.environment === "test" && <small>테스트</small>}</td><td>{row.write_date}{row.nts_expected && <small title="바로빌 익영업일 자동전송 설정 기준">국세청 전송 예정 {row.nts_expected}</small>}</td><td>{row.supply_date || "—"}</td><td><Link href={base + "/" + row.id} onClick={() => setEditingId(null)}>상세보기</Link></td></tr>)}</tbody></table></div>
+        }}/></th><th>상세</th></tr></thead><tbody>{list.data.rows.map((row, index) => <tr key={row.id} onDoubleClick={event => { if (!(event.target as Element).closest("a")) { setEditingId(null); router.push(base + "/" + row.id); } }}><td className="invoice-sequence">{sort === "asc" ? (page - 1) * 30 + index + 1 : list.data!.total - (page - 1) * 30 - index}</td><td>{row.customer_name}{row.customer_address && <small>{recipientRegion(row.customer_address)}</small>}<small>{formatBusinessNo(row.customer_business_no ?? "")}</small></td><td className="number">{invoiceMoney(row.total_amount)}</td><td className="tax-status-cell"><span className={`tax-badge ${invoiceStatusKey(row).toLowerCase()}`}>{row.original_id?"수정 · ":""}{invoiceDisplayStatus(row)}</span>{row.status === "SCHEDULED" && <small>{row.scheduled_date} {row.scheduled_time || "02:00"}</small>}{invoiceStatusDetail(row) && <small>{invoiceStatusDetail(row)}</small>}{row.environment === "test" && <small>테스트</small>}</td><td>{row.write_date}{row.nts_expected && <small title="바로빌 익영업일 자동전송 설정 기준">국세청 전송 예정 {row.nts_expected}</small>}</td><td>{row.supply_date || "—"}</td><td><Link href={base + "/" + row.id} onClick={() => setEditingId(null)}>상세보기</Link></td></tr>)}</tbody></table></div>
         {!list.data.total && <div className="tax-empty"><FileText size={24} /><strong>발행된 세금계산서가 없습니다</strong><p>‘세금계산서 발행’으로 작성을 시작하세요.</p></div>}
         <div className="tax-pagination"><span>총 {list.data.total.toLocaleString()}건</span><div><button disabled={page <= 1 || busy} onClick={() => setPage(p => p - 1)}>이전</button><span>{page} / {Math.max(1, Math.ceil(list.data.total / 30))}</span><button disabled={page * 30 >= list.data.total || busy} onClick={() => setPage(p => p + 1)}>다음</button></div></div>
       </div></>}
@@ -301,11 +311,15 @@ function SectionHead({ title, action }: { title: string; action?: ReactNode }) {
 function RequiredMark() {
   return <span className="tax-required" aria-hidden="true"> *</span>;
 }
+function confirmTransmission(customer:string, amount:string, issuing:boolean) {
+  return window.confirm([`${customer} · ${amount}`, issuing ? "지금 발급하고 국세청에 즉시 전송할까요?" : "이 계산서를 국세청에 즉시 전송할까요?", "전송 후에는 발급을 취소할 수 없습니다. 변경하려면 수정세금계산서가 필요합니다."].join("\n\n"));
+}
+
 function IssueTimingHelp() {
   return <div className="tax-transmission-help">발급·국세청 전송 시점<InvoiceHelp label="발급·국세청 전송 시점 안내">
     <strong>언제 발급되고 전송되나요?</strong>
-    <span><b>즉시 발급</b> · ‘확인 후 발급’을 누르면 바로빌에 발급을 요청합니다.</span>
-    <span><b>예약 발급</b> · 선택한 날짜 오전 2시(한국시간)에 바로빌에 발급을 요청합니다.</span>
+    <span><b>일반 발급</b> · 지금 발급합니다. 국세청 즉시 전송을 선택하면 발급 직후 전송을 요청합니다.</span>
+    <span><b>예약 발급</b> · 선택한 일시(한국시간)에 일반 발급합니다.</span>
     <span><b>국세청 전송</b> · 바로빌 기본 설정에서는 실제 발급일의 다음 영업일 오후 2시부터 순차 전송합니다.</span>
   </InvoiceHelp></div>;
 }
@@ -497,9 +511,18 @@ function InvoiceEditor({ invoice, settings, busy, act, onSaved, onIssued, onIssu
 }) {
   const [document, setDocument] = useState<InvoiceDocument>(() => invoice?.document || newDocument());
   const [requestKey] = useState(() => crypto.randomUUID());
-  const [scheduleMode, setScheduleMode] = useState(false);
-  const [scheduleDate, setScheduleDate] = useState("");
+  const [mode,setMode] = useState(invoice?.status==="SCHEDULED"?"scheduled":"normal");
+  const scheduleMode=mode==="scheduled";
+  const immediate=mode==="immediate";
+  const [scheduleTime,setScheduleTime]=useState("02:00");
+  const [scheduleDate, setScheduleDate] = useState(earliestInvoiceScheduleDate);
+  const modePicker=<label>발급 방식<select disabled={busy} value={mode} onChange={e=>setMode(e.target.value)}>
+    <option value="normal">일반 발급</option>
+    <option value="immediate">국세청 즉시 전송</option>
+    <option value="scheduled">예약 발급</option>
+  </select></label>;
   const [review, setReview] = useState(false);
+  const delivery=useApiQuery<{nextDay:boolean}>(base+"/delivery-check?taxType="+document.taxType,review);
   const [issuer, setIssuer] = useState<Party>(() => invoice?.issuer || settings.issuer);
   const [issuerDraft, setIssuerDraft] = useState<Party>(issuer);
   const [issuerEditing, setIssuerEditing] = useState(false);
@@ -544,6 +567,27 @@ function InvoiceEditor({ invoice, settings, busy, act, onSaved, onIssued, onIssu
     pendingInvoice.current = saved;
     return saved;
   }
+  function submitReviewedInvoice() {
+    const confirmed = immediate && confirmTransmission(document.customer.corpName, invoiceMoney(totals.total), true);
+    if (immediate && !confirmed) return;
+    void act(async () => {
+      try {
+        const row = invoice && !dirty ? invoice : await persist();
+        const payload = scheduleMode
+          ? {version:row.version, date:scheduleDate, time:scheduleTime}
+          : {version:row.version, immediate, confirmed};
+        const result = await api<Invoice>(`${base}/${row.id}/${scheduleMode ? "schedule" : "issue"}`, {
+          method: scheduleMode ? "PUT" : "POST",
+          body: JSON.stringify(payload),
+        });
+        onIssued(result);
+        setReview(false);
+      } catch (cause) {
+        onIssueError(cause instanceof Error ? cause.message : "발급 결과를 확인해주세요.");
+        throw cause;
+      }
+    });
+  }
   function submit(e: FormEvent) {
     e.preventDefault();
     if (busy || issuerEditing || !editable || !formRef.current?.reportValidity()) return;
@@ -566,7 +610,7 @@ function InvoiceEditor({ invoice, settings, busy, act, onSaved, onIssued, onIssu
           <div className="tax-labeled"><span>거래처 <span className="tax-required">*</span></span><button className="tax-client-trigger" type="button" onClick={() => setPicker(true)}><span className={document.customer.corpName ? "" : "placeholder"}>{document.customer.corpName || "사업자번호로 거래처 검색"}</span><Search size={16} /></button></div>
         </div>
         <div className="tax-option-radios">
-          <RadioField label="발급 유형" value={1} options={[{ value: 1, label: "바로빌 즉시 발급" }, { value: 2, label: "바로빌 전송", disabled: true }]} />
+          {invoice?.status==="SCHEDULED" ? <span>예약 발급 · 일반 전송</span> : modePicker}
           <RadioField label="청구 / 영수" help={<PurposeHelp />} value={document.purposeType} options={[{ value: 2, label: "청구" }, { value: 1, label: "영수" }]} onChange={purposeType => update({ ...document, purposeType })} />
           <RadioField label="과세 유형" value={document.taxType} options={[{ value: 1, label: "과세" }, { value: 2, label: "영세" }, { value: 3, label: "면세" }]} onChange={taxType => update({ ...document, taxType })} />
           <RadioField label="계산서 유형" value={1} options={[{ value: 1, label: "일반" }, { value: 2, label: "수정", disabled: true }]} />
@@ -593,10 +637,20 @@ function InvoiceEditor({ invoice, settings, busy, act, onSaved, onIssued, onIssu
       <SearchField wrapperClassName="tax-picker-search" leading={<Search size={16} aria-hidden />} aria-label="제품 검색" placeholder="품목명 검색" value={productSearch} onValueChange={value => { setProductSearch(value); setPickedProducts([]); }} /><p className="tax-picker-hint">이전에 작성한 세금계산서의 품목을 선택할 수 있습니다.</p>
       {products.isError && <p className="error" role="alert">{products.error.message}</p>}<div className="tax-picker-table"><table><thead><tr><th>선택</th><th>품목명</th><th>규격</th><th>세금 포함 단가</th></tr></thead><tbody>{products.data?.map((item, i) => <tr key={i}><td><input type="checkbox" aria-label={`${item.name} 선택`} checked={pickedProducts.includes(i)} onChange={e => setPickedProducts(e.target.checked ? [...pickedProducts, i] : pickedProducts.filter(index => index !== i))} /></td><td>{item.name}</td><td>{item.specification}</td><td className="number">{Number(grossPriceText(item, document.taxType)).toLocaleString("ko-KR")}원</td></tr>)}</tbody></table>{products.isLoading && <AccountingLoader label="품목을 불러오는 중" />}{products.data?.length === 0 && <p>저장된 품목이 없습니다. 품목 표에 직접 입력해주세요.</p>}</div>
     </Modal>}
-    {review && <Modal title="발급 전 확인" close={() => { if (!busy) setReview(false); }} actions={<><button className="accounting-cancel" type="button" disabled={busy} onClick={() => setReview(false)}>취소</button><button type="button" className="tax-primary" disabled={busy || (scheduleMode && scheduleDate < earliestInvoiceScheduleDate())} onClick={() => void act(async () => { try { const row = invoice && !dirty ? invoice : await persist(); onIssued(await api<Invoice>(`${base}/${row.id}/${scheduleMode ? "schedule" : "issue"}`, { method: scheduleMode ? "PUT" : "POST", body: JSON.stringify({ version: row.version, date: scheduleMode ? scheduleDate : undefined }) })); } catch (cause) { onIssueError(cause instanceof Error ? cause.message : "발급 결과를 확인해주세요."); throw cause; } setReview(false); })}><Check size={16} />{scheduleMode ? "예약 확정" : settings.environment === "test" ? "테스트 발급" : "확인 후 발급"}</button></>}>
-      <label>발급 방식 <select value={scheduleMode ? "scheduled" : "now"} onChange={e => setScheduleMode(e.target.value === "scheduled")}><option value="now">바로빌 즉시 발급</option><option value="scheduled">예약 발급</option></select></label>
-      <IssueTimingHelp />
-      {scheduleMode && <div><label>예약 발급일 <input type="date" min={earliestInvoiceScheduleDate()} value={scheduleDate} onChange={e => setScheduleDate(e.target.value)} /></label><p>내일부터 예약할 수 있으며, 선택한 날짜 오전 2시(한국시간)에 자동 발급합니다.</p></div>}
+    {review && <Modal title="발급 전 확인" close={() => { if (!busy) setReview(false); }} actions={<>
+      <button className="accounting-cancel" type="button" disabled={busy} onClick={() => setReview(false)}>취소</button>
+      <button type="button" className="tax-primary" onClick={submitReviewedInvoice}
+        disabled={busy || delivery.isFetching || !delivery.data?.nextDay || delivery.isError || (scheduleMode && (!scheduleTime || scheduleDate < earliestInvoiceScheduleDate()))}>
+        <Check size={16} />{scheduleMode ? "예약 확정" : immediate ? "발급 및 국세청 즉시 전송" : settings.environment === "test" ? "테스트 발급" : "일반 발급"}
+      </button>
+    </>}>
+      {modePicker}
+      {delivery.isLoading && <p>바로빌 국세청 전송 설정을 확인하고 있습니다.</p>}
+      {delivery.isError && <div role="alert"><p className="error">{delivery.error.message}</p><button type="button" onClick={()=>void delivery.refetch()}>설정 다시 확인</button></div>}
+      <p role="status">{immediate ? "지금 발급하고 국세청 전송을 바로 요청합니다. 전송 후에는 발급을 취소할 수 없습니다." :
+        (scheduleMode ? "예약한 일시에 일반 발급합니다." : "지금 일반 발급합니다.")+" 국세청에는 발급 다음 영업일 오후 2시부터 순차 전송합니다."}</p>
+      {scheduleMode && <div><label>예약 발급일 <input type="date" min={earliestInvoiceScheduleDate()} value={scheduleDate} onChange={e => setScheduleDate(e.target.value)} /></label>
+        <label>발급 시간 (한국시간)<input type="time" value={scheduleTime} onChange={e=>setScheduleTime(e.target.value)} /></label><p>내일부터 예약할 수 있습니다. 예약 발급에는 즉시 전송이 적용되지 않습니다.</p></div>}
       {error && <p className="error" role="alert">{error}</p>}<p><strong>{issuer.corpName}</strong> → <strong>{document.customer.corpName}</strong></p><p>{document.writeDate} · {document.purposeType === 1 ? "영수" : "청구"} · {invoiceMoney(totals.total)}</p><p>공급받는자 이메일: {document.customer.email || "미입력"}</p>
     </Modal>}
   </form>;

@@ -7,7 +7,7 @@ const barobill: Record<string, string> = {
   "3014": "발급 완료", "4012": "발급예정 거부", "4022": "역발행 요청 거부",
   "5013": "승인 전 공급자가 취소", "5023": "승인 전 공급받는자가 취소", "5031": "승인 또는 발급 후 공급자가 취소",
 };
-const nts: Record<string, string> = { "1": "전송 전", "2": "전송 대기", "3": "전송 중", "4": "전송 완료", "5": "전송 실패" };
+const nts: Record<string, string> = { "0": "결과 확인 필요", "1": "전송 전", "2": "전송 대기", "3": "전송 중", "4": "전송 완료", "5": "전송 실패" };
 function stateLabel(code: string | null, labels: Record<string,string>) {
   return code ? labels[code] ?? `미분류 상태 (코드 ${code})` : "미확인";
 }
@@ -52,7 +52,7 @@ export function InvoiceDetail({invoice, purchase = false, paymentStatus}: {invoi
       {!purchase && (invoice.environment === "hometax" ? <><div>홈택스 발급일 <b>{invoice.issued_minute || "—"}</b></div><div>국세청 전송일 <b>{invoice.ntsTransmittedDate || "—"}</b></div></>
         : <>{invoice.issued_minute && <div>바로빌 발급 시각 <b>{invoice.issued_minute || "—"}</b></div>}<div>관리번호 <b>{invoice.mgt_key}</b></div></>)}
     </div>
-    {invoice.status === "SCHEDULED" && <p><strong>예약 발급　{invoice.scheduled_date} 오전 2시 (한국시간)</strong></p>}
+    {invoice.status === "SCHEDULED" && <p><strong>예약 발급　{invoice.scheduled_date} {invoice.scheduled_time || "02:00"} (한국시간)</strong></p>}
     {purchase ? <p>매입 세금계산서 · 등록된 정보가 없는 항목은 —로 표시합니다.</p> : invoice.environment === "hometax" ? <p>홈택스 기존 발급 내역</p> : <p>바로빌 <b>{stateLabel(invoice.remote_state,barobill)}</b> · 국세청 <b>{stateLabel(invoice.nts_state,nts)}</b></p>}
     {reason && <p className="invoice-reason">{reason}</p>}
     <div className="invoice-parties">
