@@ -7,11 +7,14 @@ import { ArrowLeft, Printer } from "lucide-react";
 import { useApiQuery } from "@/lib/use-api-query";
 import { api } from "@/lib/api";
 import { invoiceMoney, type InvoiceSource } from "@/lib/tax-invoices";
-import { purchaseDocument, purchasePaymentStatus, type PurchaseInvoice } from "@/lib/purchase-invoices";
+import { purchaseDescription, purchaseDocument, purchasePaymentStatus, type PurchaseInvoice } from "@/lib/purchase-invoices";
+import type { CashAccount } from "@/lib/cash-planning";
 import { AccountingLoader } from "./loading-indicator";
 import { InvoiceDetail } from "./invoice-detail";
 import { useOfficeTabActive } from "./office-tab-context";
 import { PurchaseBankPicker } from "./counterparty-ledger";
+import { CashDialog } from "./cash-dialog";
+import { PlanEditor } from "./cash-workspace";
 
 export function PurchaseInvoiceDetail({ id }: { id: string }) {
   const query = useApiQuery<PurchaseInvoice>(`/accounting/counterparty-ledger/purchase-invoices/${id}`);
@@ -43,7 +46,7 @@ export function PurchaseInvoiceDetail({ id }: { id: string }) {
           <strong>{invoice.bank_amount == null ? "—" : invoiceMoney(invoice.bank_amount)}</strong>
         </> : <span>출금 연결 후 지급 여부를 확인할 수 있습니다.</span>}
       </section>
-      {Number(invoice.amount) > 0 && <PurchasePlanSection key={id} id={id} />}
+      {Number(invoice.amount) > 0 && <PurchasePlanSection key={id} invoice={invoice} />}
       <p className="invoice-lookup-help">홈택스 로그인 후 ‘전자(세금)계산서 조회 → 발급 목록조회’에서 매입을 선택하고 작성일자로 조회하세요.</p>
       {source.isLoading && <AccountingLoader label="세금계산서 원본 상세를 불러오는 중" />}
       {source.isError && <p className="error" role="alert">원본 상세를 불러오지 못했습니다. {source.error.message} <button onClick={() => void source.refetch()}>원본 다시 조회</button></p>}
@@ -66,15 +69,17 @@ type CashPlanCandidate = {
   amount_match?: number | boolean;
 };
 
-function PurchasePlanSection({ id }: { id: string }) {
-  const path = `/accounting/counterparty-ledger/purchase-invoices/${id}/cash-plan`;
+function PurchasePlanSection({ invoice }: { invoice: PurchaseInvoice }) {
+  const path = `/accounting/counterparty-ledger/purchase-invoices/${invoice.id}/cash-plan`;
   const [expanded, setExpanded] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [input, setInput] = useState("");
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const query = useApiQuery<{ linked: CashPlanCandidate | null; candidates: CashPlanCandidate[] }>(path);
   const searchQuery = useApiQuery<{ candidates: CashPlanCandidate[] }>(`${path}?search=${encodeURIComponent(search)}`, expanded && !!search);
+  const accounts = useApiQuery<(CashAccount & { active: boolean | number; currency: string })[]>("/accounting/bank-accounts", creating);
   const linked = query.data?.linked;
   const results = search ? searchQuery : query;
 
@@ -107,6 +112,7 @@ function PurchasePlanSection({ id }: { id: string }) {
     {query.data && <button aria-expanded={expanded} disabled={busy} onClick={() => setExpanded(!expanded)}>
       {expanded ? "후보 닫기" : linked ? "연결 변경" : `기존 계획 후보${query.data.candidates.length ? ` · ${query.data.candidates.length}건` : ""}`}
     </button>}
+    {query.data && !linked && <button disabled={busy || query.isFetching} onClick={() => setCreating(true)}>새 출금 계획 등록</button>}
     {error && <span role="alert">{error}</span>}
     {expanded && <div className="purchase-plan-candidates">
       <form className="purchase-plan-search" onSubmit={(event) => { event.preventDefault(); setSearch(input.trim()); }}>
@@ -130,5 +136,18 @@ function PurchasePlanSection({ id }: { id: string }) {
         </table>
       </div>}
     </div>}
+    {creating && <CashDialog title="새 출금 계획 등록" onClose={() => { setCreating(false); void query.refetch(); }}>
+      {accounts.isLoading && <AccountingLoader label="출금 계좌를 불러오는 중" />}
+      {accounts.isError && <p role="alert">{accounts.error.message} <button onClick={() => void accounts.refetch()}>다시 조회</button></p>}
+      {accounts.data && <PlanEditor plan={null} bill={false} date="" defaultUndated
+        accounts={accounts.data.filter((account) => account.active && account.currency === "KRW")}
+        purchaseDraft={{
+          path,
+          title: [invoice.counterparty, purchaseDescription(invoice)].filter((part) => part && part !== "—").join(" ").slice(0, 255),
+          counterparty: invoice.counterparty,
+          amount: Number(invoice.amount),
+        }}
+        onSaved={() => { setCreating(false); setExpanded(false); setSearch(""); setInput(""); void query.refetch(); }} />}
+    </CashDialog>}
   </section>;
 }

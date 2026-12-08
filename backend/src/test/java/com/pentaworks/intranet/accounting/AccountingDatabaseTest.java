@@ -650,6 +650,16 @@ class AccountingDatabaseTest {
         assertThrows(IllegalArgumentException.class,()->service.linkPurchasePlan(invoice,null,null,1));
         service.linkPurchasePlan(invoice,null,plan,1);
         assertNull(((Map<?,?>)service.purchasePlans(invoice,"")).get("linked"));
+
+        var input = new CashPlanService.PlanInput("테스트 업체 임차료","OUT",java.math.BigDecimal.valueOf(600),
+            null,null,"테스트 업체","","ESTIMATED","",1,false,null,null,0,UUID.randomUUID().toString(),
+            false,false,false,true);
+        service.createPurchasePlan(invoice,input,1,cash());
+        var created = (Map<?,?>)((Map<?,?>)service.purchasePlans(invoice,"")).get("linked");
+        assertEquals("테스트 업체 임차료",created.get("title"));
+        assertNull(created.get("planned_date"));
+        assertThrows(IllegalArgumentException.class,()->service.createPurchasePlan(invoice,input,1,cash()));
+        assertEquals(2,jdbc.queryForObject("SELECT COUNT(*) FROM accounting_cash_plans",Integer.class));
     }
 
     @Test void originalDocumentsAreVerifiedBeforeCachingAndReusableWithoutProviderCalls() throws Exception {

@@ -293,9 +293,12 @@ function AccountDayTransactions({ date, account }: { date: string; account: stri
   return <div className="cash-day-actual" aria-busy={rows.isFetching}><h4>실제 은행거래 {rows.data ? `${rows.data.total}건` : ""}</h4>{rows.isError && <p role="alert">{rows.error.message}</p>}{rows.data?.rows.map(r => <div key={r.id}><span>{r.description || r.counterparty_text || "은행거래"}{r.user_memo && <small className="bank-user-memo">{r.user_memo}</small>}<small>{r.alias} · {minute(r.trans_at)}{r.classification === "INTERNAL_TRANSFER" ? " · 내부이체" : ""}</small></span><strong>{Number(r.deposit_amount) > 0 ? "+" : "−"}{money(Number(r.deposit_amount) || Number(r.withdraw_amount))}</strong></div>)}{rows.data?.total === 0 && <p className="cash-muted">이 날짜에 수집된 거래가 없습니다.</p>}{!!rows.data && rows.data.total > 50 && <div className="cash-actions"><button disabled={page === 1} onClick={() => setPage(p => p - 1)}>이전</button><span>{page} / {Math.ceil(rows.data.total / 50)}</span><button disabled={page * 50 >= rows.data.total} onClick={() => setPage(p => p + 1)}>다음</button></div>}</div>;
 }
 
-export function PlanEditor({ plan, bill, date, accounts, onSaved, defaultUndated=false }: { defaultUndated?:boolean; plan: CashPlan | UndatedPlan | null; bill: boolean; date: string; accounts: CashAccount[]; onSaved: (message: string) => void }) {
+type PurchasePlanDraft = { path: string; title: string; counterparty: string; amount: number };
+
+export function PlanEditor({ plan, bill, date, accounts, onSaved, defaultUndated=false, purchaseDraft }: {
+  defaultUndated?:boolean; purchaseDraft?: PurchasePlanDraft; plan: CashPlan | UndatedPlan | null; bill: boolean; date: string; accounts: CashAccount[]; onSaved: (message: string) => void }) {
   const [datePending,setDatePending]=useState(plan ? plan.planned_date===null : defaultUndated);
-  const [form, setForm] = useState({ title: plan?.title ?? (bill ? "법인카드 결제대금" : ""), direction: plan?.direction ?? "OUT", amount: String(plan?.amount || ""), amountPending: !!plan && hasPendingAmount(plan), plannedDate: plan?.planned_date ?? date, accountId: String(plan?.account_id ?? ""), counterparty: plan?.counterparty_name ?? "", category: plan?.category_name ?? "", certainty: plan?.certainty ?? "ESTIMATED", memo: plan?.memo ?? "", repeat: "once", endMonth: "", oneTimeMonthEnd: false, previousBusinessDay: !plan && !bill, nextBusinessDay: false, cardIssuer: plan?.card_issuer ?? (bill ? "BC" : ""), billingMonth: plan?.billing_month?.slice(0, 7) ?? "" });
+  const [form, setForm] = useState({ title: plan?.title ?? purchaseDraft?.title ?? (bill ? "법인카드 결제대금" : ""), direction: plan?.direction ?? "OUT", amount: String(plan?.amount || purchaseDraft?.amount || ""), amountPending: !!plan && hasPendingAmount(plan), plannedDate: plan?.planned_date ?? date, accountId: String(plan?.account_id ?? ""), counterparty: plan?.counterparty_name ?? purchaseDraft?.counterparty ?? "", category: plan?.category_name ?? "", certainty: plan?.certainty ?? "ESTIMATED", memo: plan?.memo ?? "", repeat: "once", endMonth: "", oneTimeMonthEnd: false, previousBusinessDay: !plan && !bill && !purchaseDraft, nextBusinessDay: false, cardIssuer: plan?.card_issuer ?? (bill ? "BC" : ""), billingMonth: plan?.billing_month?.slice(0, 7) ?? "" });
   const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [requestKey] = useState(() => crypto.randomUUID());
   type RuleData = { plan: CashPlan; effectiveKeywords: string[] };
   const rulePath = `/accounting/cash/plans/${plan?.id}/match-rule`;
@@ -321,7 +324,33 @@ export function PlanEditor({ plan, bill, date, accounts, onSaved, defaultUndated
   }, [form.cardIssuer, form.accountId, eligibleAccounts]);
   const field = (key: keyof typeof form, value: string | boolean) => setForm(f => ({ ...f, [key]: value }));
   const months = datePending ? 1 : planOccurrences(form);
-  async function save(e: React.FormEvent) { e.preventDefault(); if (!Number.isInteger(months) || months < 1 || months > 200) { setError("종료월을 확인해주세요. 최대 200회차를 등록할 수 있습니다."); return; } setBusy(true); setError(""); try { await api(`/accounting/cash/plans${plan ? `/${plan.id}` : ""}`, { method: plan ? "PUT" : "POST", body: JSON.stringify({ ...form, datePending, plannedDate:datePending?null:form.plannedDate, previousBusinessDay:!datePending && form.previousBusinessDay, nextBusinessDay:!datePending && form.nextBusinessDay, amount: form.direction === "OUT" && form.amountPending ? null : Number(form.amount), accountId: form.accountId ? Number(form.accountId) : null, months, quarterEnd: form.repeat === "quarter", monthEnd: !datePending && (form.repeat === "end" || (form.repeat === "once" && form.oneTimeMonthEnd)), cardIssuer: form.cardIssuer || null, billingMonth: form.cardIssuer ? `${form.billingMonth || form.plannedDate.slice(0, 7)}-01` : null, version, requestKey }) }); onSaved(plan ? "계획을 수정했습니다." : `${months}건의 계획을 등록했습니다.`); } catch (e) { setError(errorText(e)); } finally { setBusy(false); } }
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (!Number.isInteger(months) || months < 1 || months > 200) {
+      setError("종료월을 확인해주세요. 최대 200회차를 등록할 수 있습니다.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const path = purchaseDraft?.path ?? `/accounting/cash/plans${plan ? `/${plan.id}` : ""}`;
+      const body = {
+        ...form, datePending, plannedDate: datePending ? null : form.plannedDate,
+        previousBusinessDay: !datePending && form.previousBusinessDay,
+        nextBusinessDay: !datePending && form.nextBusinessDay,
+        amount: form.direction === "OUT" && form.amountPending ? null : Number(form.amount),
+        accountId: form.accountId ? Number(form.accountId) : null,
+        months, quarterEnd: form.repeat === "quarter",
+        monthEnd: !datePending && (form.repeat === "end" || (form.repeat === "once" && form.oneTimeMonthEnd)),
+        cardIssuer: form.cardIssuer || null,
+        billingMonth: form.cardIssuer ? `${form.billingMonth || form.plannedDate.slice(0, 7)}-01` : null,
+        version, requestKey,
+      };
+      await api(path, { method: plan ? "PUT" : "POST", body: JSON.stringify(body) });
+      onSaved(purchaseDraft ? "출금 계획을 등록하고 계산서에 연결했습니다." : plan ? "계획을 수정했습니다." : `${months}건의 계획을 등록했습니다.`);
+    } catch (cause) { setError(errorText(cause)); }
+    finally { setBusy(false); }
+  }
   async function cancel() { if (!plan || !window.confirm("이 계획을 취소할까요? 기존 기록은 보존됩니다.")) return; setBusy(true); setError(""); try { await api(`/accounting/cash/plans/${plan.id}/cancel`, { method: "POST", body: JSON.stringify({ version }) }); onSaved("계획을 취소했습니다."); } catch (e) { setError(errorText(e)); } finally { setBusy(false); } }
   async function restore() {
     if (!plan || busy) return;
@@ -332,18 +361,18 @@ export function PlanEditor({ plan, bill, date, accounts, onSaved, defaultUndated
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
   }
-  return <form onSubmit={save} className="cash-form"><fieldset disabled={busy || plan?.status === "VOID"}><div className="cash-form-grid">
+  return <form onSubmit={save} className="cash-form" aria-busy={busy}><fieldset disabled={busy || plan?.status === "VOID"}><div className="cash-form-grid">
     <label className="wide">항목명<input required maxLength={255} value={form.title} onChange={e => field("title", e.target.value)} placeholder="예: 11월 유지보수료, 급여, 카드대금" /></label>
-    <PlanChoice label="구분" value={form.direction} disabled={!!form.cardIssuer} options={[["IN", "입금"], ["OUT", "출금"]]} onChange={v => field("direction", v)} />
+    <PlanChoice label="구분" value={form.direction} disabled={!!form.cardIssuer || !!purchaseDraft} options={[["IN", "입금"], ["OUT", "출금"]]} onChange={v => field("direction", v)} />
     <div>
       {!(form.direction === "OUT" && form.amountPending) && <label>예정금액 (원)<PlanAmountInput value={form.amount} onChange={v => field("amount", v)} /></label>}
-      {form.direction === "OUT" && <label className="cash-check"><input type="checkbox" checked={form.amountPending}
+      {form.direction === "OUT" && !purchaseDraft && <label className="cash-check"><input type="checkbox" checked={form.amountPending}
         disabled={!!plan && Number(plan.settled) > 0} onChange={e => { field("amountPending", e.target.checked); if (e.target.checked) field("certainty", "ESTIMATED"); }} />금액 미정</label>}
     </div>
     {plan?.contract_end_date && <p>계약 종료일　<strong>{plan.contract_end_date}</strong></p>}
     {!bill && form.repeat==="once" && (!plan || plan.planned_date===null) && <label className="cash-check"><input type="checkbox" checked={datePending}
       onChange={event=>{setDatePending(event.target.checked);if(!event.target.checked) field("plannedDate","");}} />날짜 미정 (일회성)</label>}
-    {!bill && !datePending && <div className="wide"><PlanScheduleFields value={form} single={!!plan} onChange={schedule => setForm(current => ({ ...current, ...schedule }))} /></div>}
+    {!bill && !datePending && <div className="wide"><PlanScheduleFields value={form} single={!!plan || !!purchaseDraft} onChange={schedule => setForm(current => ({ ...current, ...schedule }))} /></div>}
     {bill && <PlanChoice label="카드사" value={form.cardIssuer} options={[["BC", "BC카드"], ["HANA", "하나카드"]]} onChange={v => { field("cardIssuer", v); field("direction", "OUT"); }} />}
     <PlanChoice label="입출금 계좌" value={form.accountId} options={[["", form.cardIssuer ? "선택" : "미지정"], ...eligibleAccounts.map(a => [String(a.id), a.alias] as [string, string])]} onChange={v => field("accountId", v)} />
     {bill && <p>카드대금 예정일은 결제월의 25일이며, 휴일이면 다음 은행 영업일로 반영됩니다.</p>}
@@ -367,7 +396,7 @@ export function PlanEditor({ plan, bill, date, accounts, onSaved, defaultUndated
   {error && <p role="alert" className="cash-error">{error}</p>}<footer>
     {plan?.status === "VOID" ? <button type="button" className="cash-create" disabled={busy} onClick={() => void restore()}>{busy ? "복원 중…" : "계획 복원"}</button> : <>
       {plan && <button type="button" className="accounting-cancel" disabled={busy || Number(plan.settled) > 0} onClick={() => void cancel()}>계획 취소</button>}
-      <button type="submit" className="cash-create" disabled={busy}>{busy ? "저장 중…" : plan ? "변경 저장" : "계획 등록"}</button>
+      <button type="submit" className="cash-create" disabled={busy}>{busy ? "저장 중…" : plan ? "변경 저장" : purchaseDraft ? "등록하고 연결" : "계획 등록"}</button>
     </>}
   </footer></form>;
 }

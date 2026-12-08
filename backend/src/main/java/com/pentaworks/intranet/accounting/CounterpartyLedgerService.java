@@ -283,19 +283,39 @@ public class CounterpartyLedgerService {
         return result;
     }
 
-    @Transactional
-    public void linkPurchasePlan(long id,Long planId,Long previousId,long user) {
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public void createPurchasePlan(long id,CashPlanService.PlanInput input,long user,CashPlanService cash) {
+        if(!"OUT".equals(input.direction()) || input.months()!=1 || input.quarterEnd()
+            || input.cardIssuer()!=null || input.amount()==null)
+            throw new IllegalArgumentException("매입 계산서는 금액이 있는 일회성 출금 계획으로 등록해주세요.");
+        var invoice = lockPurchasePlanTarget(id);
+        if(invoice.get("purchase_cash_plan_id")!=null)
+            throw new IllegalArgumentException("이미 연결된 출금 계획이 있습니다.");
+        if(((BigDecimal) invoice.get("amount")).signum()<=0)
+            throw new IllegalArgumentException("양수 매입 세금계산서만 출금 계획을 등록할 수 있습니다.");
+        var ids = (List<?>) cash.create(input,user).get("ids");
+        if(ids.size()!=1) throw new IllegalArgumentException("새 출금 계획으로 다시 등록해주세요.");
+        linkPurchasePlan(id,((Number) ids.get(0)).longValue(),null,user);
+    }
+
+    private Map<String,Object> lockPurchasePlanTarget(long id) {
         var rows = jdbc.queryForList("""
             SELECT purchase_cash_plan_id,amount FROM accounting_counterparty_ledger
             WHERE id=? AND kind='PURCHASE' AND purchase_approval IS NOT NULL AND NOT voided FOR UPDATE
             """,id);
         if(rows.isEmpty()) throw new IllegalArgumentException("매입 세금계산서를 찾을 수 없습니다.");
-        var current = (Number) rows.get(0).get("purchase_cash_plan_id");
+        return rows.get(0);
+    }
+
+    @Transactional
+    public void linkPurchasePlan(long id,Long planId,Long previousId,long user) {
+        var invoice = lockPurchasePlanTarget(id);
+        var current = (Number) invoice.get("purchase_cash_plan_id");
         Long currentId = current==null?null:current.longValue();
         if(!Objects.equals(currentId,previousId))
             throw new IllegalArgumentException("계획 연결이 변경되었습니다. 다시 조회해주세요.");
         if(Objects.equals(currentId,planId)) return;
-        if(planId!=null && (((BigDecimal) rows.get(0).get("amount")).signum()<=0
+        if(planId!=null && (((BigDecimal) invoice.get("amount")).signum()<=0
             || jdbc.queryForList("""
                 SELECT p.ledger_entry_id FROM accounting_cash_plans p
                 JOIN accounting_ledger_entries e ON e.id=p.ledger_entry_id
