@@ -55,6 +55,7 @@ export function TaxInvoices() {
   const mailEnabled=!!(isDetail && selected && selected!=="new" && selected.environment!=="hometax" &&
     ["ISSUED","CANCELLED","SENDING","UNKNOWN"].includes(selected.status));
   const mail=useApiQuery<MailHistory>(pathname+"/emails",mailEnabled);
+  const providerMail=useApiQuery<{opened:string; rows:{seq:string;type:string;date:string;memo:string}[]}>(pathname+"/emails/provider",mailEnabled);
   const [recipient,setRecipient]=useState<{id:number;email:string}|null>(null);
   const autoSyncPath = useRef("");
   const [syncingPath, setSyncingPath] = useState("");
@@ -204,7 +205,7 @@ export function TaxInvoices() {
                     ? {tone:"success",text:email+" 재발송 요청을 바로빌이 접수했습니다."}
                     : {tone:"warning",text:response.result==="FAILED"?"바로빌이 발송을 거절했습니다. 이력에서 코드를 확인해주세요.":"발송 결과가 불분명합니다. 다시 보내기 전에 바로빌 이력을 확인해주세요."});
                 } finally {
-                  await Promise.all([detail.refetch(),mail.refetch()]);
+                  await Promise.all([detail.refetch(),mail.refetch(),providerMail.refetch()]);
                 }
               });
             }}>재발송</button>
@@ -217,6 +218,18 @@ export function TaxInvoices() {
           <p>기존 계산서를 이메일로만 보냅니다. 원본과 거래처 기본정보는 변경되지 않으며 국세청에 다시 전송되지 않습니다.</p>
           {error && <p role="alert">{error} 다시 보내기 전에 재발송 이력을 확인해주세요.</p>}
         </Modal>}
+      {mailEnabled && <section className="invoice-mail-history">
+        <div className="tax-section-head"><h3>바로빌 이메일 발송 이력</h3>
+          <button type="button" disabled={providerMail.isFetching} onClick={()=>void providerMail.refetch()}> {providerMail.isFetching?"조회 중":"새로 조회"} </button>
+        </div>
+        {providerMail.isError && <p role="alert">{providerMail.error.message}</p>}
+        {providerMail.data && <>
+          <p>계산서 이메일 개봉 상태　<strong>{providerMail.data.opened==="1"?"개봉":providerMail.data.opened==="0"?"미개봉":"미확인"}</strong></p>
+          {providerMail.data.rows.length ? <div><table><thead><tr><th>기록 시각</th><th>바로빌 처리 내역</th><th>수신 주소 / 메모</th></tr></thead>
+            <tbody>{providerMail.data.rows.map(row=><tr key={row.seq}><td>{row.date.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/,"$1-$2-$3 $4:$5:$6")}</td><td>{row.type}</td><td>{row.memo || "—"}</td></tr>)}</tbody>
+          </table></div> : <p>바로빌에 기록된 이메일 이력이 없습니다.</p>}
+        </>}
+      </section>}
       {mailEnabled && !!mail.data?.rows.length && <section className="invoice-mail-history">
         <h3>이메일 재발송 이력</h3>
         <p>인트라넷에서 요청한 내역입니다. 바로빌 접수 후 실제 수신 여부는 별도로 확인해주세요.</p>
@@ -390,8 +403,9 @@ function InvoiceHelp({ label, children }: { label: string; children: ReactNode }
 function PurposeHelp() {
   return <InvoiceHelp label="청구와 영수 선택 안내"><strong>어떤 것을 선택하나요?</strong><span><b>청구</b> · 아직 대금을 받지 않았을 때</span><span><b>영수</b> · 이미 대금을 받았을 때</span><span>계산서 발행 후 입금받는 거래라면 ‘청구’를 선택하세요.</span></InvoiceHelp>;
 }
-function RadioField({ label, value, options, onChange, help }: { label: string; value: number; options: { value: number; label: string; disabled?: boolean }[]; onChange?: (value: number) => void; help?: ReactNode }) {
-  return <div className="tax-labeled"><span className="tax-option-label">{label}{onChange && <RequiredMark />}{help}</span><div className="tax-radio-options" role="radiogroup" aria-label={label} aria-required={!!onChange}>{options.map(option => <label key={option.value} title={option.disabled ? "현재 지원하지 않는 발행 방식입니다." : undefined}><input type="radio" name={label} value={option.value} checked={value === option.value} disabled={option.disabled} onChange={() => onChange?.(option.value)} />{option.label}</label>)}</div></div>;
+function RadioField<T extends number|string>({ label, value, options, onChange, help }: { label: string; value: T; options: { value: T; label: string; disabled?: boolean }[]; onChange?: (value: T) => void; help?: ReactNode }) {
+  const group=useId();
+  return <div className="tax-labeled"><span className="tax-option-label">{label}{onChange && <RequiredMark />}{help}</span><div className="tax-radio-options" role="radiogroup" aria-label={label} aria-required={!!onChange}>{options.map(option => <label key={option.value} title={option.disabled ? "현재 지원하지 않는 발행 방식입니다." : undefined}><input type="radio" name={group} value={option.value} checked={value === option.value} disabled={option.disabled} onChange={() => onChange?.(option.value)} />{option.label}</label>)}</div></div>;
 }
 const requiredPartyFields = new Set<keyof Party>(["corpNum", "corpName", "ceoName", "addr", "bizType", "bizClass", "contactName", "email"]);
 const partyRows: { key: keyof Party; label: string; placeholder?: string; type?: string }[][] = [
@@ -571,11 +585,8 @@ function InvoiceEditor({ invoice, settings, busy, act, onSaved, onIssued, onIssu
   const immediate=mode==="immediate";
   const [scheduleTime,setScheduleTime]=useState("02:00");
   const [scheduleDate, setScheduleDate] = useState(earliestInvoiceScheduleDate);
-  const modePicker=<label>발급 방식<select disabled={busy} value={mode} onChange={e=>setMode(e.target.value)}>
-    <option value="normal">일반 발급</option>
-    <option value="immediate">국세청 즉시 전송</option>
-    <option value="scheduled">예약 발급</option>
-  </select></label>;
+  const modePicker=<div className="tax-issue-mode"><RadioField label="발급 방식" value={mode} onChange={setMode}
+    options={[{value:"normal",label:"일반 발급",disabled:busy},{value:"immediate",label:"국세청 즉시 전송",disabled:busy},{value:"scheduled",label:"예약 발급",disabled:busy}]} /></div>;
   const [review, setReview] = useState(false);
   const delivery=useApiQuery<{nextDay:boolean}>(base+"/delivery-check?taxType="+document.taxType,review);
   const [issuer, setIssuer] = useState<Party>(() => invoice?.issuer || settings.issuer);
@@ -660,12 +671,12 @@ function InvoiceEditor({ invoice, settings, busy, act, onSaved, onIssued, onIssu
       <section className="tax-section">
         <SectionHead title="발행 옵션" action={<span className="tax-required-note"><RequiredMark /> 발급 시 필수 항목</span>} />
         <IssueTimingHelp />
-        <div className="tax-option-top">
-          <label>작성일자 <span className="tax-required">*</span><input type="date" aria-label="작성일자" required max={koreaToday()} value={document.writeDate} onChange={e => changeWriteDate(e.target.value)} /></label>
+        <div className="tax-option-top tax-issue-fields">
+          <label className="tax-labeled tax-write-date"><span>작성일자 <RequiredMark /></span><input type="date" aria-label="작성일자" required max={koreaToday()} value={document.writeDate} onChange={e => changeWriteDate(e.target.value)} /></label>
           <div className="tax-labeled"><span>거래처 <span className="tax-required">*</span></span><button className="tax-client-trigger" type="button" onClick={() => setPicker(true)}><span className={document.customer.corpName ? "" : "placeholder"}>{document.customer.corpName || "사업자번호로 거래처 검색"}</span><Search size={16} /></button></div>
         </div>
+        {invoice?.status==="SCHEDULED" ? <p>발급 방식　예약 발급</p> : modePicker}
         <div className="tax-option-radios">
-          {invoice?.status==="SCHEDULED" ? <span>예약 발급 · 일반 전송</span> : modePicker}
           <RadioField label="청구 / 영수" help={<PurposeHelp />} value={document.purposeType} options={[{ value: 2, label: "청구" }, { value: 1, label: "영수" }]} onChange={purposeType => update({ ...document, purposeType })} />
           <RadioField label="과세 유형" value={document.taxType} options={[{ value: 1, label: "과세" }, { value: 2, label: "영세" }, { value: 3, label: "면세" }]} onChange={taxType => update({ ...document, taxType })} />
           <RadioField label="계산서 유형" value={1} options={[{ value: 1, label: "일반" }, { value: 2, label: "수정", disabled: true }]} />

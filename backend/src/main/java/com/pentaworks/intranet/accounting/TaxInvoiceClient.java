@@ -29,6 +29,18 @@ public class TaxInvoiceClient {
         String option=BarobillClient.text(result,taxType==3?"TaxExemptionOption":"TaxationOption");
         if(!"1".equals(option)) throw new IllegalArgumentException("바로빌 익일 자동 전송 설정을 확인할 수 없어 발급을 중단했습니다. 회사의 국세청 전송 설정을 확인해주세요.");
     }
+    public List<Map<String,String>> emailLog(String key) {
+        Element result=client.callXml(endpoint(),"GetTaxInvoiceLog",client.taxCredentials()+tag("MgtKey",key),Duration.ofSeconds(15));
+        var rows=new ArrayList<Map<String,String>>();
+        for(var log:BarobillClient.children(result,"InvoiceLog")){
+            String seq=BarobillClient.text(log,"Seq");
+            if(seq.startsWith("-")) throw new BarobillClient.UpstreamException("바로빌 이력 조회 오류 ("+seq+")");
+            String type=BarobillClient.text(log,"LogType");
+            if(type.contains("메일")) rows.add(Map.of("seq",seq,"type",type,"date",BarobillClient.text(log,"LogDateTime"),"memo",BarobillClient.text(log,"Memo")));
+        }
+        rows.sort(Comparator.comparing((Map<String,String> row)->row.get("date")).reversed());
+        return rows;
+    }
     public int resendEmail(String key,String email) {
         return command("SendEmailEx",tag("UserID",client.contactId())+tag("MgtKey",key)
             +"<ToEmails>"+tag("string",email)+"</ToEmails><MailTitle/>");
@@ -97,7 +109,7 @@ public class TaxInvoiceClient {
     public Map<String,String> state(String key){
         Element result=client.callXml(endpoint(),"GetTaxInvoiceStateEX",client.taxCredentials()+tag("MgtKey",key),Duration.ofSeconds(20));
         Map<String,String> state=new LinkedHashMap<>();
-        for(String name:List.of("BarobillState","NTSSendState","NTSSendKey","NTSSendResult","IssueDT"))state.put(name,BarobillClient.text(result,name));
+        for(String name:List.of("BarobillState","NTSSendState","NTSSendKey","NTSSendResult","IssueDT","IsOpened"))state.put(name,BarobillClient.text(result,name));
         if(!state.get("BarobillState").matches("[0-9]+"))throw new BarobillClient.UpstreamException("바로빌에서 상태를 확인하지 못했습니다. 관리번호로 확인해주세요.");
         return state;
     }

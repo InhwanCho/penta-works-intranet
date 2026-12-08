@@ -53,3 +53,9 @@ html[data-theme="dark"] .tax-breadcrumb>span{border-bottom-color:#e5e7eb}
 .invoice-mail-history th, .invoice-mail-history td { padding: 9px 12px; text-align: left; white-space: nowrap; border-bottom: 1px solid #e2e8f0; }
 .invoice-mail-history th { background: #f4f7fa; }
 @media print { .invoice-mail-history { display: none; } }
+
+.tax-option-top.tax-issue-fields { grid-template-columns: minmax(155px, 190px) minmax(180px, 1fr); align-items: end; }
+.tax-workspace .tax-write-date > input[type=date] { width: 100%; min-width: 0; height: 36px; margin: 0; box-sizing: border-box; }
+.tax-issue-mode { margin-bottom: 14px; }
+.tax-issue-mode .tax-radio-options { height: auto; min-height: 36px; }
+@media (max-width: 639px) { .tax-option-top.tax-issue-fields { grid-template-columns: minmax(0,1fr); } }

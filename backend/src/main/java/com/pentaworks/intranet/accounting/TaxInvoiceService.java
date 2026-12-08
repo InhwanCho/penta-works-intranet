@@ -352,6 +352,12 @@ public class TaxInvoiceService {
         String state=result==1?"ISSUED":result<0&&result!=-11024?"FAILED":"UNKNOWN";jdbc.update("UPDATE accounting_tax_invoices SET status=?,issued_at=IF(?,CURRENT_TIMESTAMP,issued_at),error_message=?,version=version+1 WHERE id=? AND status='SENDING'",state,result==1,result==1?null:"바로빌 응답 코드: "+result,id);
         return detail(id);
     }
+    public Map<String,Object> providerEmailHistory(long id) {
+        var invoice=detail(id);
+        var state=liveState(invoice);
+        return Map.of("opened",state.getOrDefault("IsOpened",""),"rows",remote.emailLog(invoice.get("mgt_key").toString()));
+    }
+
     public Map<String,Object> emailHistory(long id) {
         var invoice=detail(id);
         var customer=((TaxInvoiceDocument)invoice.get("document")).customer();

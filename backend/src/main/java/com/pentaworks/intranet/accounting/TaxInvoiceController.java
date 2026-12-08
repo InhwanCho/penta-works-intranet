@@ -67,6 +67,8 @@ public class TaxInvoiceController {
     @PostMapping("/{id}/corrections/preview") public Object preview(@PathVariable long id,@RequestBody InvoiceCorrection req){return service.previewCorrection(id,req);}
     @PostMapping("/{id}/corrections") public Object correct(@PathVariable long id,@RequestBody InvoiceCorrection req,Authentication auth){return service.correct(id,req,accounting.user(auth.getName()));}
     @PostMapping("/{id}/corrections/{group}/resume") public Object resume(@PathVariable long id,@PathVariable String group,Authentication auth){return service.finishGroup(id,group,accounting.user(auth.getName()));}
+    @GetMapping("/{id}/emails/provider")
+    public Object providerEmails(@PathVariable long id) { return service.providerEmailHistory(id); }
     @GetMapping("/{id}/emails")
     public Object emails(@PathVariable long id) { return service.emailHistory(id); }
     public record EmailRequest(int version,
