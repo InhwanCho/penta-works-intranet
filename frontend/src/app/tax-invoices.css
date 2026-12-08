@@ -59,7 +59,3 @@ html[data-theme="dark"] .tax-breadcrumb>span{border-bottom-color:#e5e7eb}
 .tax-issue-mode { margin-bottom: 14px; }
 .tax-issue-mode .tax-radio-options { height: auto; min-height: 36px; }
 @media (max-width: 639px) { .tax-option-top.tax-issue-fields { grid-template-columns: minmax(0,1fr); } }
-
-.invoice-mail-provider { margin-top: 16px; }
-.invoice-mail-provider h4 { margin: 0; font-size: 14px; }
-.invoice-mail-provider > div { overflow-x: auto; }

@@ -220,25 +220,22 @@ export function TaxInvoices() {
           {error && <p role="alert">{error} 다시 보내기 전에 재발송 이력을 확인해주세요.</p>}
         </Modal>}
       {mailEnabled && !!mail.data?.rows.length && <section className="invoice-mail-history">
-        <h3>이메일 재발송 이력</h3>
-        <p>인트라넷에서 요청한 내역입니다. 바로빌 접수 후 실제 수신 여부는 별도로 확인해주세요.</p>
-        <div><table><thead><tr><th>요청 시각</th><th>받는 이메일</th><th>요청자</th><th>처리 결과</th></tr></thead>
-          <tbody>{mail.data.rows.map(row=><tr key={row.id}><td>{row.sent_at}</td><td>{row.recipient}</td><td>{row.sender}</td>
-            <td>{mailResults[row.result]}{row.result==="FAILED" && ` (${row.provider_code})`}{row.result==="UNKNOWN" && " · 바로빌 이력 확인 필요"}</td></tr>)}</tbody>
+        <div className="tax-section-head"><h3>이메일 재발송 이력</h3>
+          {hasResentEmail && <button type="button" disabled={providerMail.isFetching} onClick={()=>void providerMail.refetch()}>새로 조회</button>}
+        </div>
+        <div><table><thead><tr><th>구분</th><th>기록 시각</th><th>수신 주소 / 메모</th><th>요청자</th><th>처리 결과</th></tr></thead>
+          <tbody>
+            {mail.data.rows.map(row=><tr key={row.id}><td>재발송 요청</td><td>{row.sent_at}</td><td>{row.recipient}</td><td>{row.sender}</td>
+              <td>{mailResults[row.result]}{row.result==="FAILED" && ` (${row.provider_code})`}{row.result==="UNKNOWN" && " · 바로빌 이력 확인 필요"}</td></tr>)}
+            {hasResentEmail && providerMail.data?.rows.map(row=><tr key={row.seq}><td>바로빌 발송</td>
+              <td>{row.date.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/,"$1-$2-$3 $4:$5:$6")}</td><td>{row.memo || "—"}</td><td>—</td><td>{row.type}</td></tr>)}
+          </tbody>
         </table></div>
-        {hasResentEmail && <section className="invoice-mail-provider" aria-busy={providerMail.isFetching}>
-          <div className="tax-section-head"><h4>바로빌 이메일 발송 이력</h4>
-            <button type="button" disabled={providerMail.isFetching} onClick={()=>void providerMail.refetch()}> {providerMail.isFetching?"조회 중":"새로 조회"} </button>
-          </div>
+        {hasResentEmail && <>
           {providerMail.isFetching && <AccountingLoader label="바로빌 이메일 발송 이력을 불러오는 중" />}
           {providerMail.isError && <p role="alert">{providerMail.error.message}</p>}
-          {providerMail.data && <>
-            <p>계산서 이메일 개봉 상태　<strong>{providerMail.data.opened==="1"?"개봉":providerMail.data.opened==="0"?"미개봉":"미확인"}</strong></p>
-            {providerMail.data.rows.length ? <div><table><thead><tr><th>기록 시각</th><th>바로빌 처리 내역</th><th>수신 주소 / 메모</th></tr></thead>
-              <tbody>{providerMail.data.rows.map(row=><tr key={row.seq}><td>{row.date.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/,"$1-$2-$3 $4:$5:$6")}</td><td>{row.type}</td><td>{row.memo || "—"}</td></tr>)}</tbody>
-            </table></div> : <p>바로빌에 기록된 이메일 이력이 없습니다.</p>}
-          </>}
-        </section>}
+          {providerMail.data && <p>{providerMail.data.rows.length===0 && "바로빌 이메일 이력 없음 · "}계산서 이메일 개봉 상태　<strong>{providerMail.data.opened==="1"?"개봉":providerMail.data.opened==="0"?"미개봉":"미확인"}</strong></p>}
+        </>}
       </section>}
       {selected.status === "SCHEDULED" && reschedule !== null && <Modal title="예약 일시 변경" close={() => setReschedule(null)} actions={<button disabled={busy || !newTime || reschedule < earliestInvoiceScheduleDate()} type="button" onClick={() => void act(async () => {
         await api(base + "/" + selected.id + "/schedule", {method:"PUT", body:JSON.stringify({version:selected.version,date:reschedule,time:newTime})});
