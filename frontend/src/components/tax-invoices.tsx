@@ -29,6 +29,13 @@ function recipientRegion(address?: string) {
   return parts.slice(0, 3).filter((part, index) => index === 0 || /[시군구]$/.test(part)).join(" ");
 }
 type CustomerPage = { rows: Customer[]; total: number; page: number; pageSize: number };
+const mailResults = {
+  PENDING:"요청 중", ACCEPTED:"바로빌 접수", FAILED:"발송 거절", UNKNOWN:"결과 미확인",
+};
+type MailHistory = {savedEmail:string; rows:{
+  id:number; recipient:string; sender:string; sent_at:string;
+  result:keyof typeof mailResults; provider_code:number|null;
+}[]};
 type Action = (fn: () => Promise<void>) => Promise<void>;
 
 export function TaxInvoices() {
@@ -45,6 +52,10 @@ export function TaxInvoices() {
   const sourceRequired = isDetail && detail.data?.environment === "hometax";
   const source = useApiQuery<InvoiceSource>(pathname + "/source", sourceRequired);
   const selected = isDetail ? detail.data ? {...detail.data, ...(sourceRequired ? source.data : undefined)} : null : localSelection;
+  const mailEnabled=!!(isDetail && selected && selected!=="new" && selected.environment!=="hometax" &&
+    ["ISSUED","CANCELLED","SENDING","UNKNOWN"].includes(selected.status));
+  const mail=useApiQuery<MailHistory>(pathname+"/emails",mailEnabled);
+  const [recipient,setRecipient]=useState<{id:number;email:string}|null>(null);
   const autoSyncPath = useRef("");
   const [syncingPath, setSyncingPath] = useState("");
   const syncTarget = isDetail && selected && selected !== "new" && selected.status === "ISSUED" && !["4","5"].includes(String(selected.nts_state)) ? pathname : "";
@@ -168,8 +179,52 @@ export function TaxInvoices() {
           }
         })}>발급취소</button>}
         {selected.environment!=="hometax" && selected.status==="ISSUED" && String(selected.nts_state)==="4" && selected.correction_sign!==-1 && <button disabled={busy} onClick={()=>setCorrectId(selected.id)}>수정발급</button>}
+        {mailEnabled && selected.status==="ISSUED" &&
+          <button disabled={busy || syncing || !mail.data} onClick={()=>{
+            setError("");
+            setRecipient({id:selected.id,email:mail.data?.savedEmail || mail.data?.rows.find(r=>r.result==="ACCEPTED")?.recipient || selected.document.customer.email || ""});
+          }}>이메일 재발송</button>}
         <button disabled={sourceRequired && !source.data} onClick={() => window.print()}><Printer size={16} />인쇄 / PDF 저장</button>
       </div>
+      {mailEnabled && mail.isError && <p role="alert">재발송 이력을 불러오지 못했습니다. <button onClick={()=>void mail.refetch()}>다시 조회</button></p>}
+      {mailEnabled && recipient?.id===selected.id && selected.status==="ISSUED" &&
+        <Modal title="이메일 재발송" close={()=>{if(!busy)setRecipient(null);}} actions={<>
+          <button disabled={busy} onClick={()=>setRecipient(null)}>취소</button>
+          <button className="tax-primary" disabled={busy || syncing || !/^[^\s@,;<>]+@[^\s@,;<>]+[.][^\s@,;<>]+$/.test(recipient.email.trim())}
+            onClick={()=>{
+              const email=recipient.email.trim();
+              if(!window.confirm(`${selected.customer_name} · ${selected.write_date} · ${invoiceMoney(selected.total_amount)}\n\n${email} 주소로 기존 계산서를 다시 보낼까요?`)) return;
+              void act(async()=>{
+                try {
+                  const response=await api<{result:keyof typeof mailResults}>(base+"/"+selected.id+"/emails",{
+                    method:"POST",body:JSON.stringify({version:selected.version,email,confirmed:true}),
+                  });
+                  setRecipient(null);
+                  setToast(response.result==="ACCEPTED"
+                    ? {tone:"success",text:email+" 재발송 요청을 바로빌이 접수했습니다."}
+                    : {tone:"warning",text:response.result==="FAILED"?"바로빌이 발송을 거절했습니다. 이력에서 코드를 확인해주세요.":"발송 결과가 불분명합니다. 다시 보내기 전에 바로빌 이력을 확인해주세요."});
+                } finally {
+                  await Promise.all([detail.refetch(),mail.refetch()]);
+                }
+              });
+            }}>재발송</button>
+        </>}>
+          <p><strong>{selected.customer_name}</strong> · {selected.write_date} · {invoiceMoney(selected.total_amount)}</p>
+          <p>계산서 원본 이메일　{selected.document.customer.email || "미등록"}</p>
+          <p>거래처 기본 이메일　{mail.data?.savedEmail || "미등록"}</p>
+          <label>받는 이메일<input data-initial-focus type="email" autoComplete="off" maxLength={100} disabled={busy}
+            value={recipient.email} onChange={e=>setRecipient({id:selected.id,email:e.target.value})} /></label>
+          <p>기존 계산서를 이메일로만 보냅니다. 원본과 거래처 기본정보는 변경되지 않으며 국세청에 다시 전송되지 않습니다.</p>
+          {error && <p role="alert">{error} 다시 보내기 전에 재발송 이력을 확인해주세요.</p>}
+        </Modal>}
+      {mailEnabled && !!mail.data?.rows.length && <section className="invoice-mail-history">
+        <h3>이메일 재발송 이력</h3>
+        <p>인트라넷에서 요청한 내역입니다. 바로빌 접수 후 실제 수신 여부는 별도로 확인해주세요.</p>
+        <div><table><thead><tr><th>요청 시각</th><th>받는 이메일</th><th>요청자</th><th>처리 결과</th></tr></thead>
+          <tbody>{mail.data.rows.map(row=><tr key={row.id}><td>{row.sent_at}</td><td>{row.recipient}</td><td>{row.sender}</td>
+            <td>{mailResults[row.result]}{row.result==="FAILED" && ` (${row.provider_code})`}{row.result==="UNKNOWN" && " · 바로빌 이력 확인 필요"}</td></tr>)}</tbody>
+        </table></div>
+      </section>}
       {selected.status === "SCHEDULED" && reschedule !== null && <Modal title="예약 일시 변경" close={() => setReschedule(null)} actions={<button disabled={busy || !newTime || reschedule < earliestInvoiceScheduleDate()} type="button" onClick={() => void act(async () => {
         await api(base + "/" + selected.id + "/schedule", {method:"PUT", body:JSON.stringify({version:selected.version,date:reschedule,time:newTime})});
         await detail.refetch(); setReschedule(null); setMessage("예약일을 변경했습니다.");

@@ -44,3 +44,12 @@ html[data-theme="dark"] .tax-breadcrumb>span{border-bottom-color:#e5e7eb}
 .tax-help:hover .tax-help-tooltip,.tax-help.is-open .tax-help-tooltip{display:block}
 .office-frame .tax-workspace .tax-kind-tabs { width:fit-content; margin:12px 0 12px 1px; }
 .office-frame .purchase-invoice-list > .accounting-filter-bar + .cash-table-scroll { margin-top:12px; }
+
+.invoice-mail-history { margin: 16px 0; padding: 16px; border: 1px solid #d6dee8; border-radius: 8px; background: white; }
+.invoice-mail-history h3 { margin: 0; font-size: 16px; }
+.invoice-mail-history p { margin: 6px 0 12px; color: #475569; font-size: 13px; }
+.invoice-mail-history > div { overflow-x: auto; }
+.invoice-mail-history table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.invoice-mail-history th, .invoice-mail-history td { padding: 9px 12px; text-align: left; white-space: nowrap; border-bottom: 1px solid #e2e8f0; }
+.invoice-mail-history th { background: #f4f7fa; }
+@media print { .invoice-mail-history { display: none; } }

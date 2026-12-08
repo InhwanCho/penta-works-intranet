@@ -352,6 +352,54 @@ public class TaxInvoiceService {
         String state=result==1?"ISSUED":result<0&&result!=-11024?"FAILED":"UNKNOWN";jdbc.update("UPDATE accounting_tax_invoices SET status=?,issued_at=IF(?,CURRENT_TIMESTAMP,issued_at),error_message=?,version=version+1 WHERE id=? AND status='SENDING'",state,result==1,result==1?null:"바로빌 응답 코드: "+result,id);
         return detail(id);
     }
+    public Map<String,Object> emailHistory(long id) {
+        var invoice=detail(id);
+        var customer=((TaxInvoiceDocument)invoice.get("document")).customer();
+        var addresses=jdbc.queryForList("""
+            SELECT JSON_UNQUOTE(JSON_EXTRACT(party_json,'$.email')) FROM accounting_invoice_customers
+            WHERE business_no=? AND tax_reg_id=?
+            """,String.class,customer.corpNum(),customer.taxRegId());
+        var rows=jdbc.queryForList("""
+            SELECT h.id,h.recipient,u.name AS sender,DATE_FORMAT(h.requested_at,'%Y-%m-%d %H:%i:%s') AS sent_at,
+                CASE WHEN h.result='PENDING' AND h.requested_at<CURRENT_TIMESTAMP-INTERVAL 2 MINUTE
+                     THEN 'UNKNOWN' ELSE h.result END AS result,h.provider_code
+            FROM accounting_invoice_email_history h JOIN users u ON u.id=h.requested_by
+            WHERE h.invoice_id=? ORDER BY h.id DESC
+            """,id);
+        return Map.of("savedEmail",addresses.isEmpty()?"":Objects.toString(addresses.get(0),""),"rows",rows);
+    }
+
+    public Map<String,Object> resendEmail(long id,int version,String email,long user) {
+        if(email==null || email.length()>100 || !email.matches("[^\\s@,;<>]+@[^\\s@,;<>]+[.][^\\s@,;<>]+"))
+            throw new IllegalArgumentException("수신 이메일 한 개를 정확히 입력해주세요.");
+        var invoice=detail(id);
+        if(!"ISSUED".equals(invoice.get("status")) || ((Number)invoice.get("version")).intValue()!=version) throw conflict();
+        if(!"3014".equals(liveState(invoice).get("BarobillState")))
+            throw new IllegalArgumentException("바로빌에서 발급 완료 상태를 확인할 수 없습니다. 상태를 다시 조회해주세요.");
+        tx.executeWithoutResult(t->{
+            if(jdbc.update("""
+                UPDATE accounting_tax_invoices SET version=version+1
+                WHERE id=? AND version=? AND status='ISSUED' AND deleted_at IS NULL
+                AND NOT EXISTS (SELECT 1 FROM accounting_invoice_email_history
+                    WHERE invoice_id=? AND result='PENDING' AND requested_at>=CURRENT_TIMESTAMP-INTERVAL 2 MINUTE)
+                """,id,version,id)!=1) throw conflict();
+            jdbc.update("INSERT INTO accounting_invoice_email_history(invoice_id,invoice_version,recipient,requested_by) VALUES(?,?,?,?)",id,version,email,user);
+            audit(user,"UPDATE","TAX_INVOICE",id);
+        });
+        String result="UNKNOWN";
+        Integer code=null;
+        try {
+            code=remote.resendEmail(invoice.get("mgt_key").toString(),email);
+            if(code==1) result="ACCEPTED";
+            else if(code<0) result="FAILED";
+        } catch(RuntimeException uncertain) {
+            // The provider may already have sent the message. Never retry automatically.
+            org.slf4j.LoggerFactory.getLogger(TaxInvoiceService.class).warn("Unconfirmed invoice email request for invoice {}",id);
+        }
+        jdbc.update("UPDATE accounting_invoice_email_history SET result=?,provider_code=? WHERE invoice_id=? AND invoice_version=?",result,code,id,version);
+        return Map.of("result",result);
+    }
+
     public Map<String,Object> transmit(long id,int version,long user) {
         var row=detail(id);
         if(!"ISSUED".equals(row.get("status")) || !"3014".equals(row.get("remote_state"))

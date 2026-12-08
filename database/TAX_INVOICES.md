@@ -29,3 +29,9 @@
 실제 MariaDB 회귀 검증은 별도 로컬 DB만 허용한다. 예: `ACCOUNTING_TEST_DB_URL=jdbc:mariadb://127.0.0.1:13329/mysql ./gradlew test`. 매 테스트에서 임시 DB를 만들고 삭제하며 발급 API는 mock을 사용한다. 운영 세금계산서 발급·메일 발송은 실행하지 않는다.
 
 API 계약은 바로빌 공식 [발급 SOAP 스키마](https://ws.baroservice.com/ti.asmx?op=RegistAndIssueTaxInvoice), [상태 조회](https://ws.baroservice.com/ti.asmx?op=GetTaxInvoiceStateEX), [WSDL](https://ws.baroservice.com/ti.asmx?WSDL)을 따른다. allbiz의 프런트엔드 enum을 바로빌 SOAP enum으로 그대로 전달하지 않는다. 면세는 `TaxInvoiceType=2`, 그 외에는 `1`을 전달한다.
+
+## 이메일 재발송
+
+바로빌에서 발급한 매출 계산서 상세에서 수신 주소를 확인하고 재발송한다. 사업자번호와 종사업장번호가 같은 거래처의 기본 이메일을 우선 표시한다. 주소 변경은 이번 발송에만 적용된다.
+
+서버는 바로빌 발급 상태를 확인한 뒤 기존 관리번호로 `SendEmailEx`를 호출한다. 원본과 국세청 상태는 유지한다. `052_invoice_email_history.sql`로 추가한 이력에는 요청 시각, 사용자, 주소, 접수 결과를 기록한다. 접수 성공은 수신 확인을 의미하지 않는다. 결과가 불확실하면 자동 재시도하지 않으며 바로빌 이력을 먼저 확인한다.

@@ -29,6 +29,10 @@ public class TaxInvoiceClient {
         String option=BarobillClient.text(result,taxType==3?"TaxExemptionOption":"TaxationOption");
         if(!"1".equals(option)) throw new IllegalArgumentException("바로빌 익일 자동 전송 설정을 확인할 수 없어 발급을 중단했습니다. 회사의 국세청 전송 설정을 확인해주세요.");
     }
+    public int resendEmail(String key,String email) {
+        return command("SendEmailEx",tag("UserID",client.contactId())+tag("MgtKey",key)
+            +"<ToEmails>"+tag("string",email)+"</ToEmails><MailTitle/>");
+    }
     public int sendToNts(String key) {
         return command("SendToNTS",tag("MgtKey",key));
     }

@@ -15,7 +15,20 @@ class TaxTransmissionTest {
         assertThrows(IllegalArgumentException.class,()->controller.transmit(1,request,null));
         var schedule=new TaxInvoiceController.ScheduleRequest(0,null,"09:00",true);
         assertThrows(IllegalArgumentException.class,()->controller.schedule(1,schedule,null));
+        assertThrows(IllegalArgumentException.class,()->controller.resendEmail(1,
+            new TaxInvoiceController.EmailRequest(0,"test@example.com",false),null));
         verifyNoInteractions(service);
+    }
+
+    @Test void emailUsesBarobillStringArrayAndEscapesXml() throws Exception {
+        var client=mock(BarobillClient.class);
+        when(client.environment()).thenReturn("test");
+        when(client.taxCredentials()).thenReturn("credentials");
+        when(client.contactId()).thenReturn("user");
+        var response=DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            .parse(new ByteArrayInputStream("<result>1</result>".getBytes())).getDocumentElement();
+        when(client.callXml(any(),eq("SendEmailEx"),eq("credentials<UserID>user</UserID><MgtKey>key</MgtKey><ToEmails><string>a&amp;b@example.com</string></ToEmails><MailTitle/>"),any())).thenReturn(response);
+        assertEquals(1,new TaxInvoiceClient(client).resendEmail("key","a&b@example.com"));
     }
 
     @Test void checksTheApplicableCompanyOptionAndRejectsUnexpectedValues() throws Exception {

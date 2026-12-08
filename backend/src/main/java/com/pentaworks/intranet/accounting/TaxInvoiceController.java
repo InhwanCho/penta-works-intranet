@@ -67,6 +67,16 @@ public class TaxInvoiceController {
     @PostMapping("/{id}/corrections/preview") public Object preview(@PathVariable long id,@RequestBody InvoiceCorrection req){return service.previewCorrection(id,req);}
     @PostMapping("/{id}/corrections") public Object correct(@PathVariable long id,@RequestBody InvoiceCorrection req,Authentication auth){return service.correct(id,req,accounting.user(auth.getName()));}
     @PostMapping("/{id}/corrections/{group}/resume") public Object resume(@PathVariable long id,@PathVariable String group,Authentication auth){return service.finishGroup(id,group,accounting.user(auth.getName()));}
+    @GetMapping("/{id}/emails")
+    public Object emails(@PathVariable long id) { return service.emailHistory(id); }
+    public record EmailRequest(int version,
+        @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Email
+        @jakarta.validation.constraints.Size(max=100) String email,boolean confirmed) {}
+    @PostMapping("/{id}/emails")
+    public Object resendEmail(@PathVariable long id,@jakarta.validation.Valid @RequestBody EmailRequest req,Authentication auth) {
+        if(!req.confirmed()) throw new IllegalArgumentException("재발송할 이메일 주소를 확인해주세요.");
+        return service.resendEmail(id,req.version(),req.email(),accounting.user(auth.getName()));
+    }
     @GetMapping("/delivery-check")
     public Object checkDelivery(@RequestParam int taxType) {
         service.verifyDelivery(taxType);

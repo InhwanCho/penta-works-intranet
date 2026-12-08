@@ -16,12 +16,30 @@ class TaxInvoiceDatabaseTest {
     JdbcTemplate admin,jdbc;String db;TaxInvoiceService service;TaxInvoiceClient remote;
     @BeforeEach void setup(){String url=System.getenv("ACCOUNTING_TEST_DB_URL");admin=new JdbcTemplate(new DriverManagerDataSource(url,"root",""));db="tax_api_test_"+UUID.randomUUID().toString().replace("-","");admin.execute("CREATE DATABASE "+db);
         var data=new DriverManagerDataSource(url.replace("/mysql","/"+db),"root","");jdbc=new JdbcTemplate(data);
-        var scripts=new ResourceDatabasePopulator();for(String s:List.of("001_schema.sql","002_service_schema.sql","013_accounting.sql","017_tax_invoices.sql","023_invoice_customers.sql","031_invoice_issue_time.sql","032_invoice_schedule.sql","034_invoice_corrections.sql","036_invoice_archive.sql","014_accounting_import.sql","022_cash_planning.sql","025_counterparty_ledger.sql","037_ledger_invoice.sql","051_invoice_schedule_time.sql"))scripts.addScript(new FileSystemResource("../database/init/"+s));scripts.execute(data);
+        var scripts=new ResourceDatabasePopulator();for(String s:List.of("001_schema.sql","002_service_schema.sql","013_accounting.sql","017_tax_invoices.sql","023_invoice_customers.sql","031_invoice_issue_time.sql","032_invoice_schedule.sql","034_invoice_corrections.sql","036_invoice_archive.sql","014_accounting_import.sql","022_cash_planning.sql","025_counterparty_ledger.sql","037_ledger_invoice.sql","051_invoice_schedule_time.sql","052_invoice_email_history.sql"))scripts.addScript(new FileSystemResource("../database/init/"+s));scripts.execute(data);
         jdbc.update("INSERT INTO users(id,login_id,password_hash,name,role) VALUES(1,'test','test','테스트','ACCOUNTING')");
         remote=mock(TaxInvoiceClient.class);when(remote.ready()).thenReturn(true);when(remote.environment()).thenReturn("test");when(remote.corpNumber()).thenReturn("6758700483");
         service=new TaxInvoiceService(jdbc,new ObjectMapper().findAndRegisterModules(),remote,new DataSourceTransactionManager(data));service.saveIssuer(TaxInvoiceDocumentTest.party(),0,1);
     }
     @AfterEach void cleanup(){if(admin!=null&&db!=null)admin.execute("DROP DATABASE "+db);}
+    @Test void resendUsesExistingDocumentAndPreservesOriginalAndTransmission() {
+        var original=save();
+        long id=((Number)original.get("id")).longValue();
+        jdbc.update("UPDATE accounting_tax_invoices SET status='ISSUED',environment='test',nts_state='4' WHERE id=?",id);
+        when(remote.state(anyString())).thenReturn(Map.of("BarobillState","3014"));
+        when(remote.resendEmail(anyString(),anyString())).thenReturn(1,-123).thenThrow(new RuntimeException("timeout"));
+        assertThrows(IllegalArgumentException.class,()->service.resendEmail(id,0,"a@b.com,c@d.com",1));
+        assertEquals("ACCEPTED",service.resendEmail(id,0,"correct@example.com",1).get("result"));
+        assertThrows(RuntimeException.class,()->service.resendEmail(id,0,"correct@example.com",1));
+        verify(remote).resendEmail(original.get("mgt_key").toString(),"correct@example.com");
+        assertEquals("FAILED",service.resendEmail(id,1,"other@example.com",1).get("result"));
+        assertEquals("UNKNOWN",service.resendEmail(id,2,"other@example.com",1).get("result"));
+        assertEquals(3,((List<?>)service.emailHistory(id).get("rows")).size());
+        assertEquals(original.get("document"),service.detail(id).get("document"));
+        assertEquals("4",service.detail(id).get("nts_state"));
+        verify(remote,never()).issue(anyString(),any(),any());
+        verify(remote,never()).sendToNts(anyString());
+    }
     @Test void immediateIssuesOnceAndDoesNotClaimFinalDelivery() {
         long id=((Number)save().get("id")).longValue();
         when(remote.issue(anyString(),any(),any())).thenReturn(1);
