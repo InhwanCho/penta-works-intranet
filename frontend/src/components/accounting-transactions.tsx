@@ -111,8 +111,15 @@ export function AccountingTransactions({ compactHeader = false, oneOff = false, 
     if(bank && numericColumns[label])return <TableColumnFilter label={label} amounts allowNegative={label==="거래후잔액"} value={ranges[label]??emptyColumnFilter} onChange={next=>{setRanges(prev=>({...prev,[label]:next}));setPage(1);}}/>;
     if(bank && ["적요","연결 계획","확인 사유"].includes(label)){
       const value=label==="적요"?descriptionDraft:label==="연결 계획"?linked:note;
-      const change=label==="적요"?setDescriptionDraft:label==="연결 계획"?setLinked:setNote;
-      return <details className="bank-text-filter"><summary>{label} {value?"●":"⌄"}</summary><SearchField aria-label={label+" 필터"} placeholder={label+" 검색"} value={value} onValueChange={v=>{change(v);setPage(1);}}/></details>;
+      return <TableColumnFilter label={label} textSearch value={{...emptyColumnFilter,from:value}}
+        onChange={({from})=>{
+          if(label==="적요"){
+            setDescriptionDraft(from);
+            setDescription(from);
+          } else if(label==="연결 계획") setLinked(from);
+          else setNote(from);
+          setPage(1);
+        }} />;
     }
     switch (label) {
       case "거래일시": case "사용일":
