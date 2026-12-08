@@ -90,7 +90,7 @@ html[data-theme] .office-frame .accounting-office :is(.cash-text-button,.tax-row
 .office-frame .accounting-office .cash-calendar { border:1px solid var(--line); border-radius:0; }
 .office-frame .accounting-office .cash-weekdays { background:var(--bg); color:var(--muted); }
 html[data-theme] .office-frame .accounting-office .cash-date-grid>button {
-  display:grid; grid-row:span 3; grid-template-rows:subgrid;
+  display:grid; grid-row:span 3; grid-template-rows:subgrid; grid-template-columns:minmax(0,1fr); justify-items:stretch;
   border:0; border-right:1px solid var(--line); border-bottom:1px solid var(--line); border-radius:0;
   min-width:0; min-height:112px; padding:10px; align-items:stretch; white-space:normal;
 }
@@ -171,12 +171,12 @@ html[data-theme] .office-frame :is(input,select,textarea):focus { border-color:v
 .cash-plan-tracks h3 { margin:0; padding:10px 12px; font-size:13px; background:var(--bg); border:1px solid var(--line); }
 .cash-plan-tracks h3 small { margin-left:8px; font-weight:400; color:var(--muted); }
 .cash-calendar-track {
-  display:flex; flex-direction:column; gap:4px; padding:7px 0 4px; border-top:1px solid var(--line);
+  display:flex; flex-direction:column; gap:3px; padding:3px 0; text-align:right; color:var(--muted);
   min-width:0; font-size:12px; line-height:1.45; overflow-wrap:anywhere;
 }
-.cash-calendar-track b { font-weight:700; color:var(--ink); }
-.cash-calendar-balance { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 6px; margin-top:auto; padding-top:5px; color:var(--muted); }
-.cash-calendar-balance strong { color:var(--ink); font-weight:700; }
+.cash-calendar-track b { font-weight:500; color:var(--muted); }
+.cash-calendar-balance { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:2px 6px; color:var(--muted); }
+.cash-calendar-balance strong { margin-left:auto; color:var(--ink); font-weight:600; font-variant-numeric:tabular-nums; }
 .cash-calendar-balance[data-negative] strong { color:var(--danger,#c2413b); }
 html.large-text .cash-calendar-track { font-size:14px; }
 .tax-customer-search { display:flex; gap:8px; margin-bottom:12px; }

@@ -276,7 +276,7 @@ const CashCalendar = memo(function CashCalendar({ accounts, start, month, select
     };
   }), [accounts, account, balances, days, forecastCarry, plans, today, track]);
 
-  return <><div className="cash-calendar-legend"><span>예상 잔액은 확인 잔액에 오늘부터의 남은 예정액을 반영합니다.</span>{mode === "week" && <div className="cash-actions"><button aria-label="이전 주" onClick={() => setSelected(shiftDate(selected, -7))}><ChevronLeft /></button><button aria-label="다음 주" onClick={() => setSelected(shiftDate(selected, 7))}><ChevronRight /></button></div>}</div><div className={`cash-calendar-scroll ${mode === "month" ? "cash-calendar-swipe" : ""}`} aria-busy={loading}>
+  return <><div className="cash-calendar-legend"><span>은행별 잔액(원) · 어제까지는 확인 잔액, 오늘부터는 예정액을 반영한 예상 잔액입니다.</span>{mode === "week" && <div className="cash-actions"><button aria-label="이전 주" onClick={() => setSelected(shiftDate(selected, -7))}><ChevronLeft /></button><button aria-label="다음 주" onClick={() => setSelected(shiftDate(selected, 7))}><ChevronRight /></button></div>}</div><div className={`cash-calendar-scroll ${mode === "month" ? "cash-calendar-swipe" : ""}`} aria-busy={loading}>
     <div className="cash-calendar-drag"
       onPointerDown={mode === "month" ? startDrag : undefined} onPointerMove={mode === "month" ? drag : undefined}
       onPointerUp={mode === "month" ? endDrag : undefined} onPointerCancel={endDrag}
@@ -302,16 +302,15 @@ const CashCalendar = memo(function CashCalendar({ accounts, start, month, select
             const balance = bank.projected.get(date) ?? null;
             const unknownAmounts = pending.filter(hasPendingAmount).length;
             return <span className="cash-calendar-track" key={bank.id} data-bank={bank.id}>
-              <b>{bank.label}</b>
+              <span className="cash-calendar-balance" title={date < today ? "확인 잔액" : "예상 잔액"} data-negative={balance !== null && balance < 0 ? true : undefined}>
+                <b>{bank.label}</b>
+                <strong>{balance == null ? "미확인" : balance.toLocaleString("ko-KR")}</strong>
+              </span>
               {income > 0 && <span>입금 {money(income)}</span>}
               {expense > 0 && <span>출금 {money(expense)}</span>}
               {plannedIn > 0 && <span>입금 예정 {money(plannedIn)}</span>}
               {plannedOut + cardOut > 0 && <span>출금 예정 {money(plannedOut + cardOut)}</span>}
               {unknownAmounts > 0 && <span>금액 미정 {unknownAmounts}건</span>}
-              <span className="cash-calendar-balance" data-negative={balance !== null && balance < 0 ? true : undefined}>
-                <span>{date < today ? "확인 잔액" : "예상 잔액"}</span>
-                <strong>{money(balance)}</strong>
-              </span>
             </span>;
           })}
         </button>)}
