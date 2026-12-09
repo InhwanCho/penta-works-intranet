@@ -1064,3 +1064,12 @@ html[data-theme="dark"] .day-sheet [data-flow="OUT"] { color:#e6ac87; }
   .cash-dialog[open]:has(.day-sheet) { animation:day-sheet-enter .17s ease-out; }
 }
 @keyframes day-sheet-enter { from { transform:translateX(100%); } }
+
+.day-sheet .cash-day-actual > .day-transaction {
+  display:grid; grid-template-columns:auto auto minmax(0,1fr) auto;
+  gap:clamp(5px,1vw,12px); align-items:baseline; white-space:nowrap;
+}
+.day-transaction time { color:var(--muted); }
+.day-transaction .day-description { overflow:hidden; text-overflow:ellipsis; }
+html.large-text .day-sheet :is(.day-transaction, .day-plan-table, .cash-muted) { font-size:18px; }
+html.large-text .day-sheet h3 { font-size:20px; }

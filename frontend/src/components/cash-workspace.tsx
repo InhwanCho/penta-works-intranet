@@ -184,7 +184,7 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
               <tbody>{detailPlans.map(plan => <tr key={plan.id} onClick={() => setEditor(plan)}>
                 <td><span data-flow={plan.direction}>{plan.direction === "IN" ? "입금" : "출금"}</span></td>
                 <td><button type="button" onClick={event => { event.stopPropagation(); setEditor(plan); }}>{plan.title}</button></td>
-                <td>{plan.account_name || "계좌 미지정"}</td>
+                <td>{bankTracks.find(bank => bank.id === accountTrack(accounts.find(a => a.id === plan.account_id)))?.label ?? plan.account_name?.match(/하나은행|기업은행/)?.[0] ?? "계좌 미지정"}</td>
                 <td>{planStatus(plan, today)}</td>
                 <td>{hasPendingAmount(plan) ? "금액 미정" : money(plan.amount)}
                   {Number(plan.settled) > 0 && <small>실제 {money(plan.settled)}</small>}
@@ -345,13 +345,24 @@ const CashCalendar = memo(function CashCalendar({ accounts, start, month, select
 });
 
 function DayTransactions({ date, account, track, accounts }: { date: string; account: string; track: string; accounts: CashAccount[] }) {
-  return <>{bankTracks.filter(t => !track || t.id === track).map(t => <section key={t.id}><h4>{t.label}</h4>{accounts.filter(a => accountTrack(a) === t.id && (!account || String(a.id) === account)).map(a => <AccountDayTransactions key={a.id} date={date} account={String(a.id)} />)}</section>)}</>;
+  return <>{accounts.filter(a => (!track || accountTrack(a) === track) && (!account || String(a.id) === account)).map(a =>
+    <AccountDayTransactions key={a.id} date={date} account={String(a.id)}
+      bank={bankTracks.find(b => b.id === accountTrack(a))?.label ?? a.bank_name} />
+  )}</>;
 }
-function AccountDayTransactions({ date, account }: { date: string; account: string }) {
+function AccountDayTransactions({ date, account, bank }: { date: string; account: string; bank: string }) {
   const [page, setPage] = useState(1);
   const rows = useApiQuery<{ total: number; rows: { id: number; trans_at: string; description: string; user_memo?: string; counterparty_text: string; alias: string; deposit_amount: number; withdraw_amount: number; classification: string }[] }>(`/accounting/bank-transactions?from=${date}&to=${date}&page=${page}${account ? `&source=${account}` : ""}`);
   useEffect(() => { setPage(1); }, [date, account]);
-  return <div className="cash-day-actual" aria-busy={rows.isFetching}>{rows.isPending && <AccountingLoader />}{rows.isError && <p role="alert">{rows.error.message}</p>}{rows.data?.rows.map(r => <div key={r.id}><span>{r.description || r.counterparty_text || "은행거래"}{r.user_memo && <small className="bank-user-memo">{r.user_memo}</small>}<small>{r.alias} · {minute(r.trans_at)}{r.classification === "INTERNAL_TRANSFER" ? " · 내부이체" : ""}</small></span><strong data-flow={Number(r.deposit_amount)>0 ? "IN" : "OUT"}>{Number(r.deposit_amount) > 0 ? "+" : "−"}{money(Number(r.deposit_amount) || Number(r.withdraw_amount))}</strong></div>)}{rows.data?.total === 0 && <p className="cash-muted">이 날짜에 수집된 거래가 없습니다.</p>}{!!rows.data && rows.data.total > 50 && <div className="cash-actions"><button disabled={page === 1} onClick={() => setPage(p => p - 1)}>이전</button><span>{page} / {Math.ceil(rows.data.total / 50)}</span><button disabled={page * 50 >= rows.data.total} onClick={() => setPage(p => p + 1)}>다음</button></div>}</div>;
+  return <div className="cash-day-actual" aria-busy={rows.isFetching}>{rows.isPending && <AccountingLoader />}{rows.isError && <p role="alert">{rows.error.message}</p>}{rows.data?.rows.map(r => {
+    const description = [r.description || r.counterparty_text || "은행거래", r.user_memo, r.classification === "INTERNAL_TRANSFER" && "내부이체"].filter(Boolean).join(" · ");
+    const deposit = Number(r.deposit_amount);
+    return <div key={r.id} className="day-transaction">
+      <span>{bank}</span><time dateTime={r.trans_at}>{minute(r.trans_at).slice(-5)}</time>
+      <span className="day-description" title={description}>{description}</span>
+      <strong data-flow={deposit > 0 ? "IN" : "OUT"}>{deposit > 0 ? "+" : "−"}{money(deposit || Number(r.withdraw_amount))}</strong>
+    </div>;
+  })}{rows.data?.total === 0 && <p className="cash-muted">{bank} · 거래 없음</p>}{!!rows.data && rows.data.total > 50 && <div className="cash-actions"><button disabled={page === 1} onClick={() => setPage(p => p - 1)}>이전</button><span>{page} / {Math.ceil(rows.data.total / 50)}</span><button disabled={page * 50 >= rows.data.total} onClick={() => setPage(p => p + 1)}>다음</button></div>}</div>;
 }
 
 type PurchasePlanDraft = { path: string; title: string; counterparty: string; amount: number };
