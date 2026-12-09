@@ -103,7 +103,6 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
     {history.isError && <p className="cash-guidance" role="alert">{history.error.message} <button onClick={() => void (history.isFetchNextPageError ? history.fetchNextPage() : history.refetch())}>다시 불러오기</button></p>}
     {history.hasNextPage && !history.isFetchNextPageError && <div className="cash-panel-heading"><button type="button" disabled={history.isFetching} onClick={() => void history.fetchNextPage()}>{history.isFetchingNextPage ? "불러오는 중…" : "이전 계획 더 보기"}</button></div>}
   </>;
-  const sum = (rows: CashPlan[], dir: string) => rows.filter(p => p.direction === dir).reduce((s, p) => s + Number(p.remaining), 0);
   const changeMonth = useCallback((value: string) => {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value) || value === month) return;
     setMonthDirection(value < month ? -1 : 1);
@@ -140,14 +139,7 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
         balances={data.data?.balances} forecastCarry={data.data?.forecastCarry} track={track} account={account} />
       </section>}
       {view === "overview" && ready && <>
-        <div className="cash-bank-tracks">{bankTracks.filter(t => !track || t.id === track).map(t => {
-          const selectedAccounts = accounts.filter(a => accountTrack(a) === t.id && (!account || String(a.id) === account));
-          const pending = open.filter(p => planTrack(p, accounts) === t.id);
-          const actual = days.filter(d => d.date >= bounds.from && d.date <= bounds.to && accountTrack(accounts.find(a => a.id === d.account_id)) === t.id);
-          return <section className="cash-bank-track" key={t.id}><header><h2>{t.label}</h2><span>{t.card} 결제계좌</span></header><dl><div><dt>계좌 잔액</dt><dd>{selectedAccounts.length && selectedAccounts.every(a => a.balance != null) ? money(selectedAccounts.reduce((s,a) => s + Number(a.balance),0)) : "미확인"}</dd></div><div><dt>이번 달 입금 · 내부이체 제외</dt><dd>{money(actual.reduce((s,d) => s + Number(d.income),0))}</dd></div><div><dt>이번 달 출금 · 내부이체 제외</dt><dd>{money(actual.reduce((s,d) => s + Number(d.expense),0))}</dd></div><div><dt>남은 입금 예정</dt><dd>{money(sum(pending,"IN"))}</dd></div><div><dt>남은 출금 예정 · 카드 포함</dt><dd>{money(sum(pending,"OUT"))}</dd></div></dl></section>;
-        })}</div>
         {open.some(p => !planTrack(p, accounts)) && <p className="cash-guidance">은행 미지정 계획 {open.filter(p => !planTrack(p, accounts)).length}건은 은행별 합계에서 제외됩니다. 계획에서 입출금 계좌를 지정해주세요.</p>}
-        <section className="cash-panel"><div className="cash-panel-heading"><h2>계좌별 잔액</h2><Link href="/accounting/banks">은행거래 보기 →</Link></div><div className="cash-table-scroll cash-account-scroll"><table className="cash-table cash-account-table"><thead><tr><th>계좌명</th><th>계좌번호</th><th className="number">잔액</th><th>잔액 기준</th></tr></thead><tbody>{accounts.filter(a => (!account || String(a.id) === account) && (!track || accountTrack(a) === track)).map(a => <tr key={a.id}><td>{a.alias}</td><td>{a.account_num_masked}</td><td className="number"><strong>{money(a.balance)}</strong></td><td>{minute(a.balance_at)}{a.last_sync_error && <small className="cash-error">수집 확인 필요 · {a.last_sync_error}</small>}</td></tr>)}</tbody></table>{!accounts.length && <div className="cash-empty">연결된 계좌가 없습니다. 은행거래에서 계좌 목록을 불러오세요.</div>}</div></section>
         <section className="cash-panel" id="cash-priority-plans"><div className="cash-panel-heading"><h2>먼저 확인할 계획</h2><Link href="/accounting/plans">입출금 계획으로 →</Link></div><BankPlanTables accounts={accounts} plans={[...incomeAttention, ...dueInMonth.filter(p => p.direction !== "IN"), ...open.filter(p => p.planned_date >= today && !p.planned_date.startsWith("2026-10-") && !needsIncomeCheck(p, today))].slice(0, 5)} onEdit={setEditor} empty={partialHistory ? "현재 조회한 계획 중 확인할 항목이 없습니다." : "기한이 지났거나 처리가 필요한 계획이 없습니다."} />{historyControls}</section>
       </>}
       {(view === "plans" || view === "bills") && <>
@@ -334,8 +326,17 @@ const CashCalendar = memo(function CashCalendar({ showSummary, accounts, start, 
       </div>
     </div></div></div>
     {showSummary && ready && <section className="cash-low-balances">
-      <h2>{lastDay < today ? "월간 잔액 현황" : "월말까지 자금 전망"}</h2>
+      <div className="cash-panel-heading">
+        <h2>{lastDay < today ? "월간 잔액 현황" : "월말까지 자금 전망"}</h2>
+        <Link href="/accounting/banks">은행거래 보기 →</Link>
+      </div>
+      {!accounts.length && <p>연결된 계좌가 없습니다.</p>}
       <div className="cash-outlook-grid">{banks.filter(bank => !account || accounts.some(a => String(a.id) === account && accountTrack(a) === bank.id)).map(bank => {
+        const bankAccounts = accounts.filter(a => accountTrack(a) === bank.id && (!account || String(a.id) === account));
+        const totals = cashTotals(
+          Array.from(bank.actual.values()).flat().filter(day => day.date.startsWith(month)),
+          Array.from(bank.pending.values()).flat().filter(plan => plan.planned_date.startsWith(month)),
+        );
         const historical = lastDay < today;
         const first = historical || month > today.slice(0, 7) ? month + "-01" : today;
         let lowest: {date: string; amount: number} | null = null;
@@ -347,14 +348,29 @@ const CashCalendar = memo(function CashCalendar({ showSummary, accounts, start, 
           if (!lowest || amount < lowest.amount) lowest = {date, amount};
         }
         return <article key={bank.id} data-shortage={Boolean(lowest && shortage)}>
-          <h3>{bank.label}</h3>
+          <div className="outlook-heading"><h3>{bank.label}</h3><span>{bank.card} 결제계좌</span></div>
           {lowest ? <>
             <p>{shortage ? <><button onClick={() => onOpenDate(shortage.date)}>{Number(shortage.date.slice(8))}일</button>에 처음으로 <strong>{money(-shortage.amount)}</strong> {historical ? "부족했습니다." : "부족할 전망입니다."}</>
               : historical ? "월중 잔액이 0원 이상이었습니다." : "월말까지 잔액 부족 예상일이 없습니다."}</p>
             <div>최저 {historical ? "확인" : "예상"} 잔액 <button onClick={() => onOpenDate(lowest.date)}>{Number(lowest.date.slice(8))}일 · {money(lowest.amount)}</button></div>
           </> : <p>잔액 미확인</p>}
+          <div className="outlook-details">
+            {bankAccounts.map(a => <div key={a.id}>
+              <div className="outlook-balance"><span>현재 잔액</span><b>{a.balance == null ? "미확인" : money(a.balance)}</b></div>
+              <small>{a.account_num_masked} · {minute(a.balance_at)} 기준</small>
+              {a.last_sync_error && <p className="cash-error">수집 확인 필요 · {a.last_sync_error}</p>}
+            </div>)}
+            <table aria-label={bank.label + " 월간 입출금"}>
+              <thead><tr><th>구분</th><th>입금</th><th>출금</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">월 실적</th><td>{money(totals.income)}</td><td>{money(totals.expense)}</td></tr>
+                <tr><th scope="row">남은 계획</th><td>{money(totals.plannedIn)}</td><td>{money(totals.plannedOut + totals.cardOut)}</td></tr>
+              </tbody>
+            </table>
+          </div>
         </article>;
       })}</div>
+      <small className="cash-muted">월 실적은 내부이체 제외 · 남은 출금 계획은 카드대금 포함</small>
     </section>}</>;
 });
 

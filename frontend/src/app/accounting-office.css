@@ -1090,3 +1090,23 @@ html[data-theme] .office-frame .accounting-office .cash-outlook-grid button {
   display:inline; min-height:0; padding:0; border:0; background:transparent; font:inherit; color:inherit;
   text-decoration:underline; text-underline-offset:3px;
 }
+
+.cash-low-balances .cash-outlook-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)); margin-bottom:8px; }
+.cash-outlook-grid article { display:flex; flex-direction:column; }
+.cash-outlook-grid .outlook-heading,.cash-outlook-grid .outlook-balance {
+  display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:6px;
+}
+.cash-outlook-grid .outlook-heading h3 { color:var(--ink); font-size:1.15em; }
+.cash-outlook-grid article[data-shortage="false"] { border-color:#329884; }
+.cash-outlook-grid article .outlook-details {
+  margin:auto -16px -14px; padding:16px; background:var(--panel); color:var(--ink);
+  border:1px solid var(--line); border-left:0; font-variant-numeric:tabular-nums;
+}
+.cash-outlook-grid article > div:has(+ .outlook-details) { margin-bottom:14px; }
+.outlook-balance b { color:var(--ink); font-size:1.25em; }
+.outlook-details small { display:block; margin-top:3px; }
+.outlook-details table { width:100%; margin-top:14px; border-collapse:collapse; }
+.outlook-details :is(th,td) { padding:9px 4px; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+.outlook-details th { color:var(--muted); font-weight:500; }
+html[data-theme] .office-frame .outlook-details table tr>:not(:first-child) { text-align:right!important; }
+.outlook-details td { font-weight:600; }
