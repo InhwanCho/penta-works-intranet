@@ -178,12 +178,20 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
         </div>
         <h3>입출금 계획 · {detailPlans.length}건</h3>
         {data.isError ? <p role="alert">{data.error.message}</p> : data.isPending ? <AccountingLoader /> :
-          detailPlans.length ? detailPlans.map(p => <button key={p.id} className="day-plan" onClick={() => setEditor(p)}>
-            <span><b>{p.title}</b><small>{p.account_name || "계좌 미지정"} · {planStatus(p,today)}</small></span>
-            <span data-flow={p.direction}>{p.direction === "IN" ? "입금" : "출금"} {hasPendingAmount(p) ? "금액 미정" : money(p.amount)}
-              {Number(p.settled)>0 && <small>실제 {money(p.settled)}</small>}</span>
-            <ChevronRight aria-hidden />
-          </button>) : <p className="cash-muted">등록된 계획이 없습니다.</p>}
+          detailPlans.length ? <div className="day-plan-scroll">
+            <table className="day-plan-table" aria-label="입출금 계획">
+              <thead><tr><th>구분</th><th>항목</th><th>계좌</th><th>상태</th><th>예정 금액</th></tr></thead>
+              <tbody>{detailPlans.map(plan => <tr key={plan.id} onClick={() => setEditor(plan)}>
+                <td><span data-flow={plan.direction}>{plan.direction === "IN" ? "입금" : "출금"}</span></td>
+                <td><button type="button" onClick={event => { event.stopPropagation(); setEditor(plan); }}>{plan.title}</button></td>
+                <td>{plan.account_name || "계좌 미지정"}</td>
+                <td>{planStatus(plan, today)}</td>
+                <td>{hasPendingAmount(plan) ? "금액 미정" : money(plan.amount)}
+                  {Number(plan.settled) > 0 && <small>실제 {money(plan.settled)}</small>}
+                </td>
+              </tr>)}</tbody>
+            </table>
+          </div> : <p className="cash-muted">등록된 계획이 없습니다.</p>}
         {data.data && <><h3>실제 은행거래</h3><DayTransactions key={detailDate} date={detailDate} account={account} track={track} accounts={accounts} /></>}
       </div>
     </CashDialog>}

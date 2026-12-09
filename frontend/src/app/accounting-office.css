@@ -1023,7 +1023,7 @@ html.large-text .accounting-office .cash-calendar-balance strong { font-size:15p
 html.large-text .accounting-office .cash-calendar-totals dd { font-size:1.2em; }
 
 .office-frame dialog.cash-dialog:has(.day-sheet) {
-  position:fixed; inset:0 0 0 auto; margin:0; width:min(540px,100vw);
+  position:fixed; inset:0 0 0 auto; margin:0; width:min(800px,100vw);
   height:100dvh; max-height:100dvh; border:0; border-left:1px solid var(--line);
   border-radius:0; box-shadow:-6px 0 24px #16294312; overscroll-behavior:contain;
 }
@@ -1033,10 +1033,17 @@ html.large-text .accounting-office .cash-calendar-totals dd { font-size:1.2em; }
 .day-sheet .cash-create { margin-left:auto; }
 .day-sheet h3 { margin:24px 0 8px; padding:10px 12px; background:var(--cash-soft); font-size:1em; }
 .day-sheet h4 { margin:18px 0 6px; font-size:1em; }
-html[data-theme] .office-frame .accounting-office button.day-plan {
-  display:grid; grid-template-columns:minmax(0,1fr) auto auto; width:100%; gap:10px;
-  text-align:left; padding:14px 4px; border:0; border-bottom:1px solid var(--line);
-  white-space:normal; line-height:1.5; overflow-wrap:anywhere; font-size:inherit;
+.day-plan-scroll { max-width:100%; overflow-x:auto; }
+.day-plan-table { width:100%; min-width:580px; border-collapse:collapse; }
+.day-plan-table :is(th,td) { padding:10px 8px; border-bottom:1px solid var(--line); text-align:left; }
+.day-plan-table th { color:var(--muted); font-size:.9em; white-space:nowrap; }
+.day-plan-table tr { line-height:1.45; }
+.day-plan-table tbody tr { cursor:pointer; }
+.day-plan-table tbody tr:is(:hover,:focus-within) { background:var(--cash-soft); }
+html[data-theme] .office-frame .day-plan-table tr>:last-child { text-align:right!important; white-space:nowrap; font-variant-numeric:tabular-nums; }
+html[data-theme] .office-frame .accounting-office .day-plan-table button {
+  padding:2px 0; min-height:0; white-space:normal; overflow-wrap:anywhere;
+  text-align:left; border:0; background:transparent; color:var(--accent); font:inherit;
 }
 .day-sheet small { display:block; margin-top:4px; color:var(--muted); font-weight:400; }
 .day-sheet [data-flow] { text-align:right; font-weight:600; }
