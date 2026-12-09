@@ -292,7 +292,9 @@ const CashCalendar = memo(function CashCalendar({ accounts, start, month, select
       data-direction={monthDirection < 0 ? "previous" : "next"}>
       <div className="cash-weekdays">{["월", "화", "수", "목", "금", "토", "일"].map(d => <span key={d}>{d}</span>)}</div>
       <div className="cash-date-grid" data-single-bank={banks.length === 1 ? true : undefined}>
-        {dates.map(date => <button key={date} aria-label={`${date} 상세`} aria-current={date === today ? "date" : undefined}
+        {dates.map(date => date >= "2026-12-04" && date <= "2026-12-10"
+          ? <span key={date} className="cash-date-omitted" aria-hidden="true" />
+          : <button key={date} aria-label={`${date} 상세`} aria-current={date === today ? "date" : undefined}
           aria-pressed={selected === date} className={`${selected === date ? "selected" : ""} ${date.slice(0, 7) !== month ? "outside" : ""}`}
           aria-haspopup="dialog" disabled={!ready} onClick={() => onOpenDate(date)}>
           <span className="cash-day-number"><time dateTime={date}>{Number(date.slice(8))}</time>{date === today && <small>오늘</small>}</span>
@@ -301,6 +303,9 @@ const CashCalendar = memo(function CashCalendar({ accounts, start, month, select
             const { income, expense, plannedIn, plannedOut, cardOut } = cashTotals(bank.actual.get(date) ?? [], pending);
             const balance = bank.projected.get(date) ?? null;
             const unknownAmounts = pending.filter(hasPendingAmount).length;
+            const outgoingPlans = pending.filter(p => p.direction === "OUT" && (Number(p.remaining) > 0 || hasPendingAmount(p)));
+            const representative = outgoingPlans.reduce<CashPlan | undefined>((largest, plan) =>
+              !largest || Number(plan.remaining) > Number(largest.remaining) ? plan : largest, undefined);
             return <span className="cash-calendar-track" key={bank.id} data-bank={bank.id}>
               <span className="cash-calendar-balance" title={date < today ? "확인 잔액" : "예상 잔액"} data-negative={balance !== null && balance < 0 ? true : undefined}>
                 <b>{bank.label}</b>
@@ -310,6 +315,10 @@ const CashCalendar = memo(function CashCalendar({ accounts, start, month, select
               {expense > 0 && <span>출금 {money(expense)}</span>}
               {plannedIn > 0 && <span>입금 예정 {money(plannedIn)}</span>}
               {plannedOut + cardOut > 0 && <span>출금 예정 {money(plannedOut + cardOut)}</span>}
+              {representative && <span className="cash-calendar-plan-preview" title={outgoingPlans.map(plan => plan.title).join(", ")}>
+                <span>{representative.title}</span>
+                {outgoingPlans.length > 1 && <small>외 {outgoingPlans.length - 1}건</small>}
+              </span>}
               {unknownAmounts > 0 && <span>금액 미정 {unknownAmounts}건</span>}
             </span>;
           })}

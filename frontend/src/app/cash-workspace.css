@@ -105,7 +105,6 @@ html[data-theme] .cash-workspace .cash-segment button { border-color:transparent
 .cash-weekdays span { text-align:center; padding:12px; background:var(--cash-soft); color:var(--muted); font-size:12px; border-top:1px solid var(--line); }
 html[data-theme] .cash-workspace .cash-date-grid>button { position:relative; border:0; border-top:1px solid var(--line); border-right:1px solid var(--line); border-radius:0; display:flex; flex-direction:column; align-items:stretch; justify-content:flex-start; text-align:left; min-height:145px; padding:10px; gap:6px; font-size:11px; font-variant-numeric:tabular-nums; }
 html[data-theme] .cash-workspace .cash-date-grid>button:nth-child(7n) { border-right:0; }
-html[data-theme] .cash-workspace .cash-date-grid>button.selected { background:var(--cash-soft)!important; box-shadow:inset 0 0 0 1px var(--cash-border); }
 .cash-date-grid .outside { opacity:.55; }
 .cash-day-number { display:flex; justify-content:space-between; font-size:13px; font-weight:600; margin:2px 0 8px; }
 .cash-day-number small { color:var(--muted); font-weight:600; }
