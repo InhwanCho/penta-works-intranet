@@ -12,7 +12,7 @@ import { MatchRuleEditor } from "./match-rule-editor";
 import { CashDialog } from "./cash-dialog";
 import { PlanAmountInput, PlanChoice, PlanScheduleFields, planOccurrences } from "./cash-plan-fields";
 import { AccountingLoader } from "./loading-indicator";
-import { CalendarDays, ChevronLeft, ChevronRight, CreditCard, Plus, RefreshCw, Search, X } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, CreditCard, Plus, RefreshCw, Search, X } from "lucide-react";
 import { api, request } from "@/lib/api";
 import { apiKey, staleTime } from "@/lib/query-client";
 import { useApiQuery } from "@/lib/use-api-query";
@@ -164,15 +164,22 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
           detailPlans.length ? <div className="day-plan-scroll">
             <table className="day-plan-table" aria-label="입출금 계획">
               <thead><tr><th>구분</th><th>항목</th><th>계좌</th><th>상태</th><th>예정 금액</th></tr></thead>
-              <tbody>{detailPlans.map(plan => <tr key={plan.id} onClick={() => setEditor(plan)}>
-                <td><span data-flow={plan.direction}>{plan.direction === "IN" ? "입금" : "출금"}</span></td>
-                <td><button type="button" onClick={event => { event.stopPropagation(); setEditor(plan); }}>{plan.title}</button></td>
-                <td>{bankTracks.find(bank => bank.id === accountTrack(accounts.find(a => a.id === plan.account_id)))?.label ?? plan.account_name?.match(/하나은행|기업은행/)?.[0] ?? "계좌 미지정"}</td>
-                <td>{planStatus(plan, today)}</td>
-                <td>{hasPendingAmount(plan) ? "금액 미정" : money(plan.amount)}
-                  {Number(plan.settled) > 0 && <small>실제 {money(plan.settled)}</small>}
-                </td>
-              </tr>)}</tbody>
+              <tbody>{detailPlans.map(plan => {
+                const status = planStatus(plan, today);
+                const done = status === "완료";
+                const incoming = plan.direction === "IN";
+                const account = accounts.find(a => a.id === plan.account_id);
+                const bank = bankTracks.find(b => b.id === accountTrack(account));
+                return <tr key={plan.id} className={done ? "day-plan-done" : undefined} onClick={() => setEditor(plan)}>
+                  <td><span className={incoming ? "cash-plan-direction in" : "cash-plan-direction out"}>{incoming ? "입금" : "출금"}</span></td>
+                  <td><button type="button" onClick={event => { event.stopPropagation(); setEditor(plan); }}>{plan.title}</button></td>
+                  <td>{bank?.label ?? plan.account_name?.match(/하나은행|기업은행/)?.[0] ?? "계좌 미지정"}</td>
+                  <td>{done ? <span className="day-complete"><Check aria-hidden />완료</span> : status}</td>
+                  <td>{hasPendingAmount(plan) ? "금액 미정" : money(plan.amount)}
+                    {Number(plan.settled) > 0 && <small>실제 {money(plan.settled)}</small>}
+                  </td>
+                </tr>;
+              })}</tbody>
             </table>
           </div> : <p className="cash-muted">등록된 계획이 없습니다.</p>}
         {data.data && <><h3>실제 은행거래</h3><DayTransactions key={detailDate} date={detailDate} account={account} track={track} accounts={accounts} /></>}

@@ -1110,3 +1110,18 @@ html[data-theme] .office-frame .accounting-office .cash-outlook-grid button {
 .outlook-details th { color:var(--muted); font-weight:500; }
 html[data-theme] .office-frame .outlook-details table tr>:not(:first-child) { text-align:right!important; }
 .outlook-details td { font-weight:600; }
+
+.day-plan-table .cash-plan-direction {
+  border-radius:0; font-size:.92em; padding:2px 8px; box-shadow:none;
+}
+.day-plan-table .cash-plan-direction.in { background:#e0f4ee; color:#106554; }
+.day-plan-table .cash-plan-direction.out { background:#fbece2; color:#934514; }
+.day-plan-table .day-plan-done { background:color-mix(in srgb,#259568 6%,var(--panel)); }
+.day-plan-table .day-complete {
+  display:inline-flex; align-items:center; gap:4px; white-space:nowrap; font-weight:700; color:#14734d;
+}
+.day-plan-table .day-complete svg { width:1em; height:1em; stroke-width:3; }
+html[data-theme="dark"] .day-plan-table .cash-plan-direction.in { background:#18463f; color:#9ce5d0; }
+html[data-theme="dark"] .day-plan-table .cash-plan-direction.out { background:#513829; color:#ffc296; }
+html[data-theme="dark"] .day-plan-table .day-complete { color:#8de4b6; }
+html[data-theme="dark"] .day-plan-table .day-plan-done { background:color-mix(in srgb,#42b98a 11%,var(--panel)); }
