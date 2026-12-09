@@ -95,6 +95,14 @@ public class CashPlanService {
         return Map.of("plans",clean(plans),"accounts",clean(accounts),"days",clean(days),"balances",clean(balances),
             "forecastCarry",clean(forecastCarry));
     }
+    public Object forecast() {
+        LocalDate today=LocalDate.now(ZoneId.of("Asia/Seoul"));
+        var accounts=workspace(today,today,false,"overview",false).get("accounts");
+        var plans=jdbc.queryForList(SELECT+"WHERE "+OPEN+
+            " AND (e.planned_date IS NULL OR e.planned_date<=?)"+PLAN_ORDER,today.plusYears(1));
+        return Map.of("accounts",accounts,"plans",clean(plans));
+    }
+
     public List<Map<String,Object>> undatedPlans() {
         requireReady();
         return clean(jdbc.queryForList(SELECT+"WHERE e.planned_date IS NULL AND "+OPEN+" ORDER BY e.id DESC"));

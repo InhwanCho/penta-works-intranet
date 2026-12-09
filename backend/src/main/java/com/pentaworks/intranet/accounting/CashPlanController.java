@@ -21,6 +21,8 @@ public class CashPlanController {
         @RequestParam(defaultValue="true") boolean includeEarlier) {
         return service.workspace(from,to,plansOnly,view,includeEarlier);
     }
+    @GetMapping("/forecast")
+    public Object forecast() { return service.forecast(); }
     @GetMapping("/earlier-plans")
     public Object earlierPlans(@RequestParam LocalDate before,
         @RequestParam(defaultValue="false") boolean billsOnly,

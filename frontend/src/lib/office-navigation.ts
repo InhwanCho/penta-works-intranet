@@ -1,4 +1,4 @@
-import { Wrench, BookOpenText, CreditCard, Home, Landmark, Megaphone, NotebookTabs, ReceiptText, CalendarDays, WalletCards, type LucideIcon } from "lucide-react";
+import { ChartLine, Wrench, BookOpenText, CreditCard, Home, Landmark, Megaphone, NotebookTabs, ReceiptText, CalendarDays, WalletCards, type LucideIcon } from "lucide-react";
 
 export type OfficeSection = "home" | "notices" | "meetings" | "hospitals" | "workshop-repairs" | "work-logs" | "manuals" | "schedules" | "accounting";
 // List, detail and writing screens share the same labels, order and icons.
@@ -13,9 +13,11 @@ export const officeNavigation: { id: OfficeSection; href: string; label: string;
 
 export const accountingNavigation = [
   { href: "/accounting", label: "대시보드", icon: WalletCards },
+  { href: "/accounting/forecast", label: "자금예측", icon: ChartLine },
   { href: "/accounting/plans", label: "입출금 계획", icon: CalendarDays },
   { href: "/accounting/banks", label: "은행거래", icon: Landmark },
   { href: "/accounting/cards", label: "카드내역 · 결제예정", icon: CreditCard },
+  { href: "/accounting/receivables", label: "미수금 · 미지급금", icon: ReceiptText },
   { href: "/accounting/ledger", label: "거래처 원장 · 부가세", icon: BookOpenText },
   { href: "/accounting/tax-invoices", label: "세금계산서", icon: ReceiptText },
 ];

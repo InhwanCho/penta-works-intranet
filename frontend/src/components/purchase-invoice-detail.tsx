@@ -77,7 +77,9 @@ function PurchasePlanSection({ invoice }: { invoice: PurchaseInvoice }) {
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const query = useApiQuery<{ linked: CashPlanCandidate | null; candidates: CashPlanCandidate[] }>(path);
+  const [repeat,setRepeat] = useState(false);
+  const [adjust,setAdjust] = useState(false);
+  const query = useApiQuery<{ rule?: {month_offset:number;adjust_amount:boolean}; linked: CashPlanCandidate | null; candidates: CashPlanCandidate[] }>(path);
   const searchQuery = useApiQuery<{ candidates: CashPlanCandidate[] }>(`${path}?search=${encodeURIComponent(search)}`, expanded && !!search);
   const accounts = useApiQuery<(CashAccount & { active: boolean | number; currency: string })[]>("/accounting/bank-accounts", creating);
   const linked = query.data?.linked;
@@ -87,9 +89,9 @@ function PurchasePlanSection({ invoice }: { invoice: PurchaseInvoice }) {
     setBusy(true);
     setError("");
     try {
-      await api(path, { method: "PUT", body: JSON.stringify({ planId, previousId: linked?.id ?? null }) });
+      await api(path, { method: "PUT", body: JSON.stringify({ planId, previousId: linked?.id ?? null, repeat, adjust }) });
       await query.refetch();
-      setExpanded(false);
+      setRepeat(false); setAdjust(false); setExpanded(false);
       setInput("");
       setSearch("");
     } catch (reason) {
@@ -104,6 +106,7 @@ function PurchasePlanSection({ invoice }: { invoice: PurchaseInvoice }) {
     <strong>출금 계획</strong>
     {query.isLoading && <AccountingLoader label="출금 계획을 확인하는 중" />}
     {query.isError && <span role="alert">{query.error.message} <button onClick={() => void query.refetch()}>다시 조회</button></span>}
+    {query.data?.rule && <span>반복 연결 중 · 작성월 기준 {query.data.rule.month_offset}개월 차이 · {query.data.rule.adjust_amount ? "금액 자동 갱신" : "동일 금액만"} <button disabled={busy} onClick={()=>{setRepeat(false);setAdjust(false);setExpanded(true);}}>설정 변경</button></span>}
     {linked && <>
       <span>{linked.title} · {linked.planned_date ?? "날짜 미정"} · {invoiceMoney(linked.amount)}</span>
       {linked.status === "VOID" && <span className="tax-badge unknown">취소된 계획</span>}
@@ -115,6 +118,9 @@ function PurchasePlanSection({ invoice }: { invoice: PurchaseInvoice }) {
     {query.data && !linked && <button disabled={busy || query.isFetching} onClick={() => setCreating(true)}>새 출금 계획 등록</button>}
     {error && <span role="alert">{error}</span>}
     {expanded && <div className="purchase-plan-candidates">
+      <label><input type="checkbox" checked={repeat} onChange={e=>setRepeat(e.target.checked)}/> 다음 달부터 같은 거래처·품목에 이 계획명, 계좌, 지급월 간격 적용</label>
+      {repeat && <label><input type="checkbox" checked={adjust} onChange={e=>setAdjust(e.target.checked)}/> 추정 계획 금액도 계산서와 맞추기</label>}
+      {linked && <button disabled={busy} onClick={()=>void save(linked.id)}>현재 연결에 적용</button>}
       <form className="purchase-plan-search" onSubmit={(event) => { event.preventDefault(); setSearch(input.trim()); }}>
         <input aria-label="출금 계획 검색" placeholder="계획명 또는 거래처 검색" maxLength={100} value={input} onChange={(event) => setInput(event.target.value)} />
         <button type="submit" disabled={busy}>검색</button>

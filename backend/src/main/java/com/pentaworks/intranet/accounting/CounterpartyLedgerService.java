@@ -68,9 +68,29 @@ public class CounterpartyLedgerService {
         return Map.of("rows",rows,"documentRows",documentRows,"opening",opening,"parties",parties,"from",from.toString(),"to",to.minusDays(1).toString(),
             "recommendations", recommendInvoices(planInvoiceCandidates(from.isBefore(cutoff)?cutoff:from,to),from,to));
     }
+    public Object balances() {
+        LocalDate cutoff=jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM accounting_original_ledger)",Boolean.class)
+            ? LocalDate.of(2026,12,1) : LocalDate.of(1900,1,1);
+        LocalDate today=LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
+        var rows=jdbc.queryForList(PLAN_ENTRIES+"""
+            SELECT DATE_FORMAT(entry_date,'%Y-%m-%d') date,counterparty,kind,description,amount
+            FROM accounting_original_ledger WHERE entry_date<?
+            UNION ALL
+            SELECT DATE_FORMAT(entry_date,'%Y-%m-%d'),counterparty,kind,description,amount
+            FROM entries WHERE entry_date BETWEEN ? AND ?
+            ORDER BY date
+            """,cutoff,cutoff,today);
+        return Map.of("rows",rows,"notes",jdbc.queryForList("SELECT party,direction,memo FROM accounting_balance_notes"));
+    }
+    public void note(String party,String direction,String memo,long user) {
+        if(party.isBlank() || !Set.of("IN","OUT").contains(direction) || memo.length()>2000)
+            throw new IllegalArgumentException("거래처와 메모를 확인해주세요.");
+        jdbc.update("INSERT INTO accounting_balance_notes VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE memo=VALUES(memo),updated_by=VALUES(updated_by)",party,direction,memo,user);
+    }
+
     private static final String PLAN_SOURCE="""
             WITH eligible_plans AS (
-                SELECT e.id,e.title,e.direction,e.amount,e.planned_date,p.invoice_id,
+                SELECT e.id,e.title,e.direction,e.amount,e.planned_date,p.invoice_id,p.category_name,
                        COALESCE(NULLIF(TRIM(p.counterparty_name),''),'거래처 미지정') counterparty,
                        (p.certainty='CONFIRMED' OR p.execution_confirmed OR COALESCE(invoice.environment,'')='hometax' OR EXISTS (
                            SELECT 1 FROM accounting_payment_allocations a WHERE a.ledger_entry_id=e.id AND a.status='CONFIRMED')) in_ledger
@@ -109,7 +129,7 @@ public class CounterpartyLedgerService {
                        COUNT(*) OVER (PARTITION BY p.id) invoice_count,
                        COUNT(*) OVER (PARTITION BY i.id) plan_count
                 FROM eligible_plans p JOIN invoices i
-                  ON i.original_id IS NULL AND p.invoice_id IS NULL AND p.direction='IN'
+                  ON i.original_id IS NULL AND p.invoice_id IS NULL AND p.direction='IN' AND COALESCE(p.category_name,'')<>'원장 잔액 정산'
                   AND p.amount=i.total_amount AND EXTRACT(YEAR_MONTH FROM p.planned_date)=EXTRACT(YEAR_MONTH FROM i.write_date)
                   AND i.party_key=%s
                 WHERE NOT EXISTS (SELECT 1 FROM eligible_plans linked WHERE linked.invoice_id=i.id)
@@ -150,7 +170,7 @@ public class CounterpartyLedgerService {
                 SELECT p.id,COALESCE(i.write_date,p.planned_date) entry_date,p.counterparty,p.title description,
                        'SALE' kind,COALESCE(i.total_amount,p.amount) amount,
                        COALESCE(i.tax_amount,0) vat,p.document_id invoice_id
-                FROM plans p LEFT JOIN invoices i ON i.id=p.document_id WHERE p.direction='IN'
+                FROM plans p LEFT JOIN invoices i ON i.id=p.document_id WHERE p.direction='IN' AND COALESCE(p.category_name,'')<>'원장 잔액 정산'
                 UNION ALL
                 SELECT l.id,l.entry_date,COALESCE(o.counterparty,l.counterparty),l.description,'PURCHASE',l.amount,l.vat,NULL
                 FROM accounting_counterparty_ledger l
@@ -164,6 +184,14 @@ public class CounterpartyLedgerService {
                        'RECEIPT',a.allocated_amount,0,NULL
                 FROM plans p JOIN accounting_payment_allocations a ON a.ledger_entry_id=p.id AND a.status='CONFIRMED'
                 WHERE p.direction='IN'
+                UNION ALL
+                SELECT a.id,DATE(a.settled_at),COALESCE(o.counterparty,l.counterparty,p.counterparty),p.title,'PAYMENT',a.allocated_amount,0,NULL
+                FROM plans p JOIN accounting_payment_allocations a ON a.ledger_entry_id=p.id AND a.status='CONFIRMED'
+                LEFT JOIN accounting_counterparty_ledger l ON l.purchase_cash_plan_id=p.id AND NOT l.voided
+                LEFT JOIN original_purchase_parties o ON o.party_key=REPLACE(REPLACE(REGEXP_REPLACE(l.counterparty,'[[:space:]]+',''),'(주)',''),'주식회사','')
+                WHERE p.direction='OUT' AND (p.category_name='원장 잔액 정산' OR l.id IS NOT NULL)
+                  AND NOT EXISTS (SELECT 1 FROM accounting_counterparty_ledger paid WHERE paid.purchase_bank_id=a.bank_transaction_id AND NOT paid.voided)
+                  AND NOT EXISTS (SELECT 1 FROM accounting_bank_transactions paid WHERE paid.id=a.bank_transaction_id AND paid.original_ledger_id IS NOT NULL)
                 UNION ALL
                 SELECT -b.id,DATE(b.trans_at),COALESCE(o.counterparty,l.counterparty),b.description,'PAYMENT',b.withdraw_amount,0,NULL
                 FROM accounting_counterparty_ledger l JOIN accounting_bank_transactions b ON b.id=l.purchase_bank_id
@@ -244,6 +272,86 @@ public class CounterpartyLedgerService {
         LEFT JOIN accounting_bank_accounts a ON a.id=e.planned_bank_account_id
         """;
 
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public void configurePurchase(long id,Long plan,Long previous,boolean repeat,boolean adjust,long user) {
+        linkPurchasePlan(id,plan,previous,user);
+        jdbc.update("UPDATE accounting_counterparty_ledger SET skip_plan_match=? WHERE id=?",plan==null,id);
+        jdbc.update("DELETE FROM accounting_purchase_rules WHERE source_id=?",id);
+        if(repeat && plan!=null) {
+            int saved=jdbc.update("""
+                INSERT INTO accounting_purchase_rules
+                SELECT l.id,l.counterparty,TRIM(SUBSTRING_INDEX(l.description,' · ',1)),e.title,e.planned_bank_account_id,
+                    PERIOD_DIFF(EXTRACT(YEAR_MONTH FROM COALESCE(p.original_date,e.planned_date)),EXTRACT(YEAR_MONTH FROM l.entry_date)),
+                    ?,l.entry_date,?
+                FROM accounting_counterparty_ledger l JOIN accounting_ledger_entries e ON e.id=l.purchase_cash_plan_id
+                JOIN accounting_cash_plans p ON p.ledger_entry_id=e.id
+                WHERE l.id=? AND e.planned_date IS NOT NULL AND e.planned_bank_account_id IS NOT NULL
+                """,adjust,user,id);
+            if(saved!=1) throw new IllegalArgumentException("반복 연결은 출금일과 계좌가 있는 계획을 선택해주세요.");
+        }
+    }
+
+    @org.springframework.scheduling.annotation.Scheduled(initialDelay=45000,fixedDelay=300000)
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public void matchPurchases() {
+        jdbc.queryForMap("SELECT version FROM schema_migrations WHERE version='057_finance_followup' FOR UPDATE");
+        // A confirmed bank allocation takes precedence over a date or merchant guess.
+        var matches=jdbc.queryForList("""
+            WITH candidates AS (
+              SELECT l.id invoice,e.id plan,l.updated_by actor,
+                COUNT(*) OVER(PARTITION BY l.id) ni,COUNT(*) OVER(PARTITION BY e.id) np
+              FROM accounting_counterparty_ledger l
+              JOIN accounting_payment_allocations a ON a.bank_transaction_id=l.purchase_bank_id AND a.status='CONFIRMED'
+              JOIN accounting_ledger_entries e ON e.id=a.ledger_entry_id
+              JOIN accounting_cash_plans p ON p.ledger_entry_id=e.id
+              WHERE NOT l.voided AND NOT l.skip_plan_match AND l.purchase_approval IS NOT NULL AND l.purchase_cash_plan_id IS NULL
+                AND l.amount=a.allocated_amount AND l.amount=e.amount AND e.direction='OUT' AND e.status<>'VOID' AND p.card_issuer IS NULL
+                AND NOT EXISTS(SELECT 1 FROM accounting_counterparty_ledger used WHERE used.purchase_cash_plan_id=e.id)
+            ) SELECT * FROM candidates WHERE ni=1 AND np=1
+            """);
+        for(var match:matches) linkPurchasePlan(numberOf(match,"invoice"),numberOf(match,"plan"),null,numberOf(match,"actor"));
+        var candidates=jdbc.queryForList("""
+            WITH candidates AS (
+              SELECT l.id invoice,e.id plan,COALESCE(r.user_id,l.updated_by) actor,l.amount,e.amount old_amount,
+                     COUNT(*) OVER(PARTITION BY l.id) ni,COUNT(*) OVER(PARTITION BY e.id) np
+              FROM accounting_counterparty_ledger l
+              LEFT JOIN accounting_purchase_rules r ON r.party=l.counterparty AND r.item=TRIM(SUBSTRING_INDEX(l.description,' · ',1))
+              JOIN accounting_ledger_entries e ON e.direction='OUT' AND e.status='PLANNED'
+              JOIN accounting_cash_plans p ON p.ledger_entry_id=e.id
+              WHERE l.kind='PURCHASE' AND l.purchase_approval IS NOT NULL AND NOT l.voided AND NOT l.skip_plan_match
+                AND l.purchase_cash_plan_id IS NULL AND l.purchase_bank_id IS NULL AND l.amount>0
+                AND l.counterparty NOT LIKE '%%케이티%%' AND p.card_issuer IS NULL AND NOT p.execution_reviewed AND NOT p.execution_confirmed
+                AND e.planned_date IS NOT NULL AND NOT EXISTS(SELECT 1 FROM accounting_counterparty_ledger used WHERE used.purchase_cash_plan_id=e.id)
+                AND NOT EXISTS(SELECT 1 FROM accounting_payment_allocations a WHERE a.ledger_entry_id=e.id AND a.status='CONFIRMED')
+                AND ((r.source_id IS NOT NULL AND l.entry_date>LAST_DAY(r.start_date) AND e.title=r.title AND e.planned_bank_account_id=r.account_id
+                    AND PERIOD_DIFF(EXTRACT(YEAR_MONTH FROM COALESCE(p.original_date,e.planned_date)),EXTRACT(YEAR_MONTH FROM l.entry_date))=r.month_offset
+                    AND (e.amount=l.amount OR (r.adjust_amount AND p.certainty='ESTIMATED')))
+                  OR (r.source_id IS NULL AND e.amount=l.amount AND %s=%s AND CHAR_LENGTH(%s)>=2
+                    AND EXTRACT(YEAR_MONTH FROM COALESCE(p.original_date,e.planned_date))=EXTRACT(YEAR_MONTH FROM l.entry_date)
+                    AND NOT EXISTS(SELECT 1 FROM accounting_cash_plans other JOIN accounting_ledger_entries oe ON oe.id=other.ledger_entry_id
+                      WHERE oe.id<>e.id AND oe.status<>'VOID' AND oe.direction='OUT' AND oe.amount=l.amount
+                      AND other.counterparty_name=p.counterparty_name AND ABS(PERIOD_DIFF(EXTRACT(YEAR_MONTH FROM other.original_date),EXTRACT(YEAR_MONTH FROM l.entry_date)))<=1)))
+            ) SELECT * FROM candidates WHERE ni=1 AND np=1
+            """.formatted(purchasePartyKey("l.counterparty"),purchasePartyKey("p.counterparty_name"),purchasePartyKey("l.counterparty")));
+        for(var row:candidates) {
+            long plan=numberOf(row,"plan"),user=numberOf(row,"actor");
+            long invoice=numberOf(row,"invoice");
+            if(jdbc.queryForList("SELECT id FROM accounting_counterparty_ledger WHERE id=? AND amount=? AND NOT skip_plan_match AND purchase_bank_id IS NULL AND purchase_cash_plan_id IS NULL FOR UPDATE",invoice,row.get("amount")).isEmpty()) continue;
+            if(jdbc.queryForList("""
+                SELECT e.id FROM accounting_ledger_entries e JOIN accounting_cash_plans p ON p.ledger_entry_id=e.id
+                WHERE e.id=? AND e.status='PLANNED' AND e.amount=? AND NOT p.execution_reviewed AND NOT p.execution_confirmed
+                AND (e.amount=? OR p.certainty='ESTIMATED')
+                AND NOT EXISTS(SELECT 1 FROM accounting_payment_allocations a WHERE a.ledger_entry_id=e.id AND a.status='CONFIRMED') FOR UPDATE
+                """,plan,row.get("old_amount"),row.get("amount")).isEmpty()) continue;
+            linkPurchasePlan(invoice,plan,null,user);
+            if(((BigDecimal)row.get("amount")).compareTo((BigDecimal)row.get("old_amount"))!=0) {
+                jdbc.update("UPDATE accounting_ledger_entries SET amount=?,version=version+1,updated_by=? WHERE id=?",row.get("amount"),user,plan);
+                audit(invoice,user,Map.of("planAmount",row.get("old_amount")),Map.of("planAmount",row.get("amount")));
+            }
+        }
+    }
+
+    private static long numberOf(Map<String,Object> row,String key) { return ((Number)row.get(key)).longValue(); }
     public Object purchasePlans(long id,String search) {
         var invoice = purchaseInvoice(id);
         var linked = jdbc.queryForList("SELECT "+PURCHASE_PLAN_COLUMNS+PURCHASE_PLAN_FROM+"""
@@ -278,6 +386,7 @@ public class CounterpartyLedgerService {
             id,month.minusMonths(1),month.plusMonths(2),search.strip(),search.strip(),
             search.replaceAll("\\s+",""),month,month.plusMonths(1),written);
         var result = new LinkedHashMap<String,Object>();
+        result.put("rule",jdbc.queryForList("SELECT month_offset,adjust_amount FROM accounting_purchase_rules WHERE source_id=?",id).stream().findFirst().orElse(null));
         result.put("linked",linked.isEmpty()?null:linked.get(0));
         result.put("candidates",candidates);
         return result;

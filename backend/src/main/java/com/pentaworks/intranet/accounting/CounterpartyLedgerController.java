@@ -18,9 +18,12 @@ public class CounterpartyLedgerController {
  @GetMapping("/purchase-invoices") public Object purchases(@RequestParam String month){return service.purchaseInvoices(java.time.YearMonth.parse(month));}
  @GetMapping("/purchase-invoices/{id}") public Object purchase(@PathVariable long id){return service.purchaseInvoice(id);}
  @GetMapping("/purchase-invoices/{id}/source") public Object purchaseSource(@PathVariable long id){return sources.purchase(service.purchaseInvoice(id));}
- public record PurchasePlanLink(Long planId,Long previousId){}
+ public record PurchasePlanLink(Long planId,Long previousId,boolean repeat,boolean adjust) {}
+ @GetMapping("/balances") public Object balances(){return service.balances();}
+ public record Note(String party,String direction,String memo){}
+ @PutMapping("/balances/note") public void note(@RequestBody Note n,Authentication a){service.note(n.party(),n.direction(),n.memo(),accounting.user(a.getName()));}
  @GetMapping("/purchase-invoices/{id}/cash-plan") public Object purchasePlans(@PathVariable long id,@RequestParam(defaultValue="") String search){return service.purchasePlans(id,search);}
- @PutMapping("/purchase-invoices/{id}/cash-plan") public void purchasePlan(@PathVariable long id,@RequestBody PurchasePlanLink link,Authentication a){service.linkPurchasePlan(id,link.planId(),link.previousId(),accounting.user(a.getName()));}
+ @PutMapping("/purchase-invoices/{id}/cash-plan") public void purchasePlan(@PathVariable long id,@RequestBody PurchasePlanLink link,Authentication a){service.configurePurchase(id,link.planId(),link.previousId(),link.repeat(),link.adjust(),accounting.user(a.getName()));}
  @PostMapping("/purchase-invoices/{id}/cash-plan") public void createPurchasePlan(@PathVariable long id,@RequestBody CashPlanService.PlanInput input,Authentication a){service.createPurchasePlan(id,input,accounting.user(a.getName()),cash);}
  public record PurchaseLink(Long bankId,Long previousId){}
  @GetMapping("/{id}/purchase-bank") public Object purchaseBanks(@PathVariable long id){return service.purchaseCandidates(id);}

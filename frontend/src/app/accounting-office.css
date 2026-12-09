@@ -1125,3 +1125,11 @@ html[data-theme="dark"] .day-plan-table .cash-plan-direction.in { background:#18
 html[data-theme="dark"] .day-plan-table .cash-plan-direction.out { background:#513829; color:#ffc296; }
 html[data-theme="dark"] .day-plan-table .day-complete { color:#8de4b6; }
 html[data-theme="dark"] .day-plan-table .day-plan-done { background:color-mix(in srgb,#42b98a 11%,var(--panel)); }
+
+.finance-review details { margin:16px 0; border-top:1px solid var(--line); padding:14px 0; overflow:auto; }
+.finance-review summary { cursor:pointer; font-weight:650; margin-bottom:10px; }
+.finance-review > svg[role="img"] { width:100%; height:auto; margin:18px 0; }
+.finance-review .accounting-filter-bar input[type="number"] { width:145px; }
+.finance-review .day-sheet textarea { width:100%; min-height:80px; margin-bottom:8px; }
+.finance-review .day-sheet table { min-width:0; }
+.finance-review .day-sheet td { white-space:normal; overflow-wrap:anywhere; }
