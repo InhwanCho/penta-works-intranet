@@ -1076,12 +1076,17 @@ html.large-text .day-sheet :is(.day-transaction, .day-plan-table, .cash-muted) {
 html.large-text .day-sheet h3 { font-size:20px; }
 
 .accounting-filter-bar > [aria-label="달력 보기"] { margin-inline-start:auto; align-self:flex-end; }
-.office-frame .accounting-office[data-dashboard] > :is(.cash-panel,.cash-bank-tracks),
-.accounting-office .cash-low-balances { border-top:1px solid var(--line); padding-top:18px; }
+.office-frame .accounting-office[data-dashboard] > :is(.cash-panel:not(.cash-calendar-panel),.cash-bank-tracks) { border-top:1px solid var(--line); padding-top:18px; }
 .cash-low-balances { margin-top:20px; }
 .cash-low-balances h2 { font-size:1.05em; margin:0 0 10px; }
-.cash-low-balances dl { display:flex; flex-wrap:wrap; gap:8px 32px; margin:0; }
-.cash-low-balances dl > div { display:flex; gap:10px; align-items:center; }
-.cash-low-balances dd { margin:0; }
-.cash-low-balances button span { color:var(--muted); }
-.cash-low-balances button[data-negative] strong { color:var(--danger); }
+.cash-outlook-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:12px; }
+.cash-outlook-grid article { padding:14px 16px; background:var(--cash-soft); border-inline-start:3px solid var(--cash-border); }
+.cash-outlook-grid article[data-shortage="true"] { border-color:var(--danger,#bc4545); background:color-mix(in srgb,var(--danger,#bc4545) 6%,var(--panel)); }
+.cash-outlook-grid h3 { margin:0; font-size:1em; }
+.cash-outlook-grid p { margin:8px 0; }
+.cash-outlook-grid article div { color:var(--muted); }
+.cash-outlook-grid strong { color:var(--danger,#bc4545); }
+html[data-theme] .office-frame .accounting-office .cash-outlook-grid button {
+  display:inline; min-height:0; padding:0; border:0; background:transparent; font:inherit; color:inherit;
+  text-decoration:underline; text-underline-offset:3px;
+}

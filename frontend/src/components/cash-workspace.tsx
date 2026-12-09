@@ -334,20 +334,27 @@ const CashCalendar = memo(function CashCalendar({ showSummary, accounts, start, 
       </div>
     </div></div></div>
     {showSummary && ready && <section className="cash-low-balances">
-      <h2>{lastDay < today ? "월간 최저 확인 잔액" : "월말까지 최저 예상 잔액"}</h2>
-      <dl>{banks.filter(bank => !account || accounts.some(a => String(a.id) === account && accountTrack(a) === bank.id)).map(bank => {
-        const first = lastDay < today || month > today.slice(0, 7) ? month + "-01" : today;
+      <h2>{lastDay < today ? "월간 잔액 현황" : "월말까지 자금 전망"}</h2>
+      <div className="cash-outlook-grid">{banks.filter(bank => !account || accounts.some(a => String(a.id) === account && accountTrack(a) === bank.id)).map(bank => {
+        const historical = lastDay < today;
+        const first = historical || month > today.slice(0, 7) ? month + "-01" : today;
         let lowest: {date: string; amount: number} | null = null;
+        let shortage: {date: string; amount: number} | null = null;
         for (let date = first; date <= lastDay; date = shiftDate(date, 1)) {
           const amount = bank.projected.get(date);
           if (amount == null) { lowest = null; break; }
+          if (!shortage && amount < 0) shortage = {date, amount};
           if (!lowest || amount < lowest.amount) lowest = {date, amount};
         }
-        return <div key={bank.id}><dt>{bank.label}</dt><dd>{lowest ?
-          <button onClick={() => onOpenDate(lowest.date)} data-negative={lowest.amount < 0 || undefined}>
-            <span>{lowest.date.slice(5).replace("-", "/")}</span><strong>{money(lowest.amount)}</strong>
-          </button> : "잔액 미확인"}</dd></div>;
-      })}</dl>
+        return <article key={bank.id} data-shortage={Boolean(lowest && shortage)}>
+          <h3>{bank.label}</h3>
+          {lowest ? <>
+            <p>{shortage ? <><button onClick={() => onOpenDate(shortage.date)}>{Number(shortage.date.slice(8))}일</button>에 처음으로 <strong>{money(-shortage.amount)}</strong> {historical ? "부족했습니다." : "부족할 전망입니다."}</>
+              : historical ? "월중 잔액이 0원 이상이었습니다." : "월말까지 잔액 부족 예상일이 없습니다."}</p>
+            <div>최저 {historical ? "확인" : "예상"} 잔액 <button onClick={() => onOpenDate(lowest.date)}>{Number(lowest.date.slice(8))}일 · {money(lowest.amount)}</button></div>
+          </> : <p>잔액 미확인</p>}
+        </article>;
+      })}</div>
     </section>}</>;
 });
 
