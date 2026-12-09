@@ -8,7 +8,7 @@ import { PlanEditor } from "./cash-workspace";
 
 export type ForecastData = { accounts: CashAccount[]; plans: (CashPlan | UndatedPlan)[] };
 type Movement = { date:string; account:number; amount:number; title:string };
-const uncertain = (p:CashPlan | UndatedPlan) => !p.planned_date || (p.memo.includes("일회성") && /미정|확인 필요/.test(p.memo));
+const uncertain = (p:CashPlan | UndatedPlan) => !p.planned_date || ((p.memo ?? "").includes("일회성") && /미정|확인 필요/.test(p.memo));
 
 export function Forecast() {
   const today = seoulToday();
@@ -61,7 +61,7 @@ export function Forecast() {
       <label>입금 지연(일)<input type="number" min="0" max="365" value={delay} onChange={e=>setDelay(Math.min(365,Math.max(0,Math.floor(+e.target.value))))}/></label>
       <label>계좌별 최소 잔액(원)<input type="number" min="0" value={minimum} onChange={e=>setMinimum(Math.max(0,+e.target.value))}/></label>
     </div>
-    <label><input type="checkbox" checked={include} onChange={e=>setInclude(e.target.checked)}/> 지급일 미정 일회성 지출을 등록일에 반영</label>
+    <label><input type="checkbox" checked={include} onChange={e=>setInclude(e.target.checked)}/> 일정이 불확실한 일회성 계획도 예정일에 반영</label>
     <p className="cash-muted">오늘부터 일별 마감 잔액 기준 · 지난 계획과 날짜 미정 건은 아래에서 가상 날짜를 지정하면 반영됩니다.</p>
     {visible.filter(a=>a.balance==null).map(a=><p key={a.id}>{a.bank_name} 잔액 미확인</p>)}
     <div className="cash-outlook-grid">{series.map(s=>{
