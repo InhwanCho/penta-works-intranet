@@ -72,10 +72,6 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
   const earlier = useMemo(() => history.data?.pages.flatMap(page => page.plans.filter(accountFilter)) ?? [], [history.data, accountFilter]);
   const days = useMemo(() => (data.data?.days ?? []).filter(d => (!account || String(d.account_id) === account) && (!track || accountTrack(accounts.find(a => a.id === d.account_id)) === track)), [data.data, account, track, accounts]);
   const monthPlans = useMemo(() => plans.filter(p => p.planned_date >= bounds.from && p.planned_date <= bounds.to), [plans, bounds.from, bounds.to]);
-  const monthTotals = useMemo(() => cashTotals(
-    days.filter(day => day.date >= bounds.from && day.date <= bounds.to),
-    monthPlans,
-  ), [days, monthPlans, bounds.from, bounds.to]);
   const open = useMemo(() => view === "overview" ? monthPlans.filter(isOpenPlan) : [], [monthPlans, view]);
   const reviewPlans = useMemo(() => [...earlier, ...monthPlans].filter(p => view !== "overview" || !p.planned_date.startsWith("2026-10-")), [earlier, monthPlans, view]);
   const dueInMonth = useMemo(() => view === "overview" ? reviewPlans.filter(p => isOpenPlan(p) && shiftDate(p.planned_date, p.match_days ?? 7) < today) : [], [reviewPlans, view, today]);
@@ -125,7 +121,7 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
   }, []);
   const detailPlans = detailDate ? plans.filter(p => p.planned_date === detailDate && p.status !== "VOID") : [];
   function saved(message: string) { setEditor(null); setNotice(message); }
-  return <div className="cash-workspace accounting-office">
+  return <div className="cash-workspace accounting-office" data-dashboard={view === "overview" || undefined}>
     <header className={view === "plans" ? "cash-page-heading cash-plan-heading" : "cash-page-heading"}><div><span className="cash-eyebrow">회계 · 자금관리</span><h1>{labels[view]}</h1></div><div className="cash-actions"><button onClick={refresh} disabled={!data.data || data.isFetching} aria-label="대시보드 새로고침"><RefreshCw /></button><button className="cash-create" disabled={!ready} onClick={() => setEditor("new")}><Plus />{view === "bills" ? "청구액 등록" : "계획 등록"}</button></div></header>
     {data.isError && <p role="alert" className="cash-error">{data.error.message}<button onClick={() => void data.refetch()}>다시 불러오기</button></p>}
     {data.isPending && !calendarView && <AccountingLoader />}
@@ -133,20 +129,15 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
     {(calendarView || ready) && <>
       {plans.some(p => p.card_issuer && accountTrack(accounts.find(a => a.id === p.account_id)) !== planTrack(p, accounts)) && <p className="cash-guidance">카드 결제은행과 등록 계좌가 다른 계획이 있습니다. BC카드는 기업은행, 하나카드는 하나은행 계좌로 계획을 수정해주세요. 은행별 예정액은 카드 결제은행 기준입니다.</p>}
       <div className={plansOnly ? "cash-plan-filter-card" : undefined}>
-        <div className="accounting-filter-bar"><div className="accounting-month-field"><span>기준월</span><div className="cash-month"><button aria-label="이전 달" onClick={() => move(-1)}><ChevronLeft /></button><label><span className="sr-only">조회 월</span><input type="month" value={month} onChange={e => changeMonth(e.target.value)} /></label><button aria-label="다음 달" onClick={() => move(1)}><ChevronRight /></button><button onClick={() => { changeMonth(today.slice(0, 7)); setSelected(today); }}>이번 달</button></div></div><label>은행<select aria-label="은행별 보기" value={track} onChange={e => { setTrack(e.target.value); setAccount(""); }}><option value="">전체 은행</option>{bankTracks.map(t => <option key={t.id} value={t.id}>{t.label} · {t.card}</option>)}</select></label><label className="accounting-account-field">계좌<select aria-label="계좌 필터" value={account} onChange={e => setAccount(e.target.value)}><option value="">전체 계좌</option>{accounts.filter(a => !track || accountTrack(a) === track).map(a => <option key={a.id} value={a.id}>{a.alias}</option>)}</select></label></div>
+        <div className="accounting-filter-bar"><div className="accounting-month-field"><span>기준월</span><div className="cash-month"><button aria-label="이전 달" onClick={() => move(-1)}><ChevronLeft /></button><label><span className="sr-only">조회 월</span><input type="month" value={month} onChange={e => changeMonth(e.target.value)} /></label><button aria-label="다음 달" onClick={() => move(1)}><ChevronRight /></button><button onClick={() => { changeMonth(today.slice(0, 7)); setSelected(today); }}>이번 달</button></div></div><label>은행<select aria-label="은행별 보기" value={track} onChange={e => { setTrack(e.target.value); setAccount(""); }}><option value="">전체 은행</option>{bankTracks.map(t => <option key={t.id} value={t.id}>{t.label} · {t.card}</option>)}</select></label><label className="accounting-account-field">계좌<select aria-label="계좌 필터" value={account} onChange={e => setAccount(e.target.value)}><option value="">전체 계좌</option>{accounts.filter(a => !track || accountTrack(a) === track).map(a => <option key={a.id} value={a.id}>{a.alias}</option>)}</select></label>
+          {calendarView && <div className="cash-segment" aria-label="달력 보기">{(["month", "week"] as const).map(m => <button key={m} aria-pressed={mode === m} className={mode === m ? "selected" : ""} onClick={() => setMode(m)}>{m === "month" ? "월간" : "주간"}</button>)}</div>}
+        </div>
         {plansOnly && <div className="cash-list-filters"><div className="cash-segment">{[["open", "미처리"], ...(view === "plans" ? [["income-attention", "입금 확인 필요"]] : []), ["late", "거래 미확인"], ["done", "완료"], ["all", "전체"], ["with-cancelled", "취소 포함"]].map(([id, text]) => <button key={id} aria-pressed={filter === id} className={filter === id ? "selected" : ""} onClick={() => setFilter(id)}>{text}</button>)}</div><SearchField wrapperClassName="cash-search" leading={<Search aria-hidden />} placeholder="거래처, 항목 검색" aria-label="계획 검색" value={searchInput} onValueChange={setSearch} /></div>}
       </div>
 
-      {(view === "calendar" || view === "overview") && <section className="cash-panel cash-calendar-panel"><div className="cash-panel-heading"><div><h2>{view === "overview" ? "이번 달 자금흐름" : "자금 일정"}</h2></div><div className="cash-segment" aria-label="달력 보기">{(["month", "week"] as const).map(m => <button key={m} aria-pressed={mode === m} className={mode === m ? "selected" : ""} onClick={() => setMode(m)}>{m === "month" ? "월간" : "주간"}</button>)}</div></div><CashCalendar accounts={accounts} start={gridStart} month={month} selected={selected} setSelected={selectWeekDate}
+      {(view === "calendar" || view === "overview") && <section className="cash-panel cash-calendar-panel">{view === "calendar" && <h2>자금 일정</h2>}<CashCalendar showSummary={view === "overview"} accounts={accounts} start={gridStart} month={month} selected={selected} setSelected={selectWeekDate}
         onOpenDate={openDate} onMoveMonth={move} monthDirection={monthDirection} ready={ready} loading={data.isPending} mode={mode} plans={plans} days={days}
         balances={data.data?.balances} forecastCarry={data.data?.forecastCarry} track={track} account={account} />
-        {view === "overview" && ready && <dl className="cash-calendar-totals" aria-label={month + " 자금흐름 합계"}>
-          <div><dt>실제 입금 합계</dt><dd>{money(monthTotals.income)}</dd></div>
-          <div><dt>실제 출금 합계</dt><dd>{money(monthTotals.expense)}</dd></div>
-          <div><dt>남은 입금 계획</dt><dd>{money(monthTotals.plannedIn)}</dd></div>
-          <div><dt>남은 출금 계획</dt><dd>{money(monthTotals.plannedOut + monthTotals.cardOut)}</dd></div>
-        </dl>}
-
       </section>}
       {view === "overview" && ready && <>
         <div className="cash-bank-tracks">{bankTracks.filter(t => !track || t.id === track).map(t => {
@@ -224,8 +215,8 @@ function PlanTable({ plans, onEdit, empty, directionFilter }: { directionFilter?
     </td><td title={p.account_name || undefined}>{directionFilter ? p.account_name?.match(/기업은행|하나은행/)?.[0] || p.account_name || "미지정" : p.account_name || "미지정"}</td><td className="number">{hasPendingAmount(p) ? "금액 미정" : money(p.amount)}</td><td className="number">{Number(p.settled) > 0 ? money(p.settled) : directionFilter ? "—" : "아직 없음"}</td><td><div className="cash-actions cash-plan-actions"><button onClick={() => onEdit(p)}>{directionFilter ? "수정" : "계획 수정"}</button></div></td></tr>)}</tbody></table></div>;
 }
 
-const CashCalendar = memo(function CashCalendar({ accounts, start, month, selected, setSelected, onOpenDate, onMoveMonth, monthDirection, ready, loading, mode, plans, days, balances, forecastCarry, track, account }: {
-  accounts: CashAccount[]; start: string; month: string; selected: string; setSelected: (d: string) => void;
+const CashCalendar = memo(function CashCalendar({ showSummary, accounts, start, month, selected, setSelected, onOpenDate, onMoveMonth, monthDirection, ready, loading, mode, plans, days, balances, forecastCarry, track, account }: {
+  showSummary: boolean; accounts: CashAccount[]; start: string; month: string; selected: string; setSelected: (d: string) => void;
   onOpenDate: (d: string) => void; onMoveMonth: (direction: number) => void; monthDirection: number;
   ready: boolean; loading: boolean; mode: "month" | "week"; plans: CashPlan[]; days: CashDay[]; balances?: CashBalance[]; forecastCarry?: CashForecastCarry[];
   track: string; account: string;
@@ -291,7 +282,7 @@ const CashCalendar = memo(function CashCalendar({ accounts, start, month, select
     };
   }), [accounts, account, balances, days, forecastCarry, plans, today, track]);
 
-  return <><div className="cash-calendar-legend"><span>은행별 잔액(원) · 어제까지는 확인 잔액, 오늘부터는 예정액을 반영한 예상 잔액입니다.</span>{mode === "week" && <div className="cash-actions"><button aria-label="이전 주" onClick={() => setSelected(shiftDate(selected, -7))}><ChevronLeft /></button><button aria-label="다음 주" onClick={() => setSelected(shiftDate(selected, 7))}><ChevronRight /></button></div>}</div><div className={`cash-calendar-scroll ${mode === "month" ? "cash-calendar-swipe" : ""}`} aria-busy={loading}>
+  return <>{mode === "week" && <div className="cash-calendar-legend"><div className="cash-actions"><button aria-label="이전 주" onClick={() => setSelected(shiftDate(selected, -7))}><ChevronLeft /></button><button aria-label="다음 주" onClick={() => setSelected(shiftDate(selected, 7))}><ChevronRight /></button></div></div>}<div className={`cash-calendar-scroll ${mode === "month" ? "cash-calendar-swipe" : ""}`} aria-busy={loading}>
     <div className="cash-calendar-drag"
       onPointerDown={mode === "month" ? startDrag : undefined} onPointerMove={mode === "month" ? drag : undefined}
       onPointerUp={mode === "month" ? endDrag : undefined} onPointerCancel={endDrag}
@@ -341,7 +332,23 @@ const CashCalendar = memo(function CashCalendar({ accounts, start, month, select
           })}
         </button>)}
       </div>
-    </div></div></div></>;
+    </div></div></div>
+    {showSummary && ready && <section className="cash-low-balances">
+      <h2>{lastDay < today ? "월간 최저 확인 잔액" : "월말까지 최저 예상 잔액"}</h2>
+      <dl>{banks.filter(bank => !account || accounts.some(a => String(a.id) === account && accountTrack(a) === bank.id)).map(bank => {
+        const first = lastDay < today || month > today.slice(0, 7) ? month + "-01" : today;
+        let lowest: {date: string; amount: number} | null = null;
+        for (let date = first; date <= lastDay; date = shiftDate(date, 1)) {
+          const amount = bank.projected.get(date);
+          if (amount == null) { lowest = null; break; }
+          if (!lowest || amount < lowest.amount) lowest = {date, amount};
+        }
+        return <div key={bank.id}><dt>{bank.label}</dt><dd>{lowest ?
+          <button onClick={() => onOpenDate(lowest.date)} data-negative={lowest.amount < 0 || undefined}>
+            <span>{lowest.date.slice(5).replace("-", "/")}</span><strong>{money(lowest.amount)}</strong>
+          </button> : "잔액 미확인"}</dd></div>;
+      })}</dl>
+    </section>}</>;
 });
 
 function DayTransactions({ date, account, track, accounts }: { date: string; account: string; track: string; accounts: CashAccount[] }) {

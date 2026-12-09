@@ -1074,3 +1074,14 @@ html[data-theme="dark"] .day-sheet [data-flow="OUT"] { color:#e6ac87; }
 .day-transaction .day-description { overflow:hidden; text-overflow:ellipsis; }
 html.large-text .day-sheet :is(.day-transaction, .day-plan-table, .cash-muted) { font-size:18px; }
 html.large-text .day-sheet h3 { font-size:20px; }
+
+.accounting-filter-bar > [aria-label="달력 보기"] { margin-inline-start:auto; align-self:flex-end; }
+.office-frame .accounting-office[data-dashboard] > :is(.cash-panel,.cash-bank-tracks),
+.accounting-office .cash-low-balances { border-top:1px solid var(--line); padding-top:18px; }
+.cash-low-balances { margin-top:20px; }
+.cash-low-balances h2 { font-size:1.05em; margin:0 0 10px; }
+.cash-low-balances dl { display:flex; flex-wrap:wrap; gap:8px 32px; margin:0; }
+.cash-low-balances dl > div { display:flex; gap:10px; align-items:center; }
+.cash-low-balances dd { margin:0; }
+.cash-low-balances button span { color:var(--muted); }
+.cash-low-balances button[data-negative] strong { color:var(--danger); }
