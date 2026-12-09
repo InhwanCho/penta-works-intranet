@@ -1023,11 +1023,18 @@ html.large-text .accounting-office .cash-calendar-balance strong { font-size:15p
 html.large-text .accounting-office .cash-calendar-totals dd { font-size:1.2em; }
 
 .office-frame dialog.cash-dialog:has(.day-sheet) {
-  position:fixed; inset:0 0 0 auto; margin:0; width:min(800px,100vw);
+  position:fixed; inset:0 0 0 auto; margin:0; width:min(740px,100vw);
   height:100dvh; max-height:100dvh; border:0; border-left:1px solid var(--line);
   border-radius:0; box-shadow:-6px 0 24px #16294312; overscroll-behavior:contain;
 }
 .cash-dialog:has(.day-sheet)::backdrop { background:rgb(20 37 55 / 14%); }
+html[data-theme="dark"] .office-frame dialog.cash-dialog:has(.day-sheet) {
+  --panel:#243143;
+  background:var(--panel);
+  border-left-color:#54667e;
+  box-shadow:-10px 0 32px rgb(0 0 0 / 36%);
+}
+html[data-theme="dark"] .cash-dialog:has(.day-sheet)::backdrop { background:rgb(5 10 18 / 54%); }
 .cash-dialog:has(.day-sheet) .cash-dialog-body { padding:0; }
 .day-sheet { padding:16px clamp(14px,4vw,24px) 32px; font-variant-numeric:tabular-nums; }
 .day-sheet .cash-create { margin-left:auto; }

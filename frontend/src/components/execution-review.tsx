@@ -24,7 +24,7 @@ type BatchItem = { plan: ReviewPlan; transaction?: Candidate };
 type BankTransaction = Candidate & { bank_account_id: number; deposit_amount: number; withdraw_amount: number; review_note?: string; reviewed_at?: string };
 type ReviewData = { plans: ReviewPlan[]; unlinked: BankTransaction[]; reviewedTransactions?: BankTransaction[]; accounts: BankCollectionAccount[] };
 const statusLabels: Record<string,string> = {
-  "거래 미확인":"미확인", "예정 · 확인 대기":"미확인", "집행 연결 · 확정 대기":"확정 대기",
+  "거래 미확인":"미확인", "집행 연결 · 확정 대기":"확정 대기",
   "입금 대기":"입금 대기", "재확인 필요":"재확인", "반환 확인":"반환 확인", "완료":"완료", "취소":"취소",
 };
 const shortStatus = (status:string) => statusLabels[status] ?? status;

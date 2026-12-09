@@ -21,7 +21,7 @@ export function planStatus(plan: CashPlan, today = seoulToday()) {
   if (plan.execution_reviewed && plan.direction === "IN" && plan.review_note?.startsWith("미집행 확인:")) return "입금 대기";
   if (plan.execution_reviewed) return "재확인 필요";
   if (shiftDate(plan.planned_date, plan.match_days ?? 7) < today) return "거래 미확인";
-  return "예정 · 확인 대기";
+  return "예정";
 }
 export const hasPendingAmount = (plan: Pick<CashPlan,"amount">) => Number(plan.amount) === 0;
 export function matchesPlanAmount(plan: CashPlan, { from, to }: { from: string; to: string }) {
