@@ -258,17 +258,34 @@ function CardUpload({ enabled }: { enabled: boolean }) {
         <label>카드사<select disabled={busy} value={issuer} onChange={e => { setIssuer(e.target.value); reset(); setFiles([]); }}>
           <option value="BC">BC카드</option><option value="HANA">하나카드</option>
         </select></label>
-        <label className="finance-file-picker"><FileSpreadsheet /><strong>{files.length ? files.map(file => file.name).join(", ") : "카드내역 파일 선택"}</strong>
-          <span>BC 명세서 PDF는 함께 선택 · 하나카드 보안메일 HTML · 엑셀 · 파일당 5MB</span>
+        <label className="finance-file-picker"><FileSpreadsheet /><strong>{files.length ? files.every(file => /\.pdf$/i.test(file.name)) ? "BC 명세서 PDF 추가 선택" : files[0].name : "카드내역 파일 선택"}</strong>
+          <span>BC 명세서 PDF는 함께 또는 하나씩 추가 선택 · 하나카드 보안메일 HTML · 엑셀 · 파일당 5MB</span>
           <input aria-label="카드내역 파일" type="file" accept=".pdf,.html,.htm,.xls,.xlsx" multiple disabled={busy} onChange={e => {
             const selected = Array.from(e.target.files ?? []);
-            if (selected.length && selected.every(file => /\.pdf$/i.test(file.name))) setIssuer("BC");
-            if (selected.length === 1 && /\.html?$/i.test(selected[0].name)) setIssuer("HANA");
-            setFiles(selected); reset();
             e.target.value = "";
+            if (!selected.length) return;
+            const pdfBatch = selected.every(file => /\.pdf$/i.test(file.name));
+            if (!pdfBatch && selected.length > 1) {
+              setError("BC 명세서 PDF만 여러 개 선택할 수 있습니다.");
+              return;
+            }
+            const next = pdfBatch && files.every(file => /\.pdf$/i.test(file.name))
+              ? [...files, ...selected.filter(file => !files.some(previous =>
+                  previous.name === file.name && previous.size === file.size && previous.lastModified === file.lastModified))]
+              : selected;
+            if (next.length > 10) { setError("PDF는 최대 10개까지 선택할 수 있습니다."); return; }
+            if (pdfBatch) setIssuer("BC");
+            if (/\.html?$/i.test(selected[0].name)) setIssuer("HANA");
+            setFiles(next);
+            reset();
           }} />
         </label>
       </div>
+      {files.length > 0 && files.every(file => /\.pdf$/i.test(file.name)) && <section aria-label="선택한 명세서">
+        <strong>선택한 명세서 {files.length}개</strong>
+        <ul>{files.map((file, index) => <li key={index}>{file.name} <button type="button" disabled={busy}
+          aria-label={file.name + " 선택 해제"} onClick={() => { setFiles(files.filter((_, i) => i !== index)); reset(); }}>선택 해제</button></li>)}</ul>
+      </section>}
       {error && <p className="error" role="alert">{error}</p>}{busy && <LoadingIndicator compact label="파일을 처리하는 중" />}
       {preview?.bill && <p className="cash-guidance">명세서 원결제일 {preview.bill.statementDate} · 입출금 계획에는 {preview.bill.plannedDate} {issuer === "BC" ? "BC카드" : "하나카드"} 결제예정 {money(preview.bill.amount)}으로 반영됩니다.</p>}
       {preview?.departments && <ul>{Object.entries(preview.departments).map(([department, amount]) =>
