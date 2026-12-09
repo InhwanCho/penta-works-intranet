@@ -1139,7 +1139,7 @@ html[data-theme="dark"] .day-plan-table .day-plan-done { background:color-mix(in
 .forecast-settings small,.balance-chart small {font-weight:400;color:var(--muted);font-size:.91em;line-height:1.5}
 .balance-chart {margin:20px 0;padding:18px 16px;border:1px solid var(--line);min-width:0;font-variant-numeric:tabular-nums}
 .balance-chart h2 {display:flex;justify-content:space-between;align-items:center;margin:0 0 14px}
-.balance-chart svg {display:block;cursor:crosshair;touch-action:pan-y;font-size:12px;color:var(--ink)}
+.cash-workspace .balance-chart svg {display:block;width:100%;height:320px;cursor:crosshair;touch-action:pan-y;font-size:12px;color:var(--ink)}
 .balance-readout {display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap}
 .balance-readout button {display:inline-flex;align-items:center;gap:7px;font:inherit;color:inherit;background:transparent;border:0;padding:5px 0}
 .balance-readout i {width:15px;height:4px}

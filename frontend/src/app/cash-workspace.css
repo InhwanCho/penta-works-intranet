@@ -36,7 +36,7 @@ html[data-theme] .accounting-workspace .money-in { color:var(--accent); }
 .cash-eyebrow { font-size:12px; color:var(--muted); }
 .cash-page-heading h1 { margin:8px 0; font-size:28px; font-weight:700; letter-spacing:-.04em; }
 .cash-page-heading p,.cash-panel-heading p { margin:4px 0 0; font-size:13px; color:var(--muted); line-height:1.7; }
-.cash-workspace svg,.cash-dialog svg { width:17px; height:17px; flex-shrink:0; }
+.cash-workspace svg:not([role="slider"]),.cash-dialog svg { width:17px; height:17px; flex-shrink:0; }
 html[data-theme] :is(.cash-workspace,.cash-dialog) button { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:36px; padding:8px 12px; border:1px solid var(--line); border-radius:7px; background:var(--panel); color:var(--ink); font-size:13px; cursor:pointer; box-shadow:none; }
 html[data-theme] :is(.cash-workspace,.cash-dialog) button:hover:not(:disabled) { background:var(--cash-soft); color:var(--ink); }
 html[data-theme] :is(.cash-workspace,.cash-dialog) button:disabled { cursor:not-allowed; opacity:.5; }
