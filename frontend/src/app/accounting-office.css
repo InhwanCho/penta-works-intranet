@@ -1133,3 +1133,15 @@ html[data-theme="dark"] .day-plan-table .day-plan-done { background:color-mix(in
 .finance-review .day-sheet textarea { width:100%; min-height:80px; margin-bottom:8px; }
 .finance-review .day-sheet table { min-width:0; }
 .finance-review .day-sheet td { white-space:normal; overflow-wrap:anywhere; }
+.finance-review .forecast-settings {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:18px;margin:12px 0 16px;padding:16px;border:1px solid var(--line)}
+.forecast-settings label {display:grid;align-content:start;gap:7px;font-weight:600;min-width:0}
+.forecast-settings :is(input,select) {width:100%;min-width:0;height:36px;padding:0 10px;border:1px solid var(--line);color:inherit;background:transparent;font:inherit;font-weight:400}
+.forecast-settings small,.balance-chart small {font-weight:400;color:var(--muted);font-size:.91em;line-height:1.5}
+.balance-chart {margin:20px 0;padding:18px 16px;border:1px solid var(--line);min-width:0;font-variant-numeric:tabular-nums}
+.balance-chart h2 {display:flex;justify-content:space-between;align-items:center;margin:0 0 14px}
+.balance-chart svg {display:block;cursor:crosshair;touch-action:pan-y;font-size:12px;color:var(--ink)}
+.balance-readout {display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap}
+.balance-readout button {display:inline-flex;align-items:center;gap:7px;font:inherit;color:inherit;background:transparent;border:0;padding:5px 0}
+.balance-readout i {width:15px;height:4px}
+.balance-readout button[aria-pressed=false] {opacity:.55;text-decoration:line-through}
+.balance-chart .cash-muted {margin:4px 0}
