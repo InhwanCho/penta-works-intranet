@@ -11,18 +11,23 @@ import org.apache.pdfbox.text.PDFTextStripper;
 
 final class BcStatement {
     record Part(String department, String account, LocalDate date, BigDecimal amount,
-                List<CardExcelParser.CardRow> rows, String hash) {}
+                List<CardExcelParser.CardRow> rows, String hash, LocalDate nominal) {}
     private static final String MONEY="(-?[\\d,]+)";
     private static final Pattern ROW=Pattern.compile("^\\h*\\S+\\h+(\\d{4})-(\\d{4})-\\h+(\\d{4})\\.(\\d{2})\\h*(.*)\\R\\h*\\*{4}-(\\d{4})\\h+\\.(\\d{2})\\h*(.*?)\\h+"+MONEY+"\\h+"+MONEY+"\\h+"+MONEY+"\\h+\\d+\\h+"+MONEY+"\\h+(\\d+)\\h*$",Pattern.MULTILINE);
     private BcStatement() {}
 
     static Part read(byte[] data,String company) throws IOException {
+        return read(data, company, null);
+    }
+    static Part read(byte[] data,String company,String companyName) throws IOException {
         String text;
         try(var pdf=Loader.loadPDF(data)) {
             if(pdf.getNumberOfPages()>100) throw invalid("파일당 최대 100쪽까지 가능합니다.");
             var stripper=new PDFTextStripper();
             stripper.setSortByPosition(true);
             text=stripper.getText(pdf);
+            if (text.contains("카드이용내역") && text.contains("IBK") && !text.contains("부서코드(부서명)"))
+                return IbkStatement.read(pdf,data,companyName);
         } catch(IOException ex) { throw invalid("텍스트가 포함된 BC카드 명세서 PDF를 선택해주세요."); }
         if(!text.contains("비씨카드") || !field(text,"사업자번호\\h+([0-9-]+)").replace("-","").equals(company))
             throw invalid("BC카드 명세서와 등록된 사업자번호를 확인해주세요.");
@@ -53,7 +58,7 @@ final class BcStatement {
         long expected=Pattern.compile("\\*{4}-\\d{4}\\h+\\.\\d{2}").matcher(text).results().count();
         if(rows.isEmpty() || rows.size()!=expected || rows.stream().map(CardExcelParser.CardRow::net).reduce(BigDecimal.ZERO,BigDecimal::add).compareTo(bill)!=0)
             throw invalid("명세서 상세 합계가 청구금액과 일치하지 않거나 읽을 수 없는 거래가 있습니다.");
-        return new Part(department,account,date,bill,List.copyOf(rows),CardExcelParser.sha(data));
+        return new Part(department,account,date,bill,List.copyOf(rows),CardExcelParser.sha(data),date);
     }
     static CardExcelParser.Parsed combine(List<Part> parts) {
         var first=parts.get(0);
@@ -62,7 +67,7 @@ final class BcStatement {
         var cards=new HashSet<String>();
         BigDecimal total=BigDecimal.ZERO;
         for(var part:parts) {
-            if(!first.date().equals(part.date()) || !first.account().equals(part.account()) || !codes.add(part.department()))
+            if(!first.nominal().equals(part.nominal()) || !first.date().equals(part.date()) || !first.account().equals(part.account()) || !codes.add(part.department()))
                 throw invalid("같은 결제일과 계좌의 서로 다른 부서 명세서를 선택해주세요.");
             var partCards=new HashSet<>(part.rows().stream().map(CardExcelParser.CardRow::cardNumber).toList());
             if(!Collections.disjoint(cards,partCards)) throw invalid("같은 카드가 여러 명세서에 있습니다.");
@@ -72,7 +77,7 @@ final class BcStatement {
         var date=first.date();
         if(!KoreanBusinessCalendar.onOrAfter(date.withDayOfMonth(25)).equals(date))
             throw invalid("명세서 결제일과 카드 결제예정일이 다릅니다.");
-        return new CardExcelParser.Parsed("BC",hash,List.copyOf(rows),new CardExcelParser.Bill(date,date,total,first.account()));
+        return new CardExcelParser.Parsed("BC",hash,List.copyOf(rows),new CardExcelParser.Bill(first.nominal(),date,total,first.account()));
     }
     private static BigDecimal money(String amount){return CardExcelParser.money(amount,false);}
     private static String hash(String value){return CardExcelParser.sha(value.getBytes(StandardCharsets.UTF_8));}

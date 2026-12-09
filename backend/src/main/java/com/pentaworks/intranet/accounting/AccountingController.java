@@ -67,7 +67,8 @@ public class AccountingController {
         if("BC".equals(issuer) && files.stream().allMatch(f->Objects.toString(f.getOriginalFilename(),"").toLowerCase(Locale.ROOT).endsWith(".pdf"))) {
             String company=service.statementCompany();
             var parts=new ArrayList<BcStatement.Part>();
-            for(var file:files) parts.add(BcStatement.read(file.getBytes(),company));
+            String companyName=service.statementCompanyName();
+            for(var file:files) parts.add(BcStatement.read(file.getBytes(),company,companyName));
             return BcStatement.combine(parts);
         }
         if(files.size()!=1) throw new IllegalArgumentException("BC 명세서 PDF만 여러 개 선택할 수 있습니다.");

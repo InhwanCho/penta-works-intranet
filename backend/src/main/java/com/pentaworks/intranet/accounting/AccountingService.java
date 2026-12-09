@@ -32,6 +32,9 @@ public class AccountingService {
         var cards=jdbc.queryForList("SELECT REPLACE(card_num_masked,'-','') FROM accounting_cards WHERE issuer='HANA' AND active=TRUE",String.class);
         return HanaStatement.parse(bytes,number.replace("-","").trim(),cards);
     }
+    String statementCompanyName() {
+        return jdbc.queryForObject("SELECT JSON_UNQUOTE(JSON_EXTRACT(profile_json,'$.corpName')) FROM accounting_invoice_issuer WHERE id=1",String.class);
+    }
     String statementCompany() {
         return jdbc.queryForObject("SELECT JSON_UNQUOTE(JSON_EXTRACT(profile_json,'$.corpNum')) FROM accounting_invoice_issuer WHERE id=1",String.class).replace("-","").trim();
     }
