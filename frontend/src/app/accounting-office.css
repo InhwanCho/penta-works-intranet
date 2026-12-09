@@ -102,7 +102,7 @@ html[data-theme] .office-frame .accounting-office .cash-date-grid[data-single-ba
 .office-frame .accounting-office .cash-day-number {
   align-items:center; flex-wrap:wrap; gap:4px; margin:0; font-size:17px; font-weight:700; line-height:1.2;
 }
-html.large-text .office-frame .accounting-office .cash-day-number { font-size:25px; }
+html.large-text .office-frame .accounting-office .cash-day-number { font-size:22px; }
 @media (max-width:880px) {
   .office-frame .accounting-office .cash-calendar.month { min-width:650px; }
   .office-frame .accounting-office .cash-calendar-swipe { touch-action:pan-x pan-y pinch-zoom; }
@@ -172,10 +172,6 @@ html[data-theme] .office-frame :is(input,select,textarea):focus { border-color:v
 .cash-calendar-track {
   display:flex; flex-direction:column; gap:3px; padding:3px 0; text-align:right; color:var(--muted);
   min-width:0; font-size:12px; line-height:1.45; overflow-wrap:anywhere;
-}
-.cash-calendar-track + .cash-calendar-track {
-  border-top:1px solid var(--calendar-line);
-  padding-top:8px;
 }
 .cash-calendar-track b { font-weight:500; color:var(--muted); }
 .cash-calendar-balance { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:2px 6px; color:var(--muted); }
@@ -1022,3 +1018,35 @@ html[data-theme="dark"] .cash-calendar-totals>div:nth-child(even) dd { color:#e6
   .cash-calendar-totals>div:nth-child(3) { border-left:0; }
   .cash-calendar-totals>div { padding:12px; }
 }
+
+html.large-text .accounting-office .cash-calendar-balance strong { font-size:15px; }
+html.large-text .accounting-office .cash-calendar-totals dd { font-size:1.2em; }
+
+.office-frame dialog.cash-dialog:has(.day-sheet) {
+  position:fixed; inset:0 0 0 auto; margin:0; width:min(540px,100vw);
+  height:100dvh; max-height:100dvh; border:0; border-left:1px solid var(--line);
+  border-radius:0; box-shadow:-6px 0 24px #16294312; overscroll-behavior:contain;
+}
+.cash-dialog:has(.day-sheet)::backdrop { background:rgb(20 37 55 / 14%); }
+.cash-dialog:has(.day-sheet) .cash-dialog-body { padding:0; }
+.day-sheet { padding:16px clamp(14px,4vw,24px) 32px; font-variant-numeric:tabular-nums; }
+.day-sheet .cash-create { margin-left:auto; }
+.day-sheet h3 { margin:24px 0 8px; padding:10px 12px; background:var(--cash-soft); font-size:1em; }
+.day-sheet h4 { margin:18px 0 6px; font-size:1em; }
+html[data-theme] .office-frame .accounting-office button.day-plan {
+  display:grid; grid-template-columns:minmax(0,1fr) auto auto; width:100%; gap:10px;
+  text-align:left; padding:14px 4px; border:0; border-bottom:1px solid var(--line);
+  white-space:normal; line-height:1.5; overflow-wrap:anywhere; font-size:inherit;
+}
+.day-sheet small { display:block; margin-top:4px; color:var(--muted); font-weight:400; }
+.day-sheet [data-flow] { text-align:right; font-weight:600; }
+.day-sheet [data-flow="IN"] { color:#167666; }
+.day-sheet [data-flow="OUT"] { color:#995332; }
+html[data-theme="dark"] .day-sheet [data-flow="IN"] { color:#85cbb7; }
+html[data-theme="dark"] .day-sheet [data-flow="OUT"] { color:#e6ac87; }
+.day-sheet .cash-day-actual { padding:0 4px; overflow-wrap:anywhere; }
+.day-sheet .cash-day-actual strong { flex-shrink:0; }
+@media(prefers-reduced-motion:no-preference) {
+  .cash-dialog[open]:has(.day-sheet) { animation:day-sheet-enter .17s ease-out; }
+}
+@keyframes day-sheet-enter { from { transform:translateX(100%); } }

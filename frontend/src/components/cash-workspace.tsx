@@ -123,6 +123,7 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
     setSelected(date);
     setDetailDate(date);
   }, []);
+  const detailPlans = detailDate ? plans.filter(p => p.planned_date === detailDate && p.status !== "VOID") : [];
   function saved(message: string) { setEditor(null); setNotice(message); }
   return <div className="cash-workspace accounting-office">
     <header className={view === "plans" ? "cash-page-heading cash-plan-heading" : "cash-page-heading"}><div><span className="cash-eyebrow">회계 · 자금관리</span><h1>{labels[view]}</h1></div><div className="cash-actions"><button onClick={refresh} disabled={!data.data || data.isFetching} aria-label="대시보드 새로고침"><RefreshCw /></button><button className="cash-create" disabled={!ready} onClick={() => setEditor("new")}><Plus />{view === "bills" ? "청구액 등록" : "계획 등록"}</button></div></header>
@@ -168,18 +169,22 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
         </section>}
       </>}
     </>}
-    {detailDate && <CashDialog wide title={`${detailDate} 자금 상세`} onClose={() => setDetailDate(null)}>
-      <div className="cash-day-detail cash-date-modal">
+    {detailDate && <CashDialog title={new Intl.DateTimeFormat("ko-KR", {month:"long",day:"numeric",weekday:"short",year:"numeric"}).format(new Date(detailDate+"T12:00:00"))} onClose={() => setDetailDate(null)}>
+      <div className="day-sheet">
         <div className="cash-actions">
-          <button type="button" onClick={() => setEditor("new")}><Plus />이 날짜에 등록</button>
+          <button aria-label="전날" disabled={detailDate <= gridStart} onClick={() => openDate(shiftDate(detailDate,-1))}><ChevronLeft /></button>
+          <button aria-label="다음 날" disabled={detailDate >= gridEnd} onClick={() => openDate(shiftDate(detailDate,1))}><ChevronRight /></button>
+          <button className="cash-create" onClick={() => setEditor("new")}><Plus />계획 등록</button>
         </div>
-        <section>
-          <h3>입출금 계획</h3>
-          {data.isError ? <p role="alert">{data.error.message}</p> : data.isPending ? <AccountingLoader /> :
-            <BankPlanTables accounts={accounts} plans={plans.filter(p => p.planned_date === detailDate && p.status !== "VOID")}
-              onEdit={setEditor} empty="등록된 계획이 없습니다." />}
-        </section>
-        {data.data && <section><h3>은행거래 실적</h3><DayTransactions date={detailDate} account={account} track={track} accounts={accounts} /></section>}
+        <h3>입출금 계획 · {detailPlans.length}건</h3>
+        {data.isError ? <p role="alert">{data.error.message}</p> : data.isPending ? <AccountingLoader /> :
+          detailPlans.length ? detailPlans.map(p => <button key={p.id} className="day-plan" onClick={() => setEditor(p)}>
+            <span><b>{p.title}</b><small>{p.account_name || "계좌 미지정"} · {planStatus(p,today)}</small></span>
+            <span data-flow={p.direction}>{p.direction === "IN" ? "입금" : "출금"} {hasPendingAmount(p) ? "금액 미정" : money(p.amount)}
+              {Number(p.settled)>0 && <small>실제 {money(p.settled)}</small>}</span>
+            <ChevronRight aria-hidden />
+          </button>) : <p className="cash-muted">등록된 계획이 없습니다.</p>}
+        {data.data && <><h3>실제 은행거래</h3><DayTransactions key={detailDate} date={detailDate} account={account} track={track} accounts={accounts} /></>}
       </div>
     </CashDialog>}
     {editor && <CashDialog title={editor === "new" ? view === "bills" ? "카드 청구액 등록" : "입출금 계획 등록" : "계획 상세·수정"} onClose={() => setEditor(null)}><PlanEditor plan={editor === "new" ? null : editor} bill={view === "bills"} date={view === "calendar" || view === "overview" ? selected : `${month}-15`} accounts={accounts} onSaved={saved} /></CashDialog>}
@@ -332,13 +337,13 @@ const CashCalendar = memo(function CashCalendar({ accounts, start, month, select
 });
 
 function DayTransactions({ date, account, track, accounts }: { date: string; account: string; track: string; accounts: CashAccount[] }) {
-  return <>{bankTracks.filter(t => !track || t.id === track).map(t => <section key={t.id}><h3>{t.label} 실제 거래</h3>{accounts.filter(a => accountTrack(a) === t.id && (!account || String(a.id) === account)).map(a => <AccountDayTransactions key={a.id} date={date} account={String(a.id)} />)}</section>)}</>;
+  return <>{bankTracks.filter(t => !track || t.id === track).map(t => <section key={t.id}><h4>{t.label}</h4>{accounts.filter(a => accountTrack(a) === t.id && (!account || String(a.id) === account)).map(a => <AccountDayTransactions key={a.id} date={date} account={String(a.id)} />)}</section>)}</>;
 }
 function AccountDayTransactions({ date, account }: { date: string; account: string }) {
   const [page, setPage] = useState(1);
   const rows = useApiQuery<{ total: number; rows: { id: number; trans_at: string; description: string; user_memo?: string; counterparty_text: string; alias: string; deposit_amount: number; withdraw_amount: number; classification: string }[] }>(`/accounting/bank-transactions?from=${date}&to=${date}&page=${page}${account ? `&source=${account}` : ""}`);
   useEffect(() => { setPage(1); }, [date, account]);
-  return <div className="cash-day-actual" aria-busy={rows.isFetching}><h4>실제 은행거래 {rows.data ? `${rows.data.total}건` : ""}</h4>{rows.isError && <p role="alert">{rows.error.message}</p>}{rows.data?.rows.map(r => <div key={r.id}><span>{r.description || r.counterparty_text || "은행거래"}{r.user_memo && <small className="bank-user-memo">{r.user_memo}</small>}<small>{r.alias} · {minute(r.trans_at)}{r.classification === "INTERNAL_TRANSFER" ? " · 내부이체" : ""}</small></span><strong>{Number(r.deposit_amount) > 0 ? "+" : "−"}{money(Number(r.deposit_amount) || Number(r.withdraw_amount))}</strong></div>)}{rows.data?.total === 0 && <p className="cash-muted">이 날짜에 수집된 거래가 없습니다.</p>}{!!rows.data && rows.data.total > 50 && <div className="cash-actions"><button disabled={page === 1} onClick={() => setPage(p => p - 1)}>이전</button><span>{page} / {Math.ceil(rows.data.total / 50)}</span><button disabled={page * 50 >= rows.data.total} onClick={() => setPage(p => p + 1)}>다음</button></div>}</div>;
+  return <div className="cash-day-actual" aria-busy={rows.isFetching}>{rows.isPending && <AccountingLoader />}{rows.isError && <p role="alert">{rows.error.message}</p>}{rows.data?.rows.map(r => <div key={r.id}><span>{r.description || r.counterparty_text || "은행거래"}{r.user_memo && <small className="bank-user-memo">{r.user_memo}</small>}<small>{r.alias} · {minute(r.trans_at)}{r.classification === "INTERNAL_TRANSFER" ? " · 내부이체" : ""}</small></span><strong data-flow={Number(r.deposit_amount)>0 ? "IN" : "OUT"}>{Number(r.deposit_amount) > 0 ? "+" : "−"}{money(Number(r.deposit_amount) || Number(r.withdraw_amount))}</strong></div>)}{rows.data?.total === 0 && <p className="cash-muted">이 날짜에 수집된 거래가 없습니다.</p>}{!!rows.data && rows.data.total > 50 && <div className="cash-actions"><button disabled={page === 1} onClick={() => setPage(p => p - 1)}>이전</button><span>{page} / {Math.ceil(rows.data.total / 50)}</span><button disabled={page * 50 >= rows.data.total} onClick={() => setPage(p => p + 1)}>다음</button></div>}</div>;
 }
 
 type PurchasePlanDraft = { path: string; title: string; counterparty: string; amount: number };
