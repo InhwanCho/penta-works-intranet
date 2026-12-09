@@ -89,7 +89,7 @@ html[data-theme] .office-frame .accounting-office :is(.cash-text-button,.tax-row
 /* Soft separators preserve the weekly grid without boxing in each day. */
 .office-frame .accounting-office .cash-calendar {
   --calendar-line:color-mix(in srgb,var(--line) 65%,transparent);
-  border:1px solid var(--calendar-line); border-radius:12px; overflow:hidden;
+  border:1px solid var(--calendar-line); border-radius:0; overflow:hidden;
 }
 .office-frame .accounting-office .cash-weekdays span { background:var(--cash-soft); color:var(--muted); border-top:0; }
 html[data-theme] .office-frame .accounting-office .cash-date-grid>button {
@@ -97,17 +97,14 @@ html[data-theme] .office-frame .accounting-office .cash-date-grid>button {
   border:0; border-right:1px solid var(--calendar-line); border-bottom:1px solid var(--calendar-line); border-radius:0;
   min-width:0; min-height:112px; padding:10px; align-items:stretch; white-space:normal;
 }
-.cash-date-grid>.cash-date-omitted {
-  grid-row:span 3; background:var(--cash-soft); border-bottom:1px solid var(--calendar-line);
-}
-html[data-theme] .office-frame .accounting-office .cash-date-grid[data-single-bank]>:is(button,.cash-date-omitted) { grid-row:span 2; }
+html[data-theme] .office-frame .accounting-office .cash-date-grid[data-single-bank]>button { grid-row:span 2; }
 .office-frame .accounting-office .cash-date-grid>button.outside { background:var(--bg); color:var(--muted); }
 .office-frame .accounting-office .cash-day-number {
   align-items:center; flex-wrap:wrap; gap:4px; margin:0; font-size:17px; font-weight:700; line-height:1.2;
 }
 .cash-date-grid > button[aria-current="date"] .cash-day-number time {
   color:var(--ink); background:var(--accent-soft);
-  border-radius:8px; padding:3px 7px;
+  border-radius:0; padding:3px 7px;
 }
 html.large-text .office-frame .accounting-office .cash-day-number { font-size:25px; }
 html.large-text .office-frame .accounting-office .cash-day-number small { font-size:14px; }
@@ -187,7 +184,7 @@ html[data-theme] .office-frame :is(input,select,textarea):focus { border-color:v
 .cash-calendar-balance[data-negative] strong { color:var(--danger,#c2413b); }
 .cash-calendar-plan-preview {
   display:flex; align-items:baseline; justify-content:flex-end; gap:4px;
-  min-width:0; padding:3px 6px; border-radius:6px; background:var(--cash-soft);
+  min-width:0; padding:0; color:var(--muted);
 }
 .cash-calendar-plan-preview>span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .cash-calendar-plan-preview>small { flex-shrink:0; font-size:inherit; white-space:nowrap; }
@@ -986,3 +983,18 @@ html[data-theme="dark"] .plan-status-chip:is([data-status="재확인"],[data-sta
 .purchase-plan-search input { min-width:0; padding:6px 8px; }
 .purchase-plan-candidates td small { display:block; color:var(--muted); }
 .purchase-invoice-list .tax-status-cell button { font-size:12px; }
+
+.cash-calendar-track[data-bank="HANA"] { --bank:#187969; }
+.cash-calendar-track[data-bank="IBK"] { --bank:#3866a0; }
+html[data-theme="dark"] .cash-calendar-track[data-bank="HANA"] { --bank:#74cabb; }
+html[data-theme="dark"] .cash-calendar-track[data-bank="IBK"] { --bank:#92baf1; }
+.cash-calendar-track .cash-calendar-balance b { color:var(--bank); font-weight:600; }
+.cash-calendar-track .cash-calendar-balance { border-left:2px solid var(--bank); padding-left:6px; }
+.cash-calendar-track .flow-in { color:#167666; }
+.cash-calendar-track .flow-out { color:#995332; }
+html[data-theme="dark"] .cash-calendar-track .flow-in { color:#85cbb7; }
+html[data-theme="dark"] .cash-calendar-track .flow-out { color:#e6ac87; }
+.cash-date-grid button[aria-current="date"] .cash-day-number time { background:#315f89; color:white; border:0; }
+.cash-date-grid button[aria-current="date"] .cash-day-number small { color:var(--ink); }
+.cash-calendar .cash-weekdays span:last-child { color:#b45a59; }
+.cash-calendar .cash-weekdays span:nth-child(6) { color:#4675a6; }
