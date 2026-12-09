@@ -297,7 +297,7 @@ const CashCalendar = memo(function CashCalendar({ accounts, start, month, select
         {dates.map(date => <button key={date} aria-label={`${date} 상세`} aria-current={date === today ? "date" : undefined}
           aria-pressed={selected === date} className={`${selected === date ? "selected" : ""} ${date.slice(0, 7) !== month ? "outside" : ""}`}
           aria-haspopup="dialog" disabled={!ready} onClick={() => onOpenDate(date)}>
-          <span className="cash-day-number"><time dateTime={date}>{Number(date.slice(8))}</time>{date === today && <small>오늘</small>}</span>
+          <span className="cash-day-number"><time dateTime={date}>{Number(date.slice(8))}</time></span>
           {ready && banks.map(bank => {
             const pending = bank.pending.get(date) ?? [];
             const { income, expense, plannedIn, plannedOut, cardOut } = cashTotals(bank.actual.get(date) ?? [], pending);
