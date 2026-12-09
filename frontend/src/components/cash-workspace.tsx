@@ -303,9 +303,15 @@ const CashCalendar = memo(function CashCalendar({ accounts, start, month, select
             const { income, expense, plannedIn, plannedOut, cardOut } = cashTotals(bank.actual.get(date) ?? [], pending);
             const balance = bank.projected.get(date) ?? null;
             const unknownAmounts = pending.filter(hasPendingAmount).length;
-            const outgoingPlans = pending.filter(p => p.direction === "OUT" && (Number(p.remaining) > 0 || hasPendingAmount(p)));
-            const representative = outgoingPlans.reduce<CashPlan | undefined>((largest, plan) =>
-              !largest || Number(plan.remaining) > Number(largest.remaining) ? plan : largest, undefined);
+            const preview = (direction: "IN" | "OUT") => {
+              const items = pending.filter(p => p.direction === direction && (Number(p.remaining) > 0 || hasPendingAmount(p)));
+              if (!items.length) return null;
+              const largest = items.reduce((a,b) => Number(b.remaining) > Number(a.remaining) ? b : a);
+              return <span className="cash-calendar-plan-preview" title={items.map(p => p.title).join(", ")}>
+                <span>{largest.title}</span>
+                {items.length > 1 && <small>외 {items.length - 1}건</small>}
+              </span>;
+            };
             return <span className="cash-calendar-track" key={bank.id} data-bank={bank.id}>
               <span className="cash-calendar-balance" title={date < today ? "확인 잔액" : "예상 잔액"} data-negative={balance !== null && balance < 0 ? true : undefined}>
                 <b>{bank.label}</b>
@@ -313,12 +319,10 @@ const CashCalendar = memo(function CashCalendar({ accounts, start, month, select
               </span>
               {income > 0 && <span className="flow-in">입금 {money(income)}</span>}
               {expense > 0 && <span className="flow-out">출금 {money(expense)}</span>}
+              {preview("IN")}
               {plannedIn > 0 && <span className="flow-in">입금 예정 {money(plannedIn)}</span>}
+              {preview("OUT")}
               {plannedOut + cardOut > 0 && <span className="flow-out">출금 예정 {money(plannedOut + cardOut)}</span>}
-              {representative && <span className="cash-calendar-plan-preview" title={outgoingPlans.map(plan => plan.title).join(", ")}>
-                <span>{representative.title}</span>
-                {outgoingPlans.length > 1 && <small>외 {outgoingPlans.length - 1}건</small>}
-              </span>}
               {unknownAmounts > 0 && <span>금액 미정 {unknownAmounts}건</span>}
             </span>;
           })}
