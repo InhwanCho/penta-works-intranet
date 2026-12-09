@@ -24,7 +24,7 @@ public class AccountingService {
     }
     public boolean schemaReady() { return jdbc.queryForObject("SELECT COUNT(*) FROM schema_migrations WHERE version IN ('013_accounting','014_accounting_import','015_sessions_sync_history')",Integer.class)==3; }
     void requireSchema(){if(!schemaReady())throw new IllegalArgumentException("회계 DB 업데이트가 필요합니다. 서버 관리자에게 문의해주세요.");}
-    public List<Map<String,Object>> cards(){requireSchema();return jdbc.queryForList("SELECT id,issuer,card_num_masked,alias,active FROM accounting_cards ORDER BY issuer,alias");}
+    public List<Map<String,Object>> cards(){requireSchema();return jdbc.queryForList("SELECT id,issuer,card_num_masked,alias,active FROM accounting_cards WHERE id NOT IN (SELECT alias_id FROM accounting_card_aliases) ORDER BY issuer,alias");}
     public List<Map<String,Object>> accounts(){requireSchema();return jdbc.queryForList("SELECT a.id,a.bank_code,a.bank_name,a.account_num_masked,a.alias,a.currency,a.active,a.last_sync_at,a.last_sync_error,(SELECT MAX(t.last_imported_at) FROM accounting_bank_transactions t WHERE t.bank_account_id=a.id) last_imported_at FROM accounting_bank_accounts a ORDER BY a.bank_name,a.id").stream().map(this::snapshot).toList();}
 
     CardExcelParser.Parsed readHanaStatement(byte[] bytes) {
@@ -32,6 +32,18 @@ public class AccountingService {
         var cards=jdbc.queryForList("SELECT REPLACE(card_num_masked,'-','') FROM accounting_cards WHERE issuer='HANA' AND active=TRUE",String.class);
         return HanaStatement.parse(bytes,number.replace("-","").trim(),cards);
     }
+    CardExcelParser.Parsed resolveCardAliases(CardExcelParser.Parsed parsed) {
+        var aliases = new HashMap<String,String>();
+        jdbc.query("""
+            SELECT a.card_num_masked,REPLACE(c.card_num_masked,'-','')
+            FROM accounting_card_aliases m JOIN accounting_cards a ON a.id=m.alias_id
+            JOIN accounting_cards c ON c.id=m.card_id WHERE a.issuer='BC'
+            """, (org.springframework.jdbc.core.RowCallbackHandler) r -> { aliases.put(r.getString(1),r.getString(2)); });
+        var rows = parsed.rows().stream().map(r -> new CardExcelParser.CardRow(r.issuer(),
+            aliases.getOrDefault(r.cardNumber(),r.cardNumber()),r.key(),r.sheet(),r.row(),r.fields(),r.raw())).toList();
+        return new CardExcelParser.Parsed(parsed.issuer(),parsed.fileHash(),rows,parsed.bill());
+    }
+
     String statementCompanyName() {
         return jdbc.queryForObject("SELECT JSON_UNQUOTE(JSON_EXTRACT(profile_json,'$.corpName')) FROM accounting_invoice_issuer WHERE id=1",String.class);
     }

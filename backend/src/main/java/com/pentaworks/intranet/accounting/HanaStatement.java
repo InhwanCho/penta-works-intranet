@@ -80,7 +80,7 @@ final class HanaStatement {
         if(due==null || account==null || rows.isEmpty() || rows.stream().map(CardExcelParser.CardRow::net).reduce(BigDecimal.ZERO,BigDecimal::add).compareTo(total)!=0)
             throw invalid("청구 총액과 상세 합계 또는 결제계좌를 확인할 수 없어 저장하지 않았습니다.");
         return new CardExcelParser.Parsed("HANA",CardExcelParser.sha(bytes),List.copyOf(rows),
-                new CardExcelParser.Bill(due,KoreanBusinessCalendar.onOrAfter(due.withDayOfMonth(25)),total,account));
+                new CardExcelParser.Bill(due,KoreanBusinessCalendar.onOrAfter(due),total,account));
     }
     private static BigDecimal money(String value){return CardExcelParser.money(value,false);}
     private static String resolve(List<String> cards,String suffix){

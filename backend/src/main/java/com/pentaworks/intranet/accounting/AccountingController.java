@@ -69,7 +69,7 @@ public class AccountingController {
             var parts=new ArrayList<BcStatement.Part>();
             String companyName=service.statementCompanyName();
             for(var file:files) parts.add(BcStatement.read(file.getBytes(),company,companyName));
-            return BcStatement.combine(parts);
+            return service.resolveCardAliases(BcStatement.combine(parts));
         }
         if(files.size()!=1) throw new IllegalArgumentException("BC 명세서 PDF만 여러 개 선택할 수 있습니다.");
         return parseCardFile(files.get(0),issuer);

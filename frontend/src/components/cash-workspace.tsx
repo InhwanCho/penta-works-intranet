@@ -172,7 +172,7 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
                 const bank = bankTracks.find(b => b.id === accountTrack(account));
                 return <tr key={plan.id} className={done ? "day-plan-done" : undefined} onClick={() => setEditor(plan)}>
                   <td><span className={incoming ? "cash-plan-direction in" : "cash-plan-direction out"}>{incoming ? "입금" : "출금"}</span></td>
-                  <td><button type="button" onClick={event => { event.stopPropagation(); setEditor(plan); }}>{plan.title}</button></td>
+                  <td><button type="button" onClick={event => { event.stopPropagation(); setEditor(plan); }}>{plan.title}{plan.card_issuer && plan.certainty === "ESTIMATED" && " (예상)"}</button></td>
                   <td>{bank?.label ?? plan.account_name?.match(/하나은행|기업은행/)?.[0] ?? "계좌 미지정"}</td>
                   <td>{done ? <span className="day-complete"><Check aria-hidden />완료</span> : status}</td>
                   <td>{hasPendingAmount(plan) ? "금액 미정" : money(plan.amount)}
@@ -185,7 +185,7 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
         {data.data && <><h3>실제 은행거래</h3><DayTransactions key={detailDate} date={detailDate} account={account} track={track} accounts={accounts} /></>}
       </div>
     </CashDialog>}
-    {editor && <CashDialog title={editor === "new" ? view === "bills" ? "카드 청구액 등록" : "입출금 계획 등록" : "계획 상세·수정"} onClose={() => setEditor(null)}><PlanEditor plan={editor === "new" ? null : editor} bill={view === "bills"} date={view === "calendar" || view === "overview" ? selected : `${month}-15`} accounts={accounts} onSaved={saved} /></CashDialog>}
+    {editor && <CashDialog title={editor === "new" ? view === "bills" ? "카드 청구액 등록" : "입출금 계획 등록" : "계획 상세·수정"} onClose={() => setEditor(null)}><PlanEditor plan={editor === "new" ? null : editor} bill={view === "bills" || (editor !== "new" && !!editor.card_issuer)} date={view === "calendar" || view === "overview" ? selected : `${month}-15`} accounts={accounts} onSaved={saved} /></CashDialog>}
   </div>;
 }
 
@@ -311,7 +311,7 @@ const CashCalendar = memo(function CashCalendar({ showSummary, accounts, start, 
               if (!items.length) return null;
               const largest = items.reduce((a,b) => Number(b.remaining) > Number(a.remaining) ? b : a);
               return <span className="cash-calendar-plan-preview" title={items.map(p => p.title).join(", ")}>
-                <span>{largest.title}</span>
+                <span>{largest.title}{largest.card_issuer && largest.certainty === "ESTIMATED" && " (예상)"}</span>
                 {items.length > 1 && <small>외 {items.length - 1}건</small>}
               </span>;
             };
@@ -484,9 +484,9 @@ export function PlanEditor({ plan, bill, date, accounts, onSaved, defaultUndated
     {!bill && !datePending && <div className="wide"><PlanScheduleFields value={form} single={!!plan || !!purchaseDraft} onChange={schedule => setForm(current => ({ ...current, ...schedule }))} /></div>}
     {bill && <PlanChoice label="카드사" value={form.cardIssuer} options={[["BC", "BC카드"], ["HANA", "하나카드"]]} onChange={v => { field("cardIssuer", v); field("direction", "OUT"); }} />}
     <PlanChoice label="입출금 계좌" value={form.accountId} options={[["", form.cardIssuer ? "선택" : "미지정"], ...eligibleAccounts.map(a => [String(a.id), a.alias] as [string, string])]} onChange={v => field("accountId", v)} />
-    {bill && <p>카드대금 예정일은 결제월의 25일이며, 휴일이면 다음 은행 영업일로 반영됩니다.</p>}
-    {bill && <label>결제월<input required type="month" value={form.billingMonth || form.plannedDate.slice(0, 7)} onChange={e => {field("billingMonth", e.target.value);field("plannedDate",e.target.value ? e.target.value+"-25" : "");}} /></label>}
-    {bill && !plan && <PlanChoice label="일정" value={form.repeat} options={[["once","한 번"],["day","매월 25일"]]} onChange={v=>field("repeat",v)}/>}
+    {bill && <p>하나카드는 23일, BC카드는 25일이며, 휴일이면 다음 은행 영업일로 반영됩니다.</p>}
+    {bill && <label>결제월<input required type="month" value={form.billingMonth || form.plannedDate.slice(0, 7)} onChange={e => {field("billingMonth", e.target.value);field("plannedDate",e.target.value ? e.target.value+(form.cardIssuer==="HANA"?"-23":"-25") : "");}} /></label>}
+    {bill && !plan && <PlanChoice label="일정" value={form.repeat} options={[["once","한 번"],["day","매월 결제일"]]} onChange={v=>field("repeat",v)}/>}
     {bill && !plan && form.repeat==="day" && <label>종료월<input required type="month" min={form.billingMonth || form.plannedDate.slice(0,7)} value={form.endMonth} onChange={e=>field("endMonth",e.target.value)}/></label>}
   </div></fieldset>
   {!bill && !plan && <details className="review-disclosure">

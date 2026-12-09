@@ -135,6 +135,52 @@ public class CashPlanService {
         return Map.of("count",count);
     }
 
+    @org.springframework.scheduling.annotation.Scheduled(initialDelay=30000, fixedDelay=3600000)
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public void refreshCardEstimates() {
+        var today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+        var month = today.withDayOfMonth(1);
+        jdbc.queryForMap("SELECT version FROM schema_migrations WHERE version='022_cash_planning' FOR UPDATE");
+        for (String issuer : List.of("HANA","BC")) {
+            boolean hana = issuer.equals("HANA");
+            var sources = jdbc.queryForList("""
+                SELECT bank_account_id,ROUND(AVG(total),-6) estimate FROM (
+                    SELECT bank_account_id,EXTRACT(YEAR_MONTH FROM trans_at) period_key,SUM(withdraw_amount) total
+                    FROM accounting_bank_transactions WHERE description=? AND withdraw_amount>0 AND trans_at>=? AND trans_at<?
+                    GROUP BY bank_account_id,EXTRACT(YEAR_MONTH FROM trans_at)
+                ) monthly GROUP BY bank_account_id HAVING COUNT(*)=3
+                """,hana?"하나카드기업":"비씨카드출금",month.minusMonths(3),month);
+            if (sources.size()!=1) continue;
+            long account=number(sources.get(0).get("bank_account_id"));
+            var amount=money(sources.get(0),"estimate");
+            if (amount.signum()<=0) continue;
+            var users=jdbc.queryForList("SELECT e.created_by FROM accounting_cash_plans p JOIN accounting_ledger_entries e ON e.id=p.ledger_entry_id WHERE p.card_issuer=? AND e.planned_bank_account_id=? ORDER BY e.id DESC LIMIT 1",Long.class,issuer,account);
+            if (users.isEmpty()) continue;
+            String note="최근 3개월 출금 평균 · 100만 원 단위 예상";
+            for(int i=0;i<12;i++) {
+                var billing=month.plusMonths(i);
+                var date=KoreanBusinessCalendar.onOrAfter(billing.withDayOfMonth(hana?23:25));
+                if(date.isBefore(today)) continue;
+                var ids=jdbc.queryForList("SELECT ledger_entry_id FROM accounting_cash_plans WHERE card_issuer=? AND billing_month=?",Long.class,issuer,billing);
+                String title=hana?"하나카드 대금":"BC카드 대금";
+                int version=0;
+                if(!ids.isEmpty()) {
+                    if(ids.size()!=1) continue;
+                    lock(ids.get(0));
+                    var old=read(ids.get(0));
+                    if(!"PLANNED".equals(old.get("status")) || !"ESTIMATED".equals(old.get("certainty"))
+                        || Boolean.TRUE.equals(old.get("execution_confirmed")) || Boolean.TRUE.equals(old.get("execution_reviewed"))
+                        || money(old,"settled").signum()!=0 || (money(old,"amount").signum()!=0 && !note.equals(old.get("memo")))
+                        || amount.compareTo(money(old,"amount"))==0) continue;
+                    title=text((String)old.get("title"));
+                    version=((Number)old.get("version")).intValue();
+                }
+                var input=new PlanInput(title,"OUT",amount,date,account,hana?"하나카드":"BC카드","카드대금","ESTIMATED",note,1,false,issuer,billing,version,UUID.randomUUID().toString());
+                if(ids.isEmpty()) create(input,users.get(0)); else update(ids.get(0),input,users.get(0));
+            }
+        }
+    }
+
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public void applyStatement(CardExcelParser.Bill bill,long account,long user) {
         applyStatement(bill,account,user,"HANA");
@@ -156,7 +202,7 @@ public class CashPlanService {
         if(money(old,"amount").compareTo(bill.amount())==0 && bill.plannedDate().toString().equals(String.valueOf(old.get("planned_date"))) && Objects.equals(number(old.get("account_id")),account) && "CONFIRMED".equals(old.get("certainty"))) return;
         if(!"PLANNED".equals(old.get("status")) || Boolean.TRUE.equals(old.get("execution_confirmed")) || Boolean.TRUE.equals(old.get("execution_reviewed")) || money(old,"settled").signum()!=0 || "CONFIRMED".equals(old.get("certainty")))
             throw new IllegalArgumentException("기존 확정·실행 계획과 명세서가 달라 저장을 중단했습니다. 해당 월의 카드 결제예정을 확인해주세요.");
-        update(id,new PlanInput(text((String)old.get("title")),"OUT",bill.amount(),bill.plannedDate(),account,(String)old.get("counterparty_name"),(String)old.get("category_name"),"CONFIRMED",(String)old.get("memo"),1,false,issuer,month,((Number)old.get("version")).intValue(),key),user);
+        update(id,new PlanInput(text((String)old.get("title")),"OUT",bill.amount(),bill.plannedDate(),account,(String)old.get("counterparty_name"),(String)old.get("category_name"),"CONFIRMED",text((String)old.get("memo")).startsWith("최근 3개월 출금 평균")?"명세서 확정":(String)old.get("memo"),1,false,issuer,month,((Number)old.get("version")).intValue(),key),user);
     }
 
     @Transactional(isolation=Isolation.READ_COMMITTED) public Map<String,Object> create(PlanInput p,long user) {
@@ -168,8 +214,8 @@ public class CashPlanService {
         if(!existing.isEmpty())return Map.of("ids",existing.stream().map(r->((Number)r.get("id")).longValue()).toList());
         List<Long> ids=new ArrayList<>();
         for(int i=0;i<p.months();i++) {
-            LocalDate nominal=p.cardIssuer()==null?scheduledOccurrence(p,i):p.billingMonth().plusMonths(i).withDayOfMonth(25);
-            LocalDate date=p.cardIssuer()==null?adjustDate(nominal,p.previousBusinessDay(),p.nextBusinessDay()):KoreanBusinessCalendar.onOrAfter(nominal);
+            LocalDate nominal=p.cardIssuer()==null?scheduledOccurrence(p,i):p.billingMonth().plusMonths(i).withDayOfMonth("HANA".equals(p.cardIssuer())?23:25);
+            LocalDate date=p.cardIssuer()==null?adjustDate(nominal,p.previousBusinessDay(),p.nextBusinessDay()):KoreanBusinessCalendar.onOrAfter("CONFIRMED".equals(p.certainty()) && p.months()==1 ? p.plannedDate() : nominal);
             LocalDate bill=p.billingMonth()==null?null:p.billingMonth().plusMonths(i);
             checkBill(p.cardIssuer(),bill,null);
             jdbc.update("INSERT INTO accounting_ledger_entries(entry_group_key,line_no,entry_type,direction,title,entry_date,planned_date,planned_bank_account_id,amount,pnl_treatment,memo,created_by,updated_by) VALUES(?,?,?,?,?,?,?,?,?,'EXCLUDED',?,?,?)",group,i+1,p.cardIssuer()==null?"OTHER":"CARD_BILL",p.direction(),p.title().trim(),LocalDate.now(ZoneId.of("Asia/Seoul")),date,p.accountId(),plannedAmount(p),text(p.memo()),user,user);
@@ -188,7 +234,7 @@ public class CashPlanService {
             if(!Objects.equals(old.get("direction"),p.direction()) || !Objects.equals(number(old.get("account_id")),p.accountId()) || !Objects.equals(old.get("card_issuer"),p.cardIssuer()))throw new IllegalArgumentException("거래 연결을 해제한 뒤 입출금 방향·계좌·카드사를 변경해주세요.");
         }
         checkBill(p.cardIssuer(),p.billingMonth(),id);
-        jdbc.update("UPDATE accounting_ledger_entries SET title=?,direction=?,amount=?,planned_date=?,planned_bank_account_id=?,memo=?,entry_type=?,version=version+1,updated_by=? WHERE id=?",p.title().trim(),p.direction(),plannedAmount(p),p.cardIssuer()==null?adjustDate(p.plannedDate(),p.previousBusinessDay(),p.nextBusinessDay()):KoreanBusinessCalendar.onOrAfter(p.billingMonth().withDayOfMonth(25)),p.accountId(),text(p.memo()),p.cardIssuer()==null?"OTHER":"CARD_BILL",user,id);
+        jdbc.update("UPDATE accounting_ledger_entries SET title=?,direction=?,amount=?,planned_date=?,planned_bank_account_id=?,memo=?,entry_type=?,version=version+1,updated_by=? WHERE id=?",p.title().trim(),p.direction(),plannedAmount(p),p.cardIssuer()==null?adjustDate(p.plannedDate(),p.previousBusinessDay(),p.nextBusinessDay()):KoreanBusinessCalendar.onOrAfter(p.plannedDate()),p.accountId(),text(p.memo()),p.cardIssuer()==null?"OTHER":"CARD_BILL",user,id);
         jdbc.update("UPDATE accounting_cash_plans SET execution_confirmed=FALSE,execution_reviewed=FALSE,counterparty_name=?,category_name=?,certainty=?,card_issuer=?,billing_month=? WHERE ledger_entry_id=?",text(p.counterparty()),text(p.category()),p.certainty(),p.cardIssuer(),p.billingMonth(),id);
         var result=read(id);audit(user,"UPDATE",id,old,result);return result;
     }
