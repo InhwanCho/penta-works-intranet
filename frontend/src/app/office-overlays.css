@@ -1,0 +1,100 @@
+:root {
+  --overlay-surface: #fff;
+  --overlay-edge: #b6c5d6;
+  --overlay-shade: rgb(20 37 55 / 24%);
+  --overlay-shadow: 0 12px 36px rgb(20 37 55 / 18%);
+  --toast-ok: #187665;
+  --toast-warning: #a46208;
+  --toast-error: #bc3945;
+}
+
+html[data-theme="dark"] {
+  --overlay-surface: #243143;
+  --overlay-edge: #54667e;
+  --overlay-shade: rgb(5 10 18 / 54%);
+  --overlay-shadow: 0 12px 36px rgb(0 0 0 / 36%);
+  --toast-ok: #65d6b8;
+  --toast-warning: #f1bd68;
+  --toast-error: #ff9098;
+}
+
+html[data-theme] body :is(dialog, .tax-modal, .create-panel),
+html[data-theme] .office-frame :is(dialog, .tax-modal, .create-panel) {
+  --panel: var(--overlay-surface);
+  --tax-bg: var(--overlay-surface);
+  background: var(--overlay-surface);
+  color: var(--ink);
+  border-color: var(--overlay-edge);
+  box-shadow: var(--overlay-shadow);
+}
+
+html[data-theme] body :is(.acr-reference-dialog, .managed-dialog) {
+  border: 1px solid var(--overlay-edge);
+}
+
+html[data-theme] dialog::backdrop,
+html[data-theme] body :is(.tax-modal-backdrop, .overlay) {
+  background: var(--overlay-shade);
+}
+
+html[data-theme] body .service-lightbox {
+  background: rgb(5 10 18 / 86%);
+}
+
+html[data-theme] body .service-lightbox > img {
+  outline: 1px solid var(--overlay-edge);
+  box-shadow: var(--overlay-shadow);
+}
+
+.office-toast {
+  --tone: var(--toast-ok);
+  position: fixed;
+  z-index: 1200;
+  right: 20px;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  width: max-content;
+  max-width: min(460px, calc(100vw - 40px));
+  box-sizing: border-box;
+  padding: 14px 14px 14px 16px;
+  background: var(--overlay-surface);
+  color: var(--ink);
+  border: 1px solid var(--overlay-edge);
+  border-left: 3px solid var(--tone);
+  box-shadow: var(--overlay-shadow);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.office-toast[data-tone="warning"] { --tone: var(--toast-warning); }
+.office-toast[data-tone="failure"] { --tone: var(--toast-error); }
+.office-toast .office-toast-icon { width: 1.35em; height: 1.35em; color: var(--tone); margin-top: .1em; }
+.office-toast details { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--line); }
+.office-toast summary { cursor: pointer; color: var(--muted); }
+.office-toast ul { margin: 6px 0 0; }
+.office-toast li + li { margin-top: 6px; }
+html[data-theme] .office-frame .office-toast > button {
+  display: grid;
+  place-items: center;
+  margin: -4px -5px -4px 2px;
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  box-shadow: none;
+  cursor: pointer;
+}
+html[data-theme] .office-frame .office-toast > button:hover {
+  background: var(--line) !important;
+  color: var(--ink) !important;
+}
+.office-toast button svg { width: 17px; height: 17px; }
+html.large-text .office-toast { font-size: 18px; }
+@media print { .office-toast { display: none; } }

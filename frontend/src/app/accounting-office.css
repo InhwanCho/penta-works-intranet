@@ -612,17 +612,8 @@ html[data-theme] .office-frame .accounting-office :is(.cash-month,.accounting-mo
 }
 .review-actual strong { white-space:nowrap; font-variant-numeric:tabular-nums; }
 
-.office-frame .tax-result-toast {
-  position: fixed; right: 20px; bottom: 24px; z-index: 1200; display: flex;
-  align-items: center; gap: 10px; max-width: min(460px, calc(100vw - 40px));
-  padding: 12px 16px; border-radius: 8px; background: #166534; color: white;
-  box-shadow: 0 4px 18px #0003;
-}
-.office-frame .tax-result-toast.failure { background: #991b1b; }
-.office-frame .tax-result-toast.warning { background: #854d0e; }
-.office-frame .tax-result-toast button { background: transparent; color: inherit; border: 0; }
 .office-frame .accounting-office .tax-issue-failed { border: 2px solid #dc2626; border-left-width: 5px; }
-@media print { .office-frame .tax-result-toast { display: none; } }
+
 
 .invoice-actions { justify-content:flex-end; margin:18px 0 14px; }
 .invoice-print { display:none; }
@@ -1024,17 +1015,9 @@ html.large-text .accounting-office .cash-calendar-totals dd { font-size:1.2em; }
 
 .office-frame dialog.cash-dialog:has(.day-sheet) {
   position:fixed; inset:0 0 0 auto; margin:0; width:min(740px,100vw);
-  height:100dvh; max-height:100dvh; border:0; border-left:1px solid var(--line);
-  border-radius:0; box-shadow:-6px 0 24px #16294312; overscroll-behavior:contain;
+  height:100dvh; max-height:100dvh; border:0; border-left:1px solid var(--overlay-edge);
+  border-radius:0; box-shadow:var(--overlay-shadow); overscroll-behavior:contain;
 }
-.cash-dialog:has(.day-sheet)::backdrop { background:rgb(20 37 55 / 14%); }
-html[data-theme="dark"] .office-frame dialog.cash-dialog:has(.day-sheet) {
-  --panel:#243143;
-  background:var(--panel);
-  border-left-color:#54667e;
-  box-shadow:-10px 0 32px rgb(0 0 0 / 36%);
-}
-html[data-theme="dark"] .cash-dialog:has(.day-sheet)::backdrop { background:rgb(5 10 18 / 54%); }
 .cash-dialog:has(.day-sheet) .cash-dialog-body { padding:0; }
 .day-sheet { padding:16px clamp(14px,4vw,24px) 32px; font-variant-numeric:tabular-nums; }
 .day-sheet .cash-create { margin-left:auto; }
@@ -1146,10 +1129,3 @@ html[data-theme="dark"] .day-plan-table .day-plan-done { background:color-mix(in
 .balance-readout button[aria-pressed=false] {opacity:.55;text-decoration:line-through}
 .balance-chart .cash-muted {margin:4px 0}
 .cash-dialog .review-batch-table td.batch-comparison { white-space:nowrap; text-align:start; }
-html[data-theme="dark"] .office-frame .cash-dialog:has(.review-batch-dialog) {
-  --panel:#253346;
-  background:var(--panel);
-  border:1px solid #657891;
-  box-shadow:0 18px 64px rgb(0 0 0 / 65%);
-}
-html[data-theme="dark"] .cash-dialog:has(.review-batch-dialog)::backdrop { background:rgb(3 8 15 / 76%); }

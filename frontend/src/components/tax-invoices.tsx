@@ -1,4 +1,5 @@
 "use client";
+import { OfficeToast, useOfficeToast } from "./office-toast";
 import { PurchaseInvoiceDetail } from "./purchase-invoice-detail";
 import { purchaseDescription, purchasePaymentStatus, type PurchaseInvoice } from "@/lib/purchase-invoices";
 import { SearchField } from "./search-field";
@@ -84,12 +85,7 @@ export function TaxInvoices() {
     window.scrollTo({top: 0, behavior: "instant"});
   }, [pathname, writing]);
   const draftDetail = isDetail && selected !== "new" && selected?.id !== editingId;
-  const [toast, setToast] = useState<{text: string; tone: "success" | "failure" | "warning"} | null>(null);
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 6500);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
+  const [toast, setToast] = useOfficeToast<{text: string; tone: "success" | "failure" | "warning"}>();
   const [customerManager, setCustomerManager] = useState(false);
   const [profile, setProfile] = useState(false);
   const [editorDirty, setEditorDirty] = useState(false);
@@ -131,7 +127,7 @@ export function TaxInvoices() {
   const tabs=<div className="cash-segment tax-kind-tabs" role="group" aria-label="세금계산서 종류">{["매출","매입"].map((label,index)=><button key={label} aria-pressed={purchaseView===Boolean(index)} className={purchaseView===Boolean(index)?"selected":""} onClick={()=>{if(purchaseView!==Boolean(index))router.push(index ? base+"/purchases" : base);}}>{label}</button>)}</div>;
   if(purchaseView)return <div className="accounting-dashboard tax-workspace accounting-office">{!purchaseDetailId && <><header className="cash-page-heading cash-plan-heading tax-page-heading"><h2 className="tax-page-title">세금계산서</h2></header>{tabs}</>}<PurchaseInvoices detailId={purchaseDetailId} filterState={purchaseFilters} /></div>;
   return <div ref={workspace} className="accounting-dashboard tax-workspace accounting-office" data-unsaved={editorDirty} data-navigation-busy={busy}>
-    {toast && <div className={`tax-result-toast ${toast.tone}`} role={toast.tone === "success" ? "status" : "alert"}><span>{toast.text}</span><button type="button" onClick={() => setToast(null)} aria-label="알림 닫기"><X size={16} /></button></div>}
+    {toast && <OfficeToast tone={toast.tone} onClose={() => setToast(null)}>{toast.text}</OfficeToast>}
     <header className="cash-page-heading cash-plan-heading tax-page-heading"><div><h2 className="tax-page-title">{selected || isDetail ? selected === "new" || (selected?.status === "DRAFT" && !draftDetail) ? "세금계산서 발행" : selected?.status === "SCHEDULED" && !draftDetail ? "예약 내용 수정" : "세금계산서 상세" : "세금계산서"}</h2></div>{selected || isDetail ? <button className="tax-back" onClick={closeEditor} disabled={busy}><ArrowLeft size={16} />목록으로</button> : <div className="tax-actions"><button onClick={() => setCustomerManager(true)}>거래처 관리</button><button disabled={!settings.data || busy} onClick={() => setProfile(true)}><Settings2 size={15} />공급자 설정</button></div>}</header>
     {!selected&&!isDetail&&tabs}
     {settings.data?.environment === "test" && <p className="tax-notice">바로빌 테스트 환경입니다.</p>}

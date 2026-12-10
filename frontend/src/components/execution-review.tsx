@@ -1,9 +1,10 @@
 "use client";
+import { OfficeToast, useOfficeToast } from "./office-toast";
 import { SearchField } from "./search-field";
 import { useOfficeTabActive } from "./office-tab-context";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { api } from "@/lib/api";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useApiQuery } from "@/lib/use-api-query";
 import { cashMoney as money, monthBounds, seoulToday, shiftMonth, matchesPlanAmount, type CashPlan, type UndatedPlan, type CashData } from "@/lib/cash-planning";
@@ -39,12 +40,7 @@ export function ExecutionReview() {
   const [batch, setBatch] = useState<BatchItem[] | null>(null);
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchResults, setBatchResults] = useState<Record<number,string>>({});
-  const [toast, setToast] = useState<{completed: number; failures: string[]} | null>(null);
-  useEffect(() => {
-    if (!toast || toast.failures.length) return;
-    const timeout = window.setTimeout(() => setToast(null), 6500);
-    return () => window.clearTimeout(timeout);
-  }, [toast]);
+  const [toast, setToast] = useOfficeToast<{completed: number; failures: string[]}>();
   const [month, setMonth] = useState(seoulToday().slice(0, 7));
   const [tab, setTab] = useState("all");
   const [editor, setEditor] = useState<CashPlan | UndatedPlan | "new" | null>(null);
@@ -142,13 +138,18 @@ export function ExecutionReview() {
   }
   return <div className="cash-workspace accounting-office execution-review review-hub">
     <header className="accounting-section-head"><h2>입출금 계획</h2><div className="cash-actions"><button className="cash-create" disabled={!workspace.data} onClick={() => setEditor("new")}>계획 등록</button></div></header>
-    {toast && <div className={`tax-result-toast ${toast.failures.length ? toast.completed ? "warning" : "failure" : "success"}`}>
-      <div><strong role={toast.failures.length ? "alert" : "status"}>{toast.failures.length
+    {toast && <OfficeToast
+      tone={toast.failures.length ? (toast.completed ? "warning" : "failure") : "success"}
+      onClose={() => setToast(null)}
+    >
+      <strong>{toast.failures.length
         ? `입출금 확인 완료 ${toast.completed}건 · 확인 필요 ${toast.failures.length}건`
         : `선택한 입출금 ${toast.completed}건을 확인했습니다.`}</strong>
-        {toast.failures.length > 0 && <details open><summary>확인 필요 내역</summary><ul className="review-toast-errors">{toast.failures.map((failure,index) => <li key={index}>{failure}</li>)}</ul></details>}
-      </div><button type="button" aria-label="알림 닫기" onClick={() => setToast(null)}>×</button>
-    </div>}
+      {toast.failures.length > 0 && <details open>
+        <summary>확인 필요 내역</summary>
+        <ul className="review-toast-errors">{toast.failures.map((failure,index) => <li key={index}>{failure}</li>)}</ul>
+      </details>}
+    </OfficeToast>}
     {notice && <p role="status">{notice}</p>}
     <div className="review-toolbar accounting-filter-bar">{tab!=="undated" && <div className="accounting-month-field">
       <span>기준월</span>
