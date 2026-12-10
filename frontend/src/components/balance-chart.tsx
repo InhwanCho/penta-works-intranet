@@ -25,6 +25,27 @@ export function BalanceChart({days,series}:{days:string[];series:Line[]}) {
   const step=([1,2,2.5,5,10].find(n=>n*base>=raw)??10)*base;
   const hi=Math.ceil(max/step)||(min<0?0:1),lo=Math.floor(min/step);
   const y=(v:number)=>top+(bottom-top)*(hi-v/step)/(hi-lo);
+  function balancePath(balances: number[]) {
+    const points = balances.map(y);
+    const slopes = points.slice(1).map((point, i) => point - points[i]);
+    // Monotone interpolation keeps each segment within its two daily balances.
+    const tangents = points.map((_, i) => {
+      const before = slopes[i - 1] ?? slopes[i] ?? 0;
+      const after = slopes[i] ?? before;
+      return before * after > 0 ? 2 * before * after / (before + after) : 0;
+    });
+    const path = [`M${x(0)} ${points[0]}`];
+    for (let i = 1; i < points.length; i++) {
+      const start = x(i - 1);
+      const end = x(i);
+      const third = (end - start) / 3;
+      path.push(
+        `C${start + third} ${points[i - 1] + tangents[i - 1] / 3} ` +
+        `${end - third} ${points[i] - tangents[i] / 3} ${end} ${points[i]}`
+      );
+    }
+    return path.join(" ");
+  }
   const unit=step>=1e8?1e8:step>=10000?10000:1;
   const ticks=Math.min(last,Math.max(1,Math.floor((right-left)/85)));
   const floors=[...new Set(lines.map(s=>s.floor).filter(Boolean))];
@@ -52,7 +73,10 @@ export function BalanceChart({days,series}:{days:string[];series:Line[]}) {
           <path d={`M${x(i)} ${top}V${bottom}`} stroke="currentColor" opacity=".08"/>
           <text x={x(i)} y="304" textAnchor="middle" fill="currentColor">{short(days[i])}</text></g>)}
         {floors.map(f=><path key={f} d={`M${left} ${y(f)}H${right}`} stroke="#cf862d" strokeDasharray="6 4" strokeWidth="2"/>)}
-        {lines.map(s=><path key={s.name} d={s.values.map((v,i)=>i?`H${x(i)}V${y(v)}`:`M${x(i)} ${y(v)}`).join(" ")} stroke={s.color} strokeWidth="2.5" fill="none" strokeLinejoin="round"/>)}
+        {lines.map(s => (
+          <path key={s.name} d={balancePath(s.values)} stroke={s.color}
+            strokeWidth="2.5" fill="none" strokeLinejoin="round" strokeLinecap="round" />
+        ))}
         <path d={`M${x(index)} ${top}V${bottom}`} stroke="currentColor" strokeDasharray="3 3" opacity=".55"/>
         {lines.map(s=><circle key={s.name} cx={x(index)} cy={y(s.values[index])} r="5" fill={s.color} stroke="white" strokeWidth="1.5"/>)}
       </svg>
