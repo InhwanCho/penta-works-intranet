@@ -20,6 +20,31 @@ class CashPlanServiceTest {
         assertEquals(true,transaction.get("recommended"));
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+        "고용보험,2611고용보험,426540,547070,true",
+        "산재보험,2611산재보험,315740,200900,true",
+        "건강보험,국민건강,100000,300000,true",
+        "국민연금,2611국민연금,100000,300000,true",
+        "지방소득세,지방소득세,100000,300000,true",
+        "산재보험,2611고용보험,315740,200900,false",
+        "DB 화재보험,DB손00911,100000,300000,false",
+        "세무기장료,세무기장료,100000,300000,false"
+    })
+    void variablePublicPayments(String title, String description, int expected, int actual, boolean recommended) {
+        var plan = java.util.Map.<String,Object>of("title", title, "direction", "OUT",
+            "match_keywords", "", "counterparty_name", "", "planned_date", "2026-12-10",
+            "match_days", 7, "amount", expected, "settled", 0);
+        var row = new java.util.HashMap<String,Object>(java.util.Map.of(
+            "description", description, "counterparty_text", "", "available", actual,
+            "withdraw_amount", actual, "trans_at", java.sql.Timestamp.valueOf("2026-12-10 04:33:00")));
+        CashPlanService.annotateCandidate(plan, row);
+        assertEquals(recommended, row.get("recommended"));
+        row.put("trans_at", java.sql.Timestamp.valueOf("2026-12-18 04:33:00"));
+        CashPlanService.annotateCandidate(plan, row);
+        assertEquals(false, row.get("recommended"));
+    }
+
     @Test void payrollRecommendationRequiresTheEmployeeEvenWithGenericKeywords() {
         var plan=java.util.Map.<String,Object>of(
             "title","신명준(오후) 급여","direction","OUT","match_keywords","급여",

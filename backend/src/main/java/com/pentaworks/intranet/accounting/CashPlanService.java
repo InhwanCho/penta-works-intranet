@@ -329,6 +329,13 @@ public class CashPlanService {
         String text=normalize(String.valueOf(row.get("description")));
         return text.contains("비씨카드출금") || text.contains("bc카드출금");
     }
+    private static final String PUBLIC_PAYMENT_REASON = "4대보험·세금 적요 및 날짜 일치";
+    private static final Set<String> VARIABLE_PUBLIC_PAYMENTS = Set.of(
+        "건강보험", "고용보험", "산재보험", "국민연금",
+        "지방소득세", "사업소득세", "근로소득세", "원천세", "부가세", "부가가치세",
+        "법인세", "재산세", "자동차세", "종합소득세", "주민세"
+    );
+
     static void annotateCandidate(Map<String,Object> plan,Map<String,Object> row) {
             boolean reversal=money(row,"IN".equals(plan.get("direction"))?"deposit_amount":"withdraw_amount").signum()==0;
             String haystack=normalize(row.get("description")+" "+row.get("counterparty_text"));
@@ -346,10 +353,13 @@ public class CashPlanService {
                 textMatch=true;
                 amountMatch=amountGap(plan,row).signum()==0;
             }
+            boolean variablePayment = "OUT".equals(plan.get("direction"))
+                && plan.get("card_issuer") == null
+                && VARIABLE_PUBLIC_PAYMENTS.contains(normalize(String.valueOf(plan.get("title"))));
             row.put("amount_gap",amountGap(plan,row));
             row.put("reversal",reversal);row.put("text_match",textMatch);
-            row.put("recommended",textMatch && inRange && amountMatch && !reversal);
-            row.put("reason",!textMatch?"적요 직접 확인":reversal?"반환·취소 후보":!inRange?"날짜 범위 밖":amountMatch?"적요 일치 · 금액 정상 범위":"적요 일치 · 분할/합산 또는 금액 확인");
+            row.put("recommended",textMatch && inRange && (amountMatch || variablePayment) && !reversal);
+            row.put("reason",!textMatch?"적요 직접 확인":reversal?"반환·취소 후보":!inRange?"날짜 범위 밖":variablePayment?PUBLIC_PAYMENT_REASON:amountMatch?"적요 일치 · 금액 정상 범위":"적요 일치 · 분할/합산 또는 금액 확인");
     }
     static BigDecimal amountGap(Map<String,Object> plan,Map<String,Object> bank) {
         return money(plan,"amount").subtract(money(plan,"settled")).subtract(money(bank,"available")).abs();
@@ -360,6 +370,7 @@ public class CashPlanService {
         for(var candidate:candidates)if(Boolean.TRUE.equals(candidate.get("recommended"))) {
             boolean closest=money(candidate,"amount_gap").compareTo(best.get())==0;
             candidate.put("recommended",closest);
+            if (closest && PUBLIC_PAYMENT_REASON.equals(candidate.get("reason"))) continue;
             candidate.put("reason",closest?"적요 일치 · 금액 가장 가까움":"적요 일치 · 더 가까운 금액의 후보 있음");
         }
     }
