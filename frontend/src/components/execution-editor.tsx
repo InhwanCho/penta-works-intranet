@@ -68,6 +68,21 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusIn
   const data = useApiQuery<MatchData>(`${path}/matches?from=${from}&to=${to}`, valid);
   const current = data.data?.plan ?? plan;
   const candidates = data.data?.candidates ?? [];
+  const autoSelectionHandled = useRef(false);
+  useEffect(() => {
+    if (!valid || !data.data || data.isFetching || autoSelectionHandled.current) return;
+    autoSelectionHandled.current = true;
+    if (initialTransaction || data.data.plan.execution_confirmed) return;
+
+    const recommended = data.data.candidates.filter(candidate =>
+      candidate.recommended && !candidate.reversal && Number(candidate.available) > 0);
+    if (recommended.length !== 1) return;
+
+    const [candidate] = recommended;
+    setSelection(previous => Object.keys(previous).length
+      ? previous
+      : { [candidate.id]: Number(candidate.available) });
+  }, [data.data, data.isFetching, initialTransaction, valid]);
   const selected = Object.entries(selection);
   const remaining = Number(current.remaining);
   const matchesAmount = (candidate: Candidate) =>
