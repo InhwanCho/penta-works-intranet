@@ -52,6 +52,7 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusIn
   const [from, setFrom] = useState(focusInitialDate && initialTransaction ? initialTransaction.trans_at.slice(0, 10) : shiftDate(plan.planned_date, -(plan.match_days ?? 7)));
   const [to, setTo] = useState(focusInitialDate && initialTransaction ? initialTransaction.trans_at.slice(0, 10) : shiftDate(plan.planned_date, plan.match_days ?? 7));
   const [selection, setSelection] = useState<Record<number, number>>(initialTransaction && !plan.execution_confirmed && Number(initialTransaction.available) > 0 ? { [initialTransaction.id]: Number(initialTransaction.available) } : {});
+  const [editingAmount, setEditingAmount] = useState<number | null>(null);
   const [reason, setReason] = useState(() => reviewReasons.includes(plan.review_note ?? "") ? plan.review_note! : plan.review_note ? "기타" : "");
   const [customReason, setCustomReason] = useState(() => reviewReasons.includes(plan.review_note ?? "") ? "" : plan.review_note ?? "");
   const note = reason === "기타" ? customReason.trim() : reason;
@@ -104,7 +105,7 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusIn
     {!current.execution_confirmed && shownCandidates.length > 0 &&
       <div className="cash-table-scroll review-match-scroll" tabIndex={0} role="region" aria-label="연결 가능한 은행거래">
         <table className="cash-table review-match-table">
-          <thead><tr><th scope="col">선택</th><th scope="col">거래일시</th><th scope="col">적요 / 계좌</th><th scope="col" className="number">연결 가능 금액</th><th scope="col">구분 / 근거</th></tr></thead>
+          <thead><tr><th scope="col">선택</th><th scope="col">거래일시</th><th scope="col">적요 / 계좌</th><th scope="col" className="allocation-cell">연결 가능 금액</th><th scope="col">구분 / 근거</th></tr></thead>
           <tbody>{shownCandidates.map(c => {
             const selected = selection[c.id] !== undefined;
             const description = c.description || c.counterparty_text || "은행거래";
@@ -117,10 +118,23 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusIn
               })} /></td>
               <td>{minute(c.trans_at)}</td>
               <td><strong>{description}</strong><small>{c.account_name}</small></td>
-              <td className="number">{money(c.available)}
-                {selected && <label className="review-match-allocation">
-                  반영 금액<input aria-label={`${description} 반영 금액`} type="number" min={1} max={Number(c.available)} step={1} value={selection[c.id]} onChange={e => setSelection(previous => ({ ...previous, [c.id]: Number(e.target.value) }))} disabled={busy} />
-                </label>}
+              <td className="allocation-cell">
+                <span className="available-amount">{money(c.available)}</span>
+                {selected && (editingAmount === c.id ? <label className="allocation-edit">
+                  반영 금액(원)
+                  <input autoFocus aria-label={description+" 반영 금액"} type="text" inputMode="numeric"
+                    value={selection[c.id] ? selection[c.id].toLocaleString("ko-KR") : ""}
+                    onFocus={event=>event.currentTarget.select()}
+                    onChange={event=>{
+                      const digits=event.target.value.replaceAll(",", "");
+                      if (/^\d{0,15}$/.test(digits)) setSelection(previous=>({...previous,[c.id]:Number(digits)}));
+                    }}
+                    onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();setEditingAmount(null);}}}
+                    onBlur={()=>setEditingAmount(null)} disabled={busy}/>
+                </label> : <button type="button" className="allocation-change" disabled={busy}
+                  aria-label={description+" 반영 금액 수정"} onClick={()=>setEditingAmount(c.id)}>
+                  {selection[c.id] === Number(c.available) ? "금액 조정" : "반영 "+money(selection[c.id])}
+                </button>)}
               </td>
               <td>{c.reversal ? "반환·취소 방향" : matchesAmount(c) ? "금액 일치" : c.recommended ? "자동 추천 · 확인 대기" : "직접 확인"}<small>{connectionReason(c.reason)}</small></td>
             </tr>;

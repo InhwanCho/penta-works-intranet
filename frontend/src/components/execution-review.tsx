@@ -6,7 +6,7 @@ import { useOfficeTabActive } from "./office-tab-context";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { api } from "@/lib/api";
 import { useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useApiQuery } from "@/lib/use-api-query";
 import { cashMoney as money, monthBounds, shiftDate, seoulToday, shiftMonth, matchesPlanAmount, type CashPlan, type UndatedPlan, type CashData } from "@/lib/cash-planning";
 import { minute } from "@/lib/accounting-format";
@@ -217,7 +217,7 @@ export function ExecutionReview() {
     {editing && <CashDialog title="입출금 상세" onClose={()=>setEditing(null)}>
       <CashPlanDetail plan={editing.plan} transaction={editing.suggested} accounts={accounts} initialTab="confirm"
         onSaved={message=>{setEditing(null);saved(message);}}>
-        {!editing.plan.execution_confirmed && Number(editing.plan.settled) === 0 && <details className="review-disclosure pending-execution-disclosure"><summary>아직 집행되지 않았나요?</summary><PendingExecution plan={editing.plan} onSaved={() => setEditing(null)} /></details>}
+        {!editing.plan.execution_confirmed && Number(editing.plan.settled) === 0 && <details className="review-disclosure pending-execution-disclosure"><summary>아직 집행되지 않았나요?<ChevronDown size={16} aria-hidden="true"/></summary><PendingExecution plan={editing.plan} onSaved={() => setEditing(null)} /></details>}
       </CashPlanDetail>
     </CashDialog>}
     {bank && <CashDialog title="은행거래 연결·확인" wide onClose={() => setBank(null)}><BankExecutionReview id={bank.id} date={bank.trans_at.slice(0,10)} onCompleted={() => setBank(null)} /></CashDialog>}

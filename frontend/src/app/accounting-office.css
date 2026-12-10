@@ -1137,3 +1137,18 @@ html[data-theme="dark"] .day-plan-table .day-plan-done { background:color-mix(in
 .plan-detail-sheet dd {margin:4px 0 0;font-weight:650}
 .plan-detail-tabs {display:flex;gap:6px;border-bottom:1px solid var(--line);padding-bottom:10px;margin:14px 0}
 html[data-theme] .cash-dialog .plan-detail-sheet button[aria-pressed=true] {color:var(--ink);background:var(--cash-selected);border-color:var(--cash-border)}
+.plan-detail-sheet .cash-match {padding:0; min-width:0}
+.plan-detail-sheet .pending-execution-disclosure > summary {
+  display:flex; justify-content:space-between; align-items:center; list-style:none; padding:12px 16px;
+}
+.pending-execution-disclosure > summary::-webkit-details-marker {display:none}
+.pending-execution-disclosure[open] > summary svg {transform:rotate(180deg)}
+html[data-theme] .office-frame .review-match-table .allocation-cell,
+html[data-theme] .office-frame .review-match-table .allocation-cell input {text-align:right!important}
+.allocation-cell {font-variant-numeric:tabular-nums;white-space:nowrap}
+.available-amount {display:block}
+html[data-theme] .office-frame .cash-dialog .allocation-cell .allocation-change {
+  min-height:24px; padding:2px 0; border:0; background:transparent; color:var(--accent); font-size:.9em;
+}
+.allocation-edit {display:grid;justify-items:end;gap:4px;margin-top:4px;font-size:.9em;color:var(--muted)}
+.allocation-edit input {width:14ch;font-variant-numeric:tabular-nums}
