@@ -201,12 +201,7 @@ export function ExecutionReview() {
         const amount = batchAmount(row);
         const difference=amount-Number(plan.amount);
         return <tr key={plan.id}>
-          <td><table className="review-entry-table" aria-label={plan.title+" 계획 및 은행 거래 비교"}>
-            <tbody>
-              <tr aria-label="계획"><td><strong>{plan.title}</strong><small>{plan.planned_date} · {plan.account_name || "계좌 미지정"}</small></td></tr>
-              <tr aria-label="은행 거래"><td>{transaction ? <>{transaction.description || transaction.counterparty_text || "—"}<small>{minute(transaction.trans_at)} · {transaction.account_name}</small></> : "기존 연결 · 금액 일치"}</td></tr>
-            </tbody>
-          </table></td>
+          <td className="batch-comparison"><strong>{plan.title}</strong><span aria-hidden="true"> · </span>{transaction ? transaction.description || transaction.counterparty_text || "적요 없음" : "기존 연결"}</td>
           <td className="number">{money(plan.amount)}</td><td className="number">{money(amount)}</td>
           <td className="number">{difference===0 ? "일치" : <strong>{money(Math.abs(difference))} {difference>0?"초과":"미달"}</strong>}</td>
           <td>{batchResults[plan.id] ?? "확인 대기"}</td>

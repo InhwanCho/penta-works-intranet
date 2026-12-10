@@ -266,6 +266,7 @@ public class CashPlanService {
     }
     public Map<String,Object> matches(long id,LocalDate from,LocalDate to) {
         requireReady();dates(from,to);var plan=read(id);
+        plan.put("variable_public_payment",isVariablePublicPayment(plan));
         var candidates=bankCandidates(plan,from,to);
         var allocations=jdbc.queryForList("SELECT p.id,p.allocated_amount,p.settled_at,t.description,a.alias account_name FROM accounting_payment_allocations p JOIN accounting_bank_transactions t ON t.id=p.bank_transaction_id JOIN accounting_bank_accounts a ON a.id=t.bank_account_id WHERE p.ledger_entry_id=? AND p.status='CONFIRMED' ORDER BY p.id",id);
         return Map.of("plan",plan,"candidates",clean(candidates),"truncated",false,"allocations",clean(allocations),"effectiveKeywords",matchWords(plan));
@@ -336,6 +337,12 @@ public class CashPlanService {
         "법인세", "재산세", "자동차세", "종합소득세", "주민세"
     );
 
+    static boolean isVariablePublicPayment(Map<String,Object> plan) {
+        return "OUT".equals(plan.get("direction"))
+                && plan.get("card_issuer") == null
+                && VARIABLE_PUBLIC_PAYMENTS.contains(normalize(String.valueOf(plan.get("title"))));
+    }
+
     static void annotateCandidate(Map<String,Object> plan,Map<String,Object> row) {
             boolean reversal=money(row,"IN".equals(plan.get("direction"))?"deposit_amount":"withdraw_amount").signum()==0;
             String haystack=normalize(row.get("description")+" "+row.get("counterparty_text"));
@@ -353,9 +360,7 @@ public class CashPlanService {
                 textMatch=true;
                 amountMatch=amountGap(plan,row).signum()==0;
             }
-            boolean variablePayment = "OUT".equals(plan.get("direction"))
-                && plan.get("card_issuer") == null
-                && VARIABLE_PUBLIC_PAYMENTS.contains(normalize(String.valueOf(plan.get("title"))));
+            boolean variablePayment = isVariablePublicPayment(plan);
             row.put("amount_gap",amountGap(plan,row));
             row.put("reversal",reversal);row.put("text_match",textMatch);
             row.put("recommended",textMatch && inRange && (amountMatch || variablePayment) && !reversal);
@@ -547,7 +552,7 @@ public class CashPlanService {
             allocate(id,new CashPlanController.Allocation(item.transactionId(),item.amount(),version++,item.requestKey()),user,false,true);
         var current=read(id);
         if(input.complete() && money(current,"settled").signum()<=0)throw new IllegalArgumentException("실제 입출금 거래를 연결한 뒤 완료해주세요.");
-        if(input.complete() && !withinTolerance(money(current,"amount"),money(current,"settled")) && text(input.note()).isBlank())throw new IllegalArgumentException("금액 미정 또는 정상 범위(±20% 또는 차액 1만 원 이하) 밖 완료에는 확인 사유를 입력해주세요.");
+        if(input.complete() && !isVariablePublicPayment(current) && !withinTolerance(money(current,"amount"),money(current,"settled")) && text(input.note()).isBlank())throw new IllegalArgumentException("금액 미정 또는 정상 범위(±20% 또는 차액 1만 원 이하) 밖 완료에는 확인 사유를 입력해주세요.");
         jdbc.update("UPDATE accounting_cash_plans SET execution_confirmed=?,execution_reviewed=TRUE,review_note=?,reviewed_by=?,reviewed_at=NOW(6) WHERE ledger_entry_id=?",input.complete(),text(input.note()),user,id);
         jdbc.update("UPDATE accounting_ledger_entries SET version=version+1,updated_by=? WHERE id=?",user,id);
         audit(user,"UPDATE",id,old,read(id));

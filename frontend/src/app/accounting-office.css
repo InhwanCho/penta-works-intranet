@@ -1145,3 +1145,11 @@ html[data-theme="dark"] .day-plan-table .day-plan-done { background:color-mix(in
 .balance-readout i {width:15px;height:4px}
 .balance-readout button[aria-pressed=false] {opacity:.55;text-decoration:line-through}
 .balance-chart .cash-muted {margin:4px 0}
+.cash-dialog .review-batch-table td.batch-comparison { white-space:nowrap; text-align:start; }
+html[data-theme="dark"] .office-frame .cash-dialog:has(.review-batch-dialog) {
+  --panel:#253346;
+  background:var(--panel);
+  border:1px solid #657891;
+  box-shadow:0 18px 64px rgb(0 0 0 / 65%);
+}
+html[data-theme="dark"] .cash-dialog:has(.review-batch-dialog)::backdrop { background:rgb(3 8 15 / 76%); }

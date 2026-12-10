@@ -79,6 +79,7 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusIn
     .sort((a, b) => Number(matchesAmount(b)) - Number(matchesAmount(a)));
   const net = Number(current.settled) + selected.reduce((sum, [id, value]) => sum + (candidates.find(c => c.id === Number(id))?.reversal ? -value : value), 0);
   const within = withinCashTolerance(Number(current.amount), net);
+  const needsReason = !current.variable_public_payment && !within && net > 0;
   const validSelection = selected.every(([id, value]) => Number.isInteger(value) && value > 0 && value <= Number(candidates.find(c => c.id === Number(id))?.available ?? 0));
   async function action(endpoint: string, body: unknown, message: string, method = "POST", onSuccess?: () => void) {
     setBusy(true); setError(""); setNotice("");
@@ -126,7 +127,7 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusIn
       </div>}
   </>;
   const executionSubmit = <>
-    <div className="cash-match-submit"><span>반영 후 실제 집행 <b>{money(net)}</b>{within && " · 정상 금액 범위"}</span>{current.execution_confirmed ? <div className="execution-action-group"><button type="button" disabled={busy || data.isFetching} onClick={() => confirm(false)}>완료 취소 · 다시 확인</button><ActionHelp label="완료 취소 도움말">연결된 거래와 반영 금액을 유지하고 완료 상태를 해제합니다. 추가 거래나 반환을 반영한 뒤 다시 완료할 수 있습니다.</ActionHelp></div> : <>{advanced && <button type="button" disabled={busy || data.isFetching || !data.data || !validSelection || !valid} onClick={() => confirm(false)}>일부 집행 / 반환 저장</button>}<button type="button" className="cash-create" disabled={busy || data.isFetching || !data.data || !valid || !validSelection || net <= 0 || (!within && !note.trim())} onClick={() => confirm(true)}>입출금 확인 완료</button></>}</div>
+    <div className="cash-match-submit"><span>반영 후 실제 집행 <b>{money(net)}</b>{within && " · 정상 금액 범위"}</span>{current.execution_confirmed ? <div className="execution-action-group"><button type="button" disabled={busy || data.isFetching} onClick={() => confirm(false)}>완료 취소 · 다시 확인</button><ActionHelp label="완료 취소 도움말">연결된 거래와 반영 금액을 유지하고 완료 상태를 해제합니다. 추가 거래나 반환을 반영한 뒤 다시 완료할 수 있습니다.</ActionHelp></div> : <>{advanced && <button type="button" disabled={busy || data.isFetching || !data.data || !validSelection || !valid} onClick={() => confirm(false)}>일부 집행 / 반환 저장</button>}<button type="button" className="cash-create" disabled={busy || data.isFetching || !data.data || !valid || !validSelection || net <= 0 || (needsReason && !note.trim())} onClick={() => confirm(true)}>입출금 확인 완료</button></>}</div>
   </>;
   return <form className="cash-match" aria-busy={busy} onSubmit={e => e.preventDefault()}>
     <div className="cash-match-summary"><strong>{current.title} ({Number(current.amount) ? money(current.amount) : "금액 미정"})</strong><span>예정일 {current.planned_date} · {planStatus(current)} · 실제 집행 {money(current.settled)}</span></div>
@@ -136,7 +137,7 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusIn
 
 
     {!!data.data?.allocations.length && <section><h3>연결된 실제 거래</h3>{data.data.allocations.map(a => <div className="cash-allocation" key={a.id}><span>{Number(a.allocated_amount) < 0 ? "반환 · " : ""}{a.description || "은행거래"}<small>{a.account_name} · {minute(a.settled_at)}</small></span><strong>{money(a.allocated_amount)}</strong><div className="execution-action-group"><button type="button" className="execution-unlink" disabled={busy || data.isFetching} onClick={() => { if (window.confirm("이 거래의 연결과 반영 금액을 취소하고 계획을 다시 확인할까요?")) void action(`${path}/allocations/${a.id}/void`, {}, "연결을 해제했습니다. 다시 확인해주세요."); }}>이 거래 연결 취소</button><ActionHelp label="거래 연결 취소 도움말">이 은행거래와 계획의 연결을 끊고, 해당 반영 금액을 계획에서 제외합니다. 계획은 재확인 상태가 됩니다.</ActionHelp></div></div>)}</section>}
-    {!current.execution_confirmed && !within && net > 0 && <fieldset className="execution-reasons" disabled={busy}>
+    {!current.execution_confirmed && needsReason && <fieldset className="execution-reasons" disabled={busy}>
       <legend>확인 사유</legend>
       <div className="execution-reason-options">
         {[...reviewReasons, "기타"].map(option => <label key={option}>
@@ -153,6 +154,6 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusIn
 
 
     {data.data && <MatchRuleEditor key={current.id} plan={current} effectiveKeywords={data.data.effectiveKeywords ?? []} disabled={busy || data.isFetching} onSave={(keywords,days)=>action(`${path}/match-rule`,{version:current.version,keywords,days},"식별 규칙을 저장했습니다.","PUT")} />}
-    {current.execution_confirmed && <p>추가 거래나 반환을 연결하려면 먼저 완료를 해제하세요.</p>}{!within && net > 0 && <p className="cash-muted">정상 범위 밖이어도 사유를 남기고 완료할 수 있습니다.</p>}{!validSelection && <p className="cash-error">반영 금액은 각 거래의 미연결 금액 이내 정수로 입력해주세요.</p>}{error && <p role="alert" className="cash-error">{error}</p>}{notice && <p role="status" className="cash-notice">{notice}</p>}
+    {current.execution_confirmed && <p>추가 거래나 반환을 연결하려면 먼저 완료를 해제하세요.</p>}{needsReason && <p className="cash-muted">정상 범위 밖이어도 사유를 남기고 완료할 수 있습니다.</p>}{!validSelection && <p className="cash-error">반영 금액은 각 거래의 미연결 금액 이내 정수로 입력해주세요.</p>}{error && <p role="alert" className="cash-error">{error}</p>}{notice && <p role="status" className="cash-notice">{notice}</p>}
   </form>;
 }
