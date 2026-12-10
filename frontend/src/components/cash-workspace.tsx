@@ -1,4 +1,5 @@
 "use client";
+import { CashPlanDetail } from "./cash-plan-detail";
 import { SearchField } from "./search-field";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 
@@ -152,7 +153,7 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
         </section>}
       </>}
     </>}
-    {detailDate && <CashDialog title={new Intl.DateTimeFormat("ko-KR", {month:"long",day:"numeric",weekday:"short",year:"numeric"}).format(new Date(detailDate+"T12:00:00"))} onClose={() => setDetailDate(null)}>
+    {detailDate && !editor && <CashDialog title={new Intl.DateTimeFormat("ko-KR", {month:"long",day:"numeric",weekday:"short",year:"numeric"}).format(new Date(detailDate+"T12:00:00"))} onClose={() => setDetailDate(null)}>
       <div className="day-sheet">
         <div className="cash-actions">
           <button aria-label="전날" disabled={detailDate <= gridStart} onClick={() => openDate(shiftDate(detailDate,-1))}><ChevronLeft /></button>
@@ -185,7 +186,13 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
         {data.data && <><h3>실제 은행거래</h3><DayTransactions key={detailDate} date={detailDate} account={account} track={track} accounts={accounts} /></>}
       </div>
     </CashDialog>}
-    {editor && <CashDialog title={editor === "new" ? view === "bills" ? "카드 청구액 등록" : "입출금 계획 등록" : "계획 상세·수정"} onClose={() => setEditor(null)}><PlanEditor plan={editor === "new" ? null : editor} bill={view === "bills" || (editor !== "new" && !!editor.card_issuer)} date={view === "calendar" || view === "overview" ? selected : `${month}-15`} accounts={accounts} onSaved={saved} /></CashDialog>}
+    {editor === "new" && <CashDialog title={view === "bills" ? "카드 청구액 등록" : "입출금 계획 등록"} onClose={()=>setEditor(null)}>
+      <PlanEditor plan={null} bill={view==="bills"} date={calendarView ? selected : month+"-15"} accounts={accounts} onSaved={saved}/>
+    </CashDialog>}
+    {editor && editor !== "new" && <CashDialog title="입출금 상세" onClose={()=>setEditor(null)}>
+      <CashPlanDetail key={editor.id} plan={editor} accounts={accounts} onSaved={saved}
+        onBack={detailDate ? ()=>setEditor(null) : undefined} backLabel="날짜 상세"/>
+    </CashDialog>}
   </div>;
 }
 

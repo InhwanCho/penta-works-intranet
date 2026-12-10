@@ -1,6 +1,6 @@
 "use client";
 import { SearchField } from "./search-field";
-import { ChevronDown, CircleHelp } from "lucide-react";
+import { CircleHelp } from "lucide-react";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { MatchRuleEditor } from "./match-rule-editor";
 import { useEffect, useRef, useState } from "react";
@@ -56,7 +56,7 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusIn
   const [customReason, setCustomReason] = useState(() => reviewReasons.includes(plan.review_note ?? "") ? "" : plan.review_note ?? "");
   const note = reason === "기타" ? customReason.trim() : reason;
   const [showAll, setShowAll] = useState(false);
-  const [advanced, setAdvanced] = useState(false);
+
   const [searchInput, setSearch] = useState("");
   const search=useDebouncedValue(searchInput);
   const [busy, setBusy] = useState(false);
@@ -71,11 +71,11 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusIn
   const remaining = Number(current.remaining);
   const matchesAmount = (candidate: Candidate) =>
     !candidate.reversal && remaining > 0 && Number(candidate.available) === remaining;
-  const keyword = search.trim().toLowerCase();
-  const hasRecommendations = candidates.some(c => c.recommended);
+  const keyword = showAll ? search.trim().toLowerCase() : "";
+
   const shownCandidates = candidates
-    .filter(c => showAll || keyword || !hasRecommendations || c.recommended || matchesAmount(c) || selection[c.id] !== undefined)
-    .filter(c => `${c.description} ${c.counterparty_text}`.toLowerCase().includes(keyword))
+    .filter(c => showAll || c.recommended || selection[c.id] !== undefined)
+    .filter(c => `${c.description} ${c.counterparty_text}`.toLowerCase().includes(keyword) || selection[c.id] !== undefined)
     .sort((a, b) => Number(matchesAmount(b)) - Number(matchesAmount(a)));
   const net = Number(current.settled) + selected.reduce((sum, [id, value]) => sum + (candidates.find(c => c.id === Number(id))?.reversal ? -value : value), 0);
   const within = withinCashTolerance(Number(current.amount), net);
@@ -90,8 +90,16 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusIn
     void action(`${path}/review`, { version: current.version, complete, note, items: selected.map(([id, amount]) => ({ transactionId: Number(id), amount, requestKey: crypto.randomUUID() })) }, "연결 내역을 저장했습니다. 계획은 확인 대기로 남습니다.", "POST", complete ? onCompleted : undefined);
   }
   const transactionSelection = <>
-    {!current.execution_confirmed && <label>거래 검색<SearchField aria-label="거래 검색" placeholder="적요 또는 입금자 검색" value={searchInput} onValueChange={setSearch} /></label>}
-    {!current.execution_confirmed && shownCandidates.length > 0 && <p className="review-selection-guide">{selected.length ? `${selected.length}건 선택됨 · 아래 거래가 맞으면 확인 완료를 눌러주세요.` : "거래를 선택해주세요."}</p>}
+    {!current.execution_confirmed && <div className="cash-actions">
+      <button type="button" aria-pressed={!showAll} onClick={()=>{setShowAll(false);setSearch("");}}>추천 거래</button>
+      <button type="button" aria-pressed={showAll} onClick={()=>setShowAll(true)}>전체 거래 찾기</button>
+    </div>}
+    {showAll && !current.execution_confirmed && <div className="cash-list-filters">
+      <label>시작일<input type="date" value={from} onChange={e=>{setFrom(e.target.value);setSelection({});setSearch("");}}/></label>
+      <label>종료일<input type="date" value={to} onChange={e=>{setTo(e.target.value);setSelection({});setSearch("");}}/></label>
+      {valid && candidates.length > 0 && <label>거래 검색<SearchField aria-label="거래 검색" placeholder="적요 또는 입금자" value={searchInput} onValueChange={setSearch}/></label>}
+    </div>}
+    {!current.execution_confirmed && shownCandidates.length > 0 && <p className="review-selection-guide">{selected.length ? `${selected.length}건 선택됨 · 아래 거래가 맞으면 확인 완료를 눌러주세요.` : "한 건 이상 선택하세요. 여러 건을 선택하면 금액이 합산됩니다."}</p>}
     {!valid && <p role="alert">조회 기간은 200일 이내로 선택해주세요.</p>}{data.isLoading && <AccountingLoader label="은행거래 자동 탐색 중" />}{data.isError && <p role="alert" className="cash-error">{data.error.message}</p>}
     {!current.execution_confirmed && shownCandidates.length > 0 &&
       <div className="cash-table-scroll review-match-scroll" tabIndex={0} role="region" aria-label="연결 가능한 은행거래">
@@ -110,7 +118,7 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusIn
               <td>{minute(c.trans_at)}</td>
               <td><strong>{description}</strong><small>{c.account_name}</small></td>
               <td className="number">{money(c.available)}
-                {selected && (advanced || selection[c.id] !== Number(c.available)) && <label className="review-match-allocation">
+                {selected && <label className="review-match-allocation">
                   반영 금액<input aria-label={`${description} 반영 금액`} type="number" min={1} max={Number(c.available)} step={1} value={selection[c.id]} onChange={e => setSelection(previous => ({ ...previous, [c.id]: Number(e.target.value) }))} disabled={busy} />
                 </label>}
               </td>
@@ -122,20 +130,15 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusIn
     }
     {!current.execution_confirmed && valid && data.isSuccess && !data.isFetching && shownCandidates.length === 0 &&
       <div className="review-match-empty" role="status">
-        <strong>{search.trim() ? "검색 조건에 맞는 거래가 없습니다." : showAll ? "연결할 거래가 없습니다." : "조건에 맞는 추천 거래가 없습니다."}</strong>
-        {!search.trim() && <p>{showAll ? "조회 기간을 확인해주세요." : "다른 거래 찾기에서 기간을 변경하거나 추천 외 거래를 조회하세요."}</p>}
+        <strong>{keyword ? "검색 조건에 맞는 거래가 없습니다." : showAll ? "연결할 거래가 없습니다." : "조건에 맞는 추천 거래가 없습니다."}</strong>
+        {!keyword && <p>{showAll ? "조회 기간을 확인해주세요." : "전체 거래 찾기에서 기간을 지정해 거래를 선택하세요."}</p>}
       </div>}
   </>;
   const executionSubmit = <>
-    <div className="cash-match-submit"><span>반영 후 실제 집행 <b>{money(net)}</b>{within && " · 정상 금액 범위"}</span>{current.execution_confirmed ? <div className="execution-action-group"><button type="button" disabled={busy || data.isFetching} onClick={() => confirm(false)}>완료 취소 · 다시 확인</button><ActionHelp label="완료 취소 도움말">연결된 거래와 반영 금액을 유지하고 완료 상태를 해제합니다. 추가 거래나 반환을 반영한 뒤 다시 완료할 수 있습니다.</ActionHelp></div> : <>{advanced && <button type="button" disabled={busy || data.isFetching || !data.data || !validSelection || !valid} onClick={() => confirm(false)}>일부 집행 / 반환 저장</button>}<button type="button" className="cash-create" disabled={busy || data.isFetching || !data.data || !valid || !validSelection || net <= 0 || (needsReason && !note.trim())} onClick={() => confirm(true)}>입출금 확인 완료</button></>}</div>
+    <div className="cash-match-submit"><span>선택 후 연결 금액 <b>{money(net)}</b>{within && " · 정상 금액 범위"}</span>{current.execution_confirmed ? <div className="execution-action-group"><button type="button" disabled={busy || data.isFetching} onClick={() => confirm(false)}>완료 해제</button><ActionHelp label="완료 취소 도움말">연결된 거래와 반영 금액을 유지하고 완료 상태를 해제합니다. 추가 거래나 반환을 반영한 뒤 다시 완료할 수 있습니다.</ActionHelp></div> : <>{selected.length > 0 && <button type="button" disabled={busy || data.isFetching || !data.data || !validSelection || !valid} onClick={() => confirm(false)}>선택 금액만 연결</button>}<button type="button" className="cash-create" disabled={busy || data.isFetching || !data.data || !valid || !validSelection || net <= 0 || (needsReason && !note.trim())} onClick={() => confirm(true)}>{current.direction==="IN"?"입금":"출금"} 확인 완료</button></>}</div>
   </>;
   return <form className="cash-match" aria-busy={busy} onSubmit={e => e.preventDefault()}>
-    <div className="cash-match-summary"><strong>{current.title} ({Number(current.amount) ? money(current.amount) : "금액 미정"})</strong><span>예정일 {current.planned_date} · {planStatus(current)} · 실제 집행 {money(current.settled)}</span></div>
-    {!advanced && transactionSelection}
-
-
-
-
+    {transactionSelection}
     {!!data.data?.allocations.length && <section><h3>연결된 실제 거래</h3>{data.data.allocations.map(a => <div className="cash-allocation" key={a.id}><span>{Number(a.allocated_amount) < 0 ? "반환 · " : ""}{a.description || "은행거래"}<small>{a.account_name} · {minute(a.settled_at)}</small></span><strong>{money(a.allocated_amount)}</strong><div className="execution-action-group"><button type="button" className="execution-unlink" disabled={busy || data.isFetching} onClick={() => { if (window.confirm("이 거래의 연결과 반영 금액을 취소하고 계획을 다시 확인할까요?")) void action(`${path}/allocations/${a.id}/void`, {}, "연결을 해제했습니다. 다시 확인해주세요."); }}>이 거래 연결 취소</button><ActionHelp label="거래 연결 취소 도움말">이 은행거래와 계획의 연결을 끊고, 해당 반영 금액을 계획에서 제외합니다. 계획은 재확인 상태가 됩니다.</ActionHelp></div></div>)}</section>}
     {!current.execution_confirmed && needsReason && <fieldset className="execution-reasons" disabled={busy}>
       <legend>확인 사유</legend>
@@ -147,12 +150,7 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusIn
       </div>
       {reason === "기타" && <label className="execution-note">기타 사유<textarea maxLength={1000} value={customReason} onChange={event => setCustomReason(event.target.value)} placeholder="확인 사유를 입력해주세요." /></label>}
     </fieldset>}
-    {!advanced && executionSubmit}
-    {!current.execution_confirmed && <details className="review-disclosure review-find-more"><summary><span><strong>다른 거래 찾기</strong><small>조회 기간 변경</small></span><span className="review-disclosure-chevron" aria-hidden><ChevronDown /></span></summary><div className="review-disclosure-body"><p className="review-section-hint">거래 선택 목록에 적용됩니다. 자동 식별 규칙은 변경되지 않습니다.</p>    <div className="cash-list-filters"><label>시작일<input type="date" value={from} onChange={e => { setFrom(e.target.value); setSelection({}); }} /></label><label>종료일<input type="date" value={to} onChange={e => { setTo(e.target.value); setSelection({}); }} /></label></div><button type="button" onClick={() => setShowAll(true)}>추천 외 거래도 모두 보기</button></div></details>}
-    {!current.execution_confirmed && <details className="review-disclosure review-special" open={advanced} onToggle={e => setAdvanced(e.currentTarget.open)}><summary><span><strong>분할·합산·반환 처리하기</strong><small>{advanced ? "거래별 반영 금액 입력 중" : "일부 금액 반영·여러 거래 연결"}</small></span><span className="review-disclosure-chevron" aria-hidden><ChevronDown /></span></summary><div className="review-disclosure-body"><div className="review-special-guide"><div><strong>분할</strong><p>거래를 선택하고 이 계획에 해당하는 금액만 입력하세요.</p></div><div><strong>합산</strong><p>여러 거래를 선택하면 반영 금액이 합산됩니다.</p></div><div><strong>반환</strong><p>반환·취소 방향 거래를 선택하면 집행 금액에서 차감됩니다.</p></div></div>{advanced && <>{transactionSelection}{executionSubmit}</>}</div></details>}
-
-
-
+    {executionSubmit}
     {data.data && <MatchRuleEditor key={current.id} plan={current} effectiveKeywords={data.data.effectiveKeywords ?? []} disabled={busy || data.isFetching} onSave={(keywords,days)=>action(`${path}/match-rule`,{version:current.version,keywords,days},"식별 규칙을 저장했습니다.","PUT")} />}
     {current.execution_confirmed && <p>추가 거래나 반환을 연결하려면 먼저 완료를 해제하세요.</p>}{needsReason && <p className="cash-muted">정상 범위 밖이어도 사유를 남기고 완료할 수 있습니다.</p>}{!validSelection && <p className="cash-error">반영 금액은 각 거래의 미연결 금액 이내 정수로 입력해주세요.</p>}{error && <p role="alert" className="cash-error">{error}</p>}{notice && <p role="status" className="cash-notice">{notice}</p>}
   </form>;

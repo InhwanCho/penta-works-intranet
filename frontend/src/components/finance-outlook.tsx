@@ -5,7 +5,7 @@ import { cashMoney as money, monthBounds, seoulToday, shiftDate, shiftMonth, typ
 import { useApiQuery } from "@/lib/use-api-query";
 import { AccountingLoader } from "./loading-indicator";
 import { CashDialog } from "./cash-dialog";
-import { PlanEditor } from "./cash-workspace";
+import { CashPlanDetail } from "./cash-plan-detail";
 
 export type ForecastData = { accounts: CashAccount[]; plans: (CashPlan | UndatedPlan)[] };
 type Movement = { date:string; account:number; amount:number; title:string };
@@ -99,6 +99,6 @@ export function Forecast() {
       </tbody></table>
     </details>
     <details><summary>일별 예상 잔액</summary><table className="cash-table"><thead><tr><th>날짜</th>{series.map(s=><th key={s.name}>{s.name}</th>)}</tr></thead><tbody>{days.map((date,i)=><tr key={date}><td>{date}</td>{series.map(s=><td key={s.name} style={{color:s.values[i]<s.floor?"var(--danger)":undefined}}>{money(s.values[i])}</td>)}</tr>)}</tbody></table></details>
-    {editor&&<CashDialog title="실제 계획 수정" onClose={()=>setEditor(null)}><PlanEditor plan={editor} bill={!!editor.card_issuer} date={today} accounts={accounts} onSaved={()=>setEditor(null)}/></CashDialog>}
+    {editor&&<CashDialog title="입출금 상세" onClose={()=>setEditor(null)}><CashPlanDetail initialTab="info" plan={editor} accounts={accounts} onSaved={()=>setEditor(null)}/></CashDialog>}
   </div>;
 }

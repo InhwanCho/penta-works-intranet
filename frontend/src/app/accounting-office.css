@@ -1013,12 +1013,12 @@ html[data-theme="dark"] .cash-calendar-totals>div:nth-child(even) dd { color:#e6
 html.large-text .accounting-office .cash-calendar-balance strong { font-size:15px; }
 html.large-text .accounting-office .cash-calendar-totals dd { font-size:1.2em; }
 
-.office-frame dialog.cash-dialog:has(.day-sheet) {
+.office-frame dialog.cash-dialog:has(.day-sheet,.plan-detail-sheet) {
   position:fixed; inset:0 0 0 auto; margin:0; width:min(740px,100vw);
   height:100dvh; max-height:100dvh; border:0; border-left:1px solid var(--overlay-edge);
   border-radius:0; box-shadow:var(--overlay-shadow); overscroll-behavior:contain;
 }
-.cash-dialog:has(.day-sheet) .cash-dialog-body { padding:0; }
+.cash-dialog:has(.day-sheet,.plan-detail-sheet) .cash-dialog-body { padding:0; }
 .day-sheet { padding:16px clamp(14px,4vw,24px) 32px; font-variant-numeric:tabular-nums; }
 .day-sheet .cash-create { margin-left:auto; }
 .day-sheet h3 { margin:24px 0 8px; padding:10px 12px; background:var(--cash-soft); font-size:1em; }
@@ -1045,7 +1045,7 @@ html[data-theme="dark"] .day-sheet [data-flow="OUT"] { color:#e6ac87; }
 .day-sheet .cash-day-actual { padding:0 4px; overflow-wrap:anywhere; }
 .day-sheet .cash-day-actual strong { flex-shrink:0; }
 @media(prefers-reduced-motion:no-preference) {
-  .cash-dialog[open]:has(.day-sheet) { animation:day-sheet-enter .17s ease-out; }
+  .cash-dialog[open]:has(.day-sheet,.plan-detail-sheet) { animation:day-sheet-enter .17s ease-out; }
 }
 @keyframes day-sheet-enter { from { transform:translateX(100%); } }
 
@@ -1129,3 +1129,11 @@ html[data-theme="dark"] .day-plan-table .day-plan-done { background:color-mix(in
 .balance-readout button[aria-pressed=false] {opacity:.55;text-decoration:line-through}
 .balance-chart .cash-muted {margin:4px 0}
 .cash-dialog .review-batch-table td.batch-comparison { white-space:nowrap; text-align:start; }
+.plan-detail-sheet {padding:18px clamp(14px,4vw,24px) 32px; font-variant-numeric:tabular-nums;}
+.plan-detail-sheet > h3 {margin:12px 0 4px;font-size:1.35em}
+.plan-detail-sheet > p {margin:0;color:var(--muted)}
+.plan-detail-sheet dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px;background:var(--cash-soft);padding:14px}
+.plan-detail-sheet dt {color:var(--muted);font-size:.9em}
+.plan-detail-sheet dd {margin:4px 0 0;font-weight:650}
+.plan-detail-tabs {display:flex;gap:6px;border-bottom:1px solid var(--line);padding-bottom:10px;margin:14px 0}
+html[data-theme] .cash-dialog .plan-detail-sheet button[aria-pressed=true] {color:var(--ink);background:var(--cash-selected);border-color:var(--cash-border)}

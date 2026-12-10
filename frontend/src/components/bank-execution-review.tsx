@@ -1,4 +1,5 @@
 "use client";
+import { CashPlanDetail } from "./cash-plan-detail";
 import { SearchField } from "./search-field";
 import { useId, useState } from "react";
 import Link from "next/link";
@@ -7,7 +8,6 @@ import { useApiQuery } from "@/lib/use-api-query";
 import { api } from "@/lib/api";
 import { cashMoney as money, shiftDate, planStatus, hasPendingAmount, matchesPlanAmount, type CashPlan } from "@/lib/cash-planning";
 import { connectionReason, minute } from "@/lib/accounting-format";
-import { ExecutionEditor } from "./execution-editor";
 import { AccountingLoader } from "./loading-indicator";
 import { TableColumnFilter, emptyColumnFilter } from "./table-column-filter";
 
@@ -50,7 +50,8 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
     try { await api(path, { method: "POST", body: JSON.stringify({ confirmed, note: confirmed ? reviewNote : bank.review_note, version: bank.review_version, amount: Number(bank.deposit_amount) + Number(bank.withdraw_amount), receiptParty: confirmed && receiptParty ? receiptParty : null, ...(confirmed && invoiceId ? { invoiceId: Number(invoiceId) } : {}) }) }); if (!confirmed) { setInvoiceId(""); setReceiptParty(""); setNoteOverride(null); } await data.refetch(); }
     catch(e) { setError(e instanceof Error ? e.message : "저장하지 못했습니다."); } finally { setBusy(false); }
   }
-  if (selected && bank) return <><button type="button" className="bank-execution-back" onClick={e => { if (!e.currentTarget.parentElement?.querySelector('form[aria-busy="true"]')) setSelected(null); }}>← 거래의 계획 목록으로</button><ExecutionEditor key={selected.id} plan={selected} initialTransaction={bank} onCompleted={onCompleted} /></>;
+  if (selected && bank) return <CashPlanDetail key={selected.id} plan={selected} transaction={bank}
+    initialTab="confirm" focusTransactionDate onBack={()=>setSelected(null)} backLabel="거래의 계획 목록" onSaved={onCompleted}/>;
   const shownPlans = data.data?.plans.filter(p =>
     `${p.title} ${p.counterparty_name}`.includes(search) &&
     (!plannedDate.from || p.planned_date >= plannedDate.from) &&

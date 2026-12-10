@@ -32,7 +32,7 @@ export function MatchRuleEditor({ plan, effectiveKeywords, disabled, onSave }: {
 
   return <section className="match-rule-panel">
     <button type="button" className="match-rule-toggle" aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(!expanded)}>
-      <span>현재 자동 식별 규칙</span><ChevronDown size={16} aria-hidden />
+      <span>자동 추천 설정</span><ChevronDown size={16} aria-hidden />
     </button>
     <div id={panelId} className="match-rule-content" inert={!expanded}>
       <div className="match-rule-clip"><div className="match-rule-padding">

@@ -6,7 +6,7 @@ import {useApiQuery} from "@/lib/use-api-query";
 import {cashMoney as money,seoulToday} from "@/lib/cash-planning";
 import type {ForecastData} from "./finance-outlook";
 import {CashDialog} from "./cash-dialog";
-import {PlanEditor} from "./cash-workspace";
+import { CashPlanDetail } from "./cash-plan-detail";
 import {AccountingLoader} from "./loading-indicator";
 
 type Entry={date:string;counterparty:string;kind:string;description:string;amount:number};
@@ -70,7 +70,7 @@ export function PartyBalances(){
       <tr key={g.party+g.direction}><td>{g.direction==="IN"?"수금":"지급"}</td><td><button onClick={()=>{setSelected(g);setMemo(note(g));setMessage("");}}>{g.party}</button></td>
       <td className="number">{money(g.amount)}</td><td>{g.since?Math.round((Date.parse(today)-Date.parse(g.since))/86400000)+"일":"—"}</td><td>{g.last||"—"}</td>
       <td>{related(g).find(p=>p.planned_date&&p.planned_date>=today)?.planned_date||"미정"}</td><td>{note(g)}</td></tr>)}</tbody></table></div>
-    {selected&&<CashDialog title={selected.party} onClose={()=>setSelected(null)}>
+    {selected&&!edit&&<CashDialog title={selected.party} onClose={()=>setSelected(null)}>
       <div className="day-sheet"><h2>{selected.direction==="IN"?"수금":"지급"} 잔액 {money(selected.amount)}</h2>
       <h3>관련 입출금 계획</h3>
       {related(selected).map(p=><p key={p.id}><button onClick={()=>setEdit(p.id)}>{p.planned_date||"미정"} · {p.title} · {money(p.remaining)}</button></p>)}
@@ -81,7 +81,7 @@ export function PartyBalances(){
       <table className="cash-table"><thead><tr><th>일자</th><th>구분</th><th>적요</th><th className="number">금액</th></tr></thead><tbody>
       {[...selected.entries].reverse().map((r,i)=><tr key={i}><td>{r.date}</td><td>{labels[r.kind]}</td><td>{r.description}</td><td className="number">{money(r.amount)}</td></tr>)}</tbody></table></div>
     </CashDialog>}
-    {plan&&<CashDialog title="계획 수정" onClose={()=>setEdit(null)}><PlanEditor plan={plan} bill={!!plan.card_issuer} accounts={accounts} date={today} onSaved={()=>setEdit(null)}/></CashDialog>}
+    {plan&&<CashDialog title="입출금 상세" onClose={()=>setEdit(null)}><CashPlanDetail initialTab="info" plan={plan} accounts={accounts} onSaved={()=>setEdit(null)}/></CashDialog>}
     {selected&&edit==="new"&&<CashDialog title="원장 잔액 정산 계획" onClose={()=>setEdit(null)}>
       <form className="cash-form" onSubmit={async e=>{
         e.preventDefault();if(busy)return;
