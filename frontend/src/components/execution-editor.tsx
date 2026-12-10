@@ -149,7 +149,9 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusIn
       </div>}
   </>;
   const executionSubmit = <>
-    <div className="cash-match-submit"><span>선택 후 연결 금액 <b>{money(net)}</b>{within && " · 정상 금액 범위"}</span>{current.execution_confirmed ? <div className="execution-action-group"><button type="button" disabled={busy || data.isFetching} onClick={() => confirm(false)}>완료 해제</button><ActionHelp label="완료 취소 도움말">연결된 거래와 반영 금액을 유지하고 완료 상태를 해제합니다. 추가 거래나 반환을 반영한 뒤 다시 완료할 수 있습니다.</ActionHelp></div> : <>{selected.length > 0 && <button type="button" disabled={busy || data.isFetching || !data.data || !validSelection || !valid} onClick={() => confirm(false)}>선택 금액만 연결</button>}<button type="button" className="cash-create" disabled={busy || data.isFetching || !data.data || !valid || !validSelection || net <= 0 || (needsReason && !note.trim())} onClick={() => confirm(true)}>{current.direction==="IN"?"입금":"출금"} 확인 완료</button></>}</div>
+    <div className="cash-match-submit"><span>선택 후 연결 금액 <b>{money(net)}</b>{within && " · 정상 금액 범위"}</span>{current.execution_confirmed ? <div className="execution-action-group"><button type="button" disabled={busy || data.isFetching} onClick={() => confirm(false)}>완료 해제</button><ActionHelp label="완료 취소 도움말">연결된 거래와 반영 금액을 유지하고 완료 상태를 해제합니다. 추가 거래나 반환을 반영한 뒤 다시 완료할 수 있습니다.</ActionHelp></div> : <>{selected.length > 0 && <div className="execution-action-group"><button type="button" disabled={busy || data.isFetching || !data.data || !validSelection || !valid} onClick={() => confirm(false)}>선택 금액만 연결</button>
+      <ActionHelp label="선택 금액만 연결 도움말">일부만 입금되거나 출금됐을 때 사용하세요. 선택한 금액을 연결하고 계획은 확인 대기로 둡니다. 나머지 거래까지 연결한 뒤 확인 완료를 누르세요.</ActionHelp>
+    </div>}<button type="button" className="cash-create" disabled={busy || data.isFetching || !data.data || !valid || !validSelection || net <= 0 || (needsReason && !note.trim())} onClick={() => confirm(true)}>{current.direction==="IN"?"입금":"출금"} 확인 완료</button></>}</div>
   </>;
   return <form className="cash-match" aria-busy={busy} onSubmit={e => e.preventDefault()}>
     {transactionSelection}
