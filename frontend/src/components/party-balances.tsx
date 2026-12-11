@@ -49,7 +49,7 @@ export function PartyBalances(){
   const [busy,setBusy]=useState(false);
   const [requestKey,setRequestKey]=useState("");
   if(ledger.isError||forecast.isError)return <p role="alert">{ledger.error?.message||forecast.error?.message}</p>;
-  if(!ledger.data||!forecast.data)return <AccountingLoader/>;
+  if(!ledger.data||!forecast.data)return <div className="section-loader"><AccountingLoader label="미수금·미지급금 불러오는 중"/></div>;
   const {plans,accounts}=forecast.data;
   const groups=summarize(ledger.data.rows).filter(g=>keyOf(g.party).includes(keyOf(search)));
   const related=(g:Balance)=>plans.filter(p=>p.direction===g.direction&&(keyOf(p.counterparty_name)===keyOf(g.party)||keyOf(p.title).includes(keyOf(g.party))));
