@@ -1153,3 +1153,18 @@ html[data-theme] .office-frame .cash-dialog .allocation-cell .allocation-change 
 }
 .allocation-edit {display:grid;justify-items:end;gap:4px;margin-top:4px;font-size:.9em;color:var(--muted)}
 .allocation-edit input {width:14ch;font-variant-numeric:tabular-nums}
+.forecast-summary {margin-block:24px;font-variant-numeric:tabular-nums}
+.forecast-summary table {width:100%;border-collapse:collapse;white-space:nowrap}
+.forecast-summary :is(th,td) {padding:12px;border-bottom:1px solid var(--line)}
+.forecast-summary thead {background:var(--cash-soft);color:var(--muted)}
+.forecast-summary small,.forecast-page .balance-readout strong small {display:block;color:var(--muted);font-size:.85em;font-weight:400}
+.forecast-summary tr[data-total=true] {background:var(--cash-soft);font-weight:650}
+.forecast-summary .forecast-negative {color:var(--danger);font-weight:700}
+html[data-theme] .office-frame .forecast-summary tr>:nth-child(n+3) {text-align:right!important}
+.forecast-page .balance-readout {padding:12px 0;border-top:1px solid var(--line);gap:12px 24px}
+.forecast-page .balance-readout button {display:grid;gap:4px;justify-items:start;font-size:inherit}
+.forecast-page .balance-readout button span {display:flex;align-items:center;gap:6px;color:var(--muted)}
+html.large-text .office-frame .forecast-page {font-size:20px}
+html.large-text .office-frame .forecast-page :is(label,select,input,button,th,td,summary,.cash-muted) {font-size:20px}
+html.large-text .office-frame .forecast-page h2 {font-size:25px}
+html.large-text .office-frame .forecast-page .balance-chart svg {font-size:18px}

@@ -17,9 +17,6 @@ export function Forecast() {
   const limit = shiftDate(shiftMonth(month,12)+"-01",-1);
   const [end,setEnd] = useState(monthBounds(month).to);
   const [bank,setBank] = useState("");
-  const [income,setIncome] = useState("all");
-  const [delay,setDelay] = useState(0);
-  const [minimum,setMinimum] = useState(0);
   const [include,setInclude] = useState(true);
   const [dates,setDates] = useState<Record<number,string>>({});
   const [extra,setExtra] = useState<Movement[][]>([]);
@@ -31,11 +28,10 @@ export function Forecast() {
   const events:Movement[]=extra.flat();
   const adjustable=plans.filter(p=>uncertain(p)||!p.planned_date||p.planned_date<today||p.planned_date<=end);
   for(const plan of adjustable) {
-    if(plan.direction==="IN" && (income==="none" || (income==="confirmed" && plan.certainty!=="CONFIRMED"))) continue;
     const date=dates[plan.id] ?? (uncertain(plan)&&!include ? "" : plan.planned_date);
     if(!date || date<today || !plan.account_id) continue;
     const incoming=plan.direction==="IN";
-    events.push({date:incoming?shiftDate(date,delay):date,account:plan.account_id,amount:Number(plan.remaining)*(incoming?1:-1),title:plan.title});
+    events.push({date,account:plan.account_id,amount:Number(plan.remaining)*(incoming?1:-1),title:plan.title});
   }
   const days=Array.from({length:Math.max(1,Math.min(366,1+(Date.parse(end||today)-Date.parse(today))/86400000))},(_,i)=>shiftDate(today,i));
   const series=visible.filter(a=>a.balance!=null).map(a=>{
@@ -43,38 +39,39 @@ export function Forecast() {
     const changes=new Map<string,number>();
     for(const e of events) if(e.account===a.id) changes.set(e.date,(changes.get(e.date)??0)+e.amount);
     const values=days.map(date=>balance+=changes.get(date)??0);
-    return {name:a.bank_name,values,color:accounts.indexOf(a)?"#568bdb":"#1a9c88",floor:minimum};
+    return {name:a.bank_name,values,color:accounts.indexOf(a)?"#568bdb":"#1a9c88"};
   });
-  if(series.length>1) series.push({name:"전체",color:"#a578c5",floor:minimum*series.length,values:days.map((_,i)=>series.reduce((n,s)=>n+s.values[i],0))});
+  if(series.length>1) series.push({name:"전체",color:"#a578c5",values:days.map((_,i)=>series.reduce((n,s)=>n+s.values[i],0))});
   const options=accounts.map(a=><option key={a.id} value={a.id}>{a.bank_name}</option>);
-  return <div className="cash-workspace accounting-office finance-review">
-    <header className="cash-page-heading"><h1>자금예측</h1><button onClick={()=>{setExtra([]);setDates({});setDelay(0);setInclude(true);setIncome("all");setMinimum(0);}}>가정 초기화</button></header>
+  return <div className="cash-workspace accounting-office finance-review forecast-page">
+    <header className="cash-page-heading"><h1>자금예측</h1><button onClick={()=>{setExtra([]);setDates({});setInclude(true);}}>가정 초기화</button></header>
     <div className="accounting-filter-bar">
       <label>예측 기간<select value={ [1,3,6,12].find(n=>monthBounds(shiftMonth(month,n-1)).to===end)??0} onChange={e=>setEnd(+e.target.value?monthBounds(shiftMonth(month,+e.target.value-1)).to:today)}>
         {[1,3,6,12].map(n=><option key={n} value={n}>{n}개월</option>)}<option value={0}>직접 지정</option></select></label>
       <label>종료일<input type="date" min={today} max={limit} value={end} onChange={e=>setEnd(e.target.value>=today&&e.target.value<=limit?e.target.value:today)}/></label>
       <label>계좌<select value={bank} onChange={e=>setBank(e.target.value)}><option value="">전체</option>{options}</select></label>
     </div>
-    <div className="forecast-settings">
-      <label>예측에 포함할 입금<select value={income} onChange={e=>setIncome(e.target.value)}>
-        <option value="all">확정 + 예상 입금</option><option value="confirmed">확정 입금만</option><option value="none">입금 계획 제외</option></select>
-        <small>{income==="all"?"예상 금액까지 모두 들어온다고 봅니다.":income==="confirmed"?"금액이 확정된 입금 계획만 더합니다.":"입금 계획을 빼고 지출을 감당할 수 있는지 봅니다."}</small></label>
-      <label>입금이 늦어지는 기간(일)<input type="number" min="0" max="365" disabled={income==="none"} value={delay||""} placeholder="0" onChange={e=>setDelay(Math.min(365,Math.max(0,Math.floor(+e.target.value))))}/>
-        <small>{income==="none"?"입금 계획을 제외해 지연이 적용되지 않습니다.":delay?("예정일보다 "+delay+"일 늦게 입금됩니다. 예시 "+today.slice(5)+" → "+shiftDate(today,delay).slice(5)):"0일이면 예정일에 입금됩니다. 출금일은 그대로입니다."}</small></label>
-      <label>각 계좌에 남겨둘 금액(원)<input inputMode="numeric" placeholder="0" value={minimum?minimum.toLocaleString("ko-KR"):""} onChange={e=>setMinimum(Number(e.target.value.replace(/[^0-9]/g,"").slice(0,14)))}/>
-        <small>{minimum?("각 계좌 잔액이 "+money(minimum)+" 미만이면 부족으로 표시합니다."):"0원이면 마이너스 잔액만 경고합니다."}</small></label>
-    </div>
     <label><input type="checkbox" checked={include} onChange={e=>setInclude(e.target.checked)}/> 일정이 불확실한 일회성 계획도 예정일에 반영</label>
     <p className="cash-muted">오늘부터 일별 마감 잔액 기준 · 지난 계획과 날짜 미정 건은 아래에서 가상 날짜를 지정하면 반영됩니다.</p>
     {visible.filter(a=>a.balance==null).map(a=><p key={a.id}>{a.bank_name} 잔액 미확인</p>)}
-    <div className="cash-outlook-grid">{series.map(s=>{
-      const min=Math.min(...s.values), first=s.values.findIndex(v=>v<s.floor);
-      return <article key={s.name} data-shortage={first>=0} style={{borderLeftColor:s.color}}>
-        <h3>{s.name} · 종료일 잔액 {money(s.values.at(-1))}</h3>
-        <p>최저 {days[s.values.indexOf(min)]} · {money(min)}</p>
-        {first>=0?<strong>{days[first]} 첫 부족 · 최대 {money(s.floor-min)} 필요</strong>:"최소 잔액 충족"}
-      </article>;
-    })}</div>
+    {series.length > 0 && <section className="forecast-summary">
+      <h2>은행별 자금 전망</h2>
+      <div className="cash-table-scroll"><table><thead><tr>
+        <th scope="col">계좌</th><th scope="col">첫 부족일</th><th scope="col">최대 부족액</th>
+        <th scope="col">최저 예상 잔액</th><th scope="col">종료일 잔액</th>
+      </tr></thead><tbody>{series.map(line=>{
+        const lowest=Math.min(...line.values);
+        const first=line.values.findIndex(value=>value<0);
+        const closing=line.values[line.values.length-1];
+        return <tr key={line.name} data-total={line.name==="전체"}>
+          <th scope="row">{line.name}</th>
+          <td>{first<0 ? "부족 없음" : days[first]}</td>
+          <td className={first<0 ? "" : "forecast-negative"}>{money(Math.max(0,-lowest))}</td>
+          <td>{money(lowest)}<small>{days[line.values.indexOf(lowest)]}</small></td>
+          <td className={closing<0 ? "forecast-negative" : ""}>{money(closing)}</td>
+        </tr>;
+      })}</tbody></table></div>
+    </section>}
     <BalanceChart key={bank+end} days={days} series={series}/>
     <h2>가상 입출금 · 계좌 이체</h2>
     <form className="accounting-filter-bar" onSubmit={e=>{
@@ -98,7 +95,7 @@ export function Forecast() {
       {adjustable.filter(p=>!bank||String(p.account_id)===bank).map(p=><tr key={p.id}><td>{p.planned_date||"미정"}</td><td>{p.title} · {p.account_name||"계좌 지정 필요"}</td><td>{p.direction==="IN"?"입금":"출금"} {money(p.remaining)}</td><td><input aria-label={p.title+" 가상 날짜"} type="date" min={today} max={end} value={dates[p.id]??""} onChange={e=>setDates({...dates,[p.id]:e.target.value})}/></td><td><button onClick={()=>setEditor(p)}>수정</button></td></tr>)}
       </tbody></table>
     </details>
-    <details><summary>일별 예상 잔액</summary><table className="cash-table"><thead><tr><th>날짜</th>{series.map(s=><th key={s.name}>{s.name}</th>)}</tr></thead><tbody>{days.map((date,i)=><tr key={date}><td>{date}</td>{series.map(s=><td key={s.name} style={{color:s.values[i]<s.floor?"var(--danger)":undefined}}>{money(s.values[i])}</td>)}</tr>)}</tbody></table></details>
+    <details><summary>일별 예상 잔액</summary><table className="cash-table"><thead><tr><th>날짜</th>{series.map(s=><th key={s.name}>{s.name}</th>)}</tr></thead><tbody>{days.map((date,i)=><tr key={date}><td>{date}</td>{series.map(s=><td key={s.name} style={{color:s.values[i]<0?"var(--danger)":undefined}}>{money(s.values[i])}</td>)}</tr>)}</tbody></table></details>
     {editor&&<CashDialog title="입출금 상세" onClose={()=>setEditor(null)}><CashPlanDetail initialTab="info" plan={editor} accounts={accounts} onSaved={()=>setEditor(null)}/></CashDialog>}
   </div>;
 }
