@@ -1,12 +1,13 @@
 import { ArrowLeftRight, ChartLine, Wrench, BookOpenText, CreditCard, Home, Landmark, Megaphone, NotebookTabs, ReceiptText, CalendarDays, WalletCards, type LucideIcon } from "lucide-react";
 
-export type OfficeSection = "home" | "notices" | "meetings" | "hospitals" | "workshop-repairs" | "work-logs" | "manuals" | "schedules" | "accounting";
+export type OfficeSection = "home" | "notices" | "meetings" | "hospitals" | "workshop-repairs" | "work-logs" | "research-notes" | "manuals" | "schedules" | "accounting";
 // List, detail and writing screens share the same labels, order and icons.
 export const officeNavigation: { id: OfficeSection; href: string; label: string; icon: LucideIcon }[] = [
   { id: "home", href: "/", label: "업무 홈", icon: Home },
   { id: "notices", href: "/notices", label: "공지사항", icon: Megaphone },
   { id: "meetings", href: "/meetings", label: "주간 회의록", icon: NotebookTabs },
   { id: "workshop-repairs", href: "/workshop-repairs", label: "수리 기록", icon: Wrench },
+  { id: "research-notes", href: "/research-notes", label: "연구노트", icon: NotebookTabs },
   { id: "manuals", href: "/manuals", label: "업무 매뉴얼", icon: BookOpenText },
   { id: "accounting", href: "/accounting", label: "회계", icon: WalletCards },
 ];

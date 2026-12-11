@@ -28,6 +28,7 @@ const RepairList = dynamic(() => import("@/components/repair-records").then(modu
 const ManagedRecords = dynamic(() => import("@/components/managed-records").then(module => module.ManagedRecords), { loading: () => <SectionLoader /> });
 
 const WorkshopRepairs = dynamic(() => import("@/components/workshop-repairs"), { loading: () => <SectionLoader /> });
+const ResearchNotes = dynamic(() => import("./research-notes"), { loading: () => <SectionLoader /> });
 const WorkLogs = dynamic(() => import("@/components/work-logs"), { loading: () => <SectionLoader /> });
 
 type Row = Record<string, string | number | boolean | null>;
@@ -39,6 +40,7 @@ type User = {
   position?: string;
 };
 type Section =
+  | "research-notes"
   | "work-logs"
   | "workshop-repairs"
   | "home"
@@ -101,7 +103,7 @@ export default function PortalPage() {
   const dataQuery = useApiQuery<Row | Row[]>(
     path,
     Boolean(me) &&
-      section !== "accounting" && section !== "work-logs" && section !== "workshop-repairs" &&
+      section !== "research-notes" && section !== "accounting" && section !== "work-logs" && section !== "workshop-repairs" &&
       (section !== "search" || Boolean(searchQuery)),
   );
   const rows = Array.isArray(dataQuery.data) ? dataQuery.data : [];
@@ -185,7 +187,7 @@ export default function PortalPage() {
     <div className="shell">
       <main className="workspace">
 
-        <section className={`content${["home", "notices", "meetings", "workshop-repairs", "manuals"].includes(section) ? " internal-office" : ""}`}>
+        <section className={`content${["home", "notices", "meetings", "workshop-repairs", "research-notes", "manuals"].includes(section) ? " internal-office" : ""}`}>
           {section !== "accounting" && section !== "workshop-repairs" && <div className="page-head">
             <div>
               <p>
@@ -195,7 +197,7 @@ export default function PortalPage() {
               </p>
               <h1>{title}</h1>
             </div>
-            {section !== "work-logs" && (
+            {section !== "work-logs" && section !== "research-notes" && (
               <div className="page-actions">
                 <button
                   onClick={() => void load()}
@@ -265,6 +267,8 @@ export default function PortalPage() {
             />
           ) : section === "workshop-repairs" ? (
             <WorkshopRepairs />
+          ) : section === "research-notes" ? (
+            <ResearchNotes author={me.name} />
           ) : section === "work-logs" ? (
             <WorkLogs />
           ) : loading ? (
@@ -320,6 +324,7 @@ function Dashboard({
         <button className="primary" onClick={() => onGo("meetings")}>
           <NotebookTabs /> 주간 회의록 보기
         </button>
+        <button onClick={() => onGo("research-notes")}>연구노트 보기</button>
       </div>
       <div className="stat-grid">
         {cards.map(([label, value, target, color]) => (
@@ -852,6 +857,7 @@ function sectionFromPath(pathname: string): Section {
   return segment &&
     [
       "workshop-repairs",
+      "research-notes",
       "work-logs",
       "notices",
       "meetings",
