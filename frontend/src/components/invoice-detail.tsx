@@ -1,3 +1,4 @@
+import { AccountingRecordTable } from "./accounting-record-table";
 import { Fragment } from "react";
 import { invoiceMoney, netUnitPriceText, invoiceDisplayStatus, invoiceStatusKey, invoiceStatusDetail, lineAmounts, type Invoice, type Party } from "../lib/tax-invoices";
 
@@ -63,7 +64,7 @@ export function InvoiceDetail({invoice, purchase = false, paymentStatus}: {invoi
       ["작성일자",doc.writeDate],["공급가액",invoiceMoney(invoice.supply_amount)],
       ["세액",invoiceMoney(invoice.tax_amount)],["합계금액",invoiceMoney(invoice.total_amount)],["비고",doc.remark],
     ].map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-    <div className="invoice-lines"><table><thead><tr>{["공급일자","품목","규격","수량","단가(원)","공급가액","세액","합계금액","비고"].map(label => <th key={label}>{label}</th>)}</tr></thead>
+    <div className="invoice-lines"><AccountingRecordTable primary={[0,1,7]}><thead><tr>{["공급일자","품목","규격","수량","단가(원)","공급가액","세액","합계금액","비고"].map(label => <th key={label}>{label}</th>)}</tr></thead>
       <tbody>{doc.items.map((item,i) => {
         const historical = invoice.historicalAmounts?.[i];
         const amount = historical ? {supply:BigInt(historical.supply),tax:BigInt(historical.tax)} : lineAmounts(item,doc.taxType);
@@ -74,7 +75,7 @@ export function InvoiceDetail({invoice, purchase = false, paymentStatus}: {invoi
           <td>{historical ? item.unitPrice || "—" : netUnitPriceText(item, amount.supply)}</td>
           <td>{supply.toLocaleString("ko-KR")}</td><td>{tax.toLocaleString("ko-KR")}</td>
           <td>{(supply + tax).toLocaleString("ko-KR")}</td><td>{item.note}</td></tr>;
-      })}</tbody></table></div>
+      })}</tbody></AccountingRecordTable></div>
     <div className="invoice-summary"><span>{purchase ? "매입 합계" : <>이 금액을 <b>{doc.purposeType === 1 ? "영수" : "청구"}</b>합니다.</>}</span><strong>합계금액 {invoiceMoney(invoice.total_amount)}</strong></div>
 
   </article>;

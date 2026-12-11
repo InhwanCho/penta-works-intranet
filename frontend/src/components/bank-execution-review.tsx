@@ -1,4 +1,5 @@
 "use client";
+import { AccountingRecordTable } from "./accounting-record-table";
 import { CashPlanDetail } from "./cash-plan-detail";
 import { SearchField } from "./search-field";
 import { useId, useState } from "react";
@@ -110,7 +111,7 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
       <div className="cash-list-filters"><label>계획 시작일<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label><label>계획 종료일<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label><label>계획 검색<SearchField placeholder="계획명, 거래처" value={search} onValueChange={setSearch} /></label></div>
       {!valid && <p role="alert">계획 검색 기간은 200일 이내로 선택해주세요.</p>}
       <div className="cash-table-scroll review-match-scroll" tabIndex={0} role="region" aria-label="연결 가능한 계획">
-        <table className="cash-table review-match-table">
+        <AccountingRecordTable primary={[0,1,2]} className="cash-table review-match-table">
           <thead><tr><th scope="col"><TableColumnFilter label="예정일" dates value={plannedDate} onChange={setPlannedDate} /></th><th scope="col">계획명</th><th scope="col" className="number"><TableColumnFilter label="예상 금액" amounts value={amount} onChange={setAmount} /></th><th scope="col">상태</th><th scope="col">연결 근거</th><th scope="col">선택</th></tr></thead>
           <tbody>{shownPlans.map(p => (
             <tr key={p.id}>
@@ -119,7 +120,7 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
               <td><button type="button" disabled={data.isFetching} onClick={() => setSelected(p)}>{Number(p.linked_amount) !== 0 ? "연결 내역·확인" : p.recommended ? "추천 계획 확인" : "이 계획 선택"}</button></td>
             </tr>
           ))}</tbody>
-        </table>
+        </AccountingRecordTable>
       </div>
       {data.data && shownPlans.length === 0 && <p>{filtered ? "검색·필터 조건에 맞는 계획이 없습니다." : "조회 기간에 연결할 계획이 없습니다. 기간을 넓히거나 계획을 등록하세요."}</p>}
       <Link href="/accounting/plans">새 입출금 계획 등록 →</Link>

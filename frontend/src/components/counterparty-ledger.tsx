@@ -1,4 +1,5 @@
 "use client";
+import { AccountingRecordTable } from "./accounting-record-table";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Link2, Pencil } from "lucide-react";
@@ -135,7 +136,7 @@ export function CounterpartyLedger() {
   const entries=ledger.byParty.get(name)??[],opening=ledger.opening.get(name);
   let balance=Number(mode==="sales"?opening?.receivable??0:opening?.payable??0),debits=0,credits=0;
   if(!entries.length && !balance) return null;
-  return <section className="cash-panel" key={name}><div className="cash-panel-heading"><h2>{name}</h2></div><div className="cash-table-scroll"><table className={`cash-table ledger-table ledger-${mode} ${plans?"":"ledger-manual"}`}>
+  return <section className="cash-panel" key={name}><div className="cash-panel-heading"><h2>{name}</h2></div><div className="cash-table-scroll"><AccountingRecordTable primary={[0,1,4]} className={`cash-table ledger-table ledger-${mode} ${plans?"":"ledger-manual"}`}>
     <colgroup><col className="ledger-date"/><col/><col span={3} className="ledger-amount"/>
       <col className="ledger-invoice"/>
       {!plans&&<><col span={2} className="ledger-amount"/><col className="ledger-action"/></>}
@@ -170,7 +171,7 @@ export function CounterpartyLedger() {
       <td className="number">{money(credits)}</td>
       <td className={Math.round(balance*100)!==0?"number ledger-balance-outstanding":"number"}>{signedCashMoney(balance)}</td>
       {ledgerColumns>5 && <td colSpan={ledgerColumns-5}/>}
-    </tr></tfoot>}</table></div></section>;
+    </tr></tfoot>}</AccountingRecordTable></div></section>;
  })}</>}{purchase&&<PurchaseBankPicker row={purchase} close={()=>setPurchase(null)} saved={()=>{setPurchase(null);void data.refetch();}}/>}{linkRow&&<LedgerInvoicePicker row={linkRow} plans={plans} close={()=>setLinkRow(null)} saved={()=>{setLinkRow(null);void data.refetch();}}/>}{batch&&<LedgerInvoiceBatch {...batch}
    close={()=>setBatch(null)} refresh={()=>data.refetch()} saved={linked=>{
      setBatch(null);
@@ -206,7 +207,7 @@ function LedgerInvoiceBatch({candidates,year,quarter,plans,party,close,refresh,s
    <p>{year}년 {quarter}분기 · {party || "전체 거래처"} · {plans ? "거래처 원장 (11월까지 원본)" : "수동 등록 원장"}</p>
    {candidates.some(row=>row.awaitingReceipt) && <p className="cash-muted">원장 반영 대기 건은 계산서 증빙만 연결됩니다. 입금 확인은 입출금 계획에서 진행하세요.</p>}
    {candidates.length ? <form className="cash-form" onSubmit={event=>{event.preventDefault();void save();}}>
-     <div className="cash-table-scroll"><table className="cash-table ledger-invoice-batch">
+     <div className="cash-table-scroll"><AccountingRecordTable primary={[0,1,3]} className="cash-table ledger-invoice-batch">
        <thead><tr>
          <th scope="col"><input type="checkbox" aria-label="추천 문서 전체 선택" checked={allSelected} disabled={busy}
            ref={input=>{if(input)input.indeterminate=selected.size>0&&!allSelected;}}
@@ -224,7 +225,7 @@ function LedgerInvoiceBatch({candidates,year,quarter,plans,party,close,refresh,s
          <td><strong>{invoice.name}</strong><small className="ledger-invoice-address" title={invoice.address || undefined}>{invoice.address || "—"}</small></td>
          <td className="number">{money(invoice.amount)}</td>
        </tr>)}</tbody>
-     </table></div>
+     </AccountingRecordTable></div>
      {error && <p role="alert">{error}</p>}
      <footer><button type="submit" className="cash-create" disabled={busy||!selected.size}>
        {busy ? "연결 중…" : `선택한 ${selected.size}건 연결`}
@@ -254,9 +255,9 @@ function LedgerInvoicePicker({row,plans,close,saved}:{row:LedgerRow;plans:boolea
    <div className="accounting-filter-bar ledger-invoice-filters"><label>작성월<input type="month" value={month} onChange={e=>{setMonth(e.target.value);setPage(1);}}/></label>
    <label>공급받는자<SearchField aria-label="공급받는자" autoFocus value={search} onValueChange={value=>{setSearch(value);setPage(1);}}/></label></div>
    {query.isFetching&&<AccountingLoader/>}{query.isError&&<p role="alert">{query.error.message}</p>}
-   {month&&query.isSuccess&&<div className="cash-table-scroll"><table className="cash-table"><thead><tr>{["작성일","공급받는자","합계금액","연결"].map(h=><th key={h}>{h}</th>)}</tr></thead>
+   {month&&query.isSuccess&&<div className="cash-table-scroll"><AccountingRecordTable primary={[0,1,2]} className="cash-table"><thead><tr>{["작성일","공급받는자","합계금액","연결"].map(h=><th key={h}>{h}</th>)}</tr></thead>
    <tbody>{invoices.map(i=><tr key={i.id}><td>{i.write_date}</td><td><Link href={`/accounting/tax-invoices/${i.id}`} target="_blank">{i.customer_name} ↗</Link></td><td>{money(i.total_amount)}</td><td><button disabled={busy||i.id===row.invoice_id} onClick={()=>void save(i.id)}>{i.id===row.invoice_id?"연결됨":"선택"}</button></td></tr>)}
-   {!invoices.length&&<tr><td colSpan={4}>표시할 발급 문서가 없습니다.</td></tr>}</tbody></table></div>}
+   {!invoices.length&&<tr><td colSpan={4}>표시할 발급 문서가 없습니다.</td></tr>}</tbody></AccountingRecordTable></div>}
    {Number(query.data?.total)>30&&<div className="list-pagination"><button disabled={page===1} onClick={()=>setPage(page-1)}>이전</button> {page} <button disabled={page*30>=Number(query.data?.total)} onClick={()=>setPage(page+1)}>다음</button></div>}
    {row.invoice_id&&<button disabled={busy} onClick={()=>void save(null)}>연결 해제</button>}{error&&<p role="alert">{error}</p>}
  </CashDialog>;
@@ -280,8 +281,8 @@ export function PurchaseBankPicker({row,close,saved}:{row:LedgerRow;close:()=>vo
  }
  return <CashDialog title="매입 세금계산서 · 출금 연결" onClose={close} closeDisabled={busy}>
   <h3>{row.counterparty} · {money(row.amount)}</h3><p>작성일 {row.date} · 승인번호 {row.purchase_approval}</p>
-  <table className="cash-table"><thead><tr><th>출금일</th><th>적요</th><th>금액</th><th>연결</th></tr></thead><tbody>
+  <AccountingRecordTable primary={[0,1,2]} className="cash-table"><thead><tr><th>출금일</th><th>적요</th><th>금액</th><th>연결</th></tr></thead><tbody>
    {query.data?.map(b=><tr key={b.id}><td>{b.date}</td><td>{b.description}</td><td>{money(b.amount)}</td><td><button disabled={busy} onClick={()=>void save(b.id===row.purchase_bank_id?null:b.id)}>{b.id===row.purchase_bank_id?"연결 해제":"선택"}</button></td></tr>)}
-  </tbody></table>{query.data?.length===0&&<p>금액이 일치하는 출금이 없습니다.</p>}{(error||query.error)&&<p role="alert">{error||String(query.error)}</p>}
+  </tbody></AccountingRecordTable>{query.data?.length===0&&<p>금액이 일치하는 출금이 없습니다.</p>}{(error||query.error)&&<p role="alert">{error||String(query.error)}</p>}
  </CashDialog>;
 }

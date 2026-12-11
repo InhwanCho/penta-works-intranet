@@ -1,5 +1,6 @@
 "use client";
 
+import { AccountingRecordTable } from "./accounting-record-table";
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { minute } from "@/lib/accounting-format";
@@ -61,7 +62,7 @@ export function BankTransfers({ active }: { active: boolean }) {
     {data.isError && <p role="alert" className="cash-error">{data.error.message}</p>}
     {data.isLoading && <AccountingLoader />}
     {data.data && <div className="cash-table-scroll" role="region" aria-label="내부이체 목록" tabIndex={0}>
-      <table className="cash-table">
+      <AccountingRecordTable primary={[0,1,2,5]} className="cash-table">
         <thead><tr><th scope="col">출금 계좌 / 적요</th><th scope="col">입금 계좌 / 적요</th><th scope="col" className="number">출금액</th><th scope="col" className="number">입금액</th><th scope="col" className="number">수수료</th><th scope="col">상태</th></tr></thead>
         <tbody>
           {data.data.map(row => <tr key={row.withdrawal_id}>
@@ -74,7 +75,7 @@ export function BankTransfers({ active }: { active: boolean }) {
           </tr>)}
           {!data.data.length && <tr><td colSpan={6}><p className="cash-empty">이달에 분류된 내부이체나 확인할 후보가 없습니다.</p></td></tr>}
         </tbody>
-      </table>
+      </AccountingRecordTable>
     </div>}
   </section>;
 }

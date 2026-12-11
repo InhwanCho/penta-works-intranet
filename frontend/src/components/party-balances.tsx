@@ -1,4 +1,5 @@
 "use client";
+import { AccountingRecordTable } from "./accounting-record-table";
 import {useState} from "react";
 import Link from "next/link";
 import {api} from "@/lib/api";
@@ -79,7 +80,7 @@ export function PartyBalances(){
         <button key={id} aria-pressed={mode===id} className={mode===id?"selected":""} onClick={()=>setMode(id)}>{label}</button>)}</div>
       <input aria-label="거래처 검색" placeholder="거래처 검색" type="search" value={search} onChange={e=>setSearch(e.target.value)}/>
     </div>
-    <div className="cash-table-scroll"><table className="cash-table party-list">
+    <div className="cash-table-scroll"><AccountingRecordTable primary={mixed ? [0,1,2] : [0,1]} className="cash-table party-list">
       <thead><tr><th>거래처</th>{mixed&&<th>구분</th>}<th className="number">{mode==="credit"?"초과 금액":"남은 금액"}</th>
         {mode!=="credit"&&<th>경과일</th>}<th>다음 계획</th><th>{mixed?"최근 수금·지급":mode==="IN"?"최근 수금":"최근 지급"}</th><th>관리 메모</th></tr></thead>
       <tbody>{rows.map(g=>{
@@ -87,7 +88,7 @@ export function PartyBalances(){
         const days=g.since ? Math.round((Date.parse(today)-Date.parse(g.since))/86400000) : null;
         const memoText=note(g);
         return <tr key={g.party+g.direction} onClick={()=>openParty(g)}>
-          <td><button className="party-name">{g.party}</button></td>
+          <td><button className="party-name" onClick={event=>{event.stopPropagation();openParty(g);}}>{g.party}</button></td>
           {mixed&&<td><span className="party-kind" data-flow={g.direction}>{g.direction==="IN"?"수금":"지급"}</span></td>}
           <td className="number"><strong>{money(Math.abs(g.amount))}</strong></td>
           {mode!=="credit"&&<td title={g.since || undefined}>{days===null?"—":days<0?"예정":days+"일"}</td>}
@@ -95,7 +96,7 @@ export function PartyBalances(){
           <td>{g.last||"—"}</td><td><span className="party-note" title={memoText}>{memoText||"—"}</span></td>
         </tr>;
       })}</tbody>
-    </table></div>
+    </AccountingRecordTable></div>
     {!rows.length&&<p className="finance-empty">조건에 맞는 거래처가 없습니다.</p>}
     <p className="cash-muted">{today} 원장 기준 · 경과일은 오래된 거래부터 정산했다고 가정하며 이월분은 이월일부터 계산합니다.</p>
     {selected&&!edit&&<CashDialog title={selected.party} onClose={()=>setSelected(null)}>
@@ -106,8 +107,8 @@ export function PartyBalances(){
       <h3>관리 메모</h3><textarea aria-label="관리 메모" maxLength={2000} value={memo} onChange={e=>setMemo(e.target.value)}/>
       <button disabled={busy} onClick={async()=>{setBusy(true);try{await api(base+"/note",{method:"PUT",body:JSON.stringify({party:selected.party,direction:selected.direction,memo})});setMessage("메모를 저장했습니다.");}catch(e){setMessage(String(e));}finally{setBusy(false);}}}>메모 저장</button>
       <p role="status">{message}</p><h3>원장 내역</h3>
-      <div className="cash-table-scroll" role="region" aria-label="거래처 원장 내역" tabIndex={0}><table className="cash-table"><thead><tr><th>일자</th><th>구분</th><th>적요</th><th className="number">금액</th></tr></thead><tbody>
-      {[...selected.entries].reverse().map((r,i)=><tr key={i}><td>{r.date}</td><td>{labels[r.kind]}</td><td>{r.description}</td><td className="number">{money(r.amount)}</td></tr>)}</tbody></table></div></div>
+      <div className="cash-table-scroll" role="region" aria-label="거래처 원장 내역" tabIndex={0}><AccountingRecordTable primary={[0,2,3]} className="cash-table"><thead><tr><th>일자</th><th>구분</th><th>적요</th><th className="number">금액</th></tr></thead><tbody>
+      {[...selected.entries].reverse().map((r,i)=><tr key={i}><td>{r.date}</td><td>{labels[r.kind]}</td><td>{r.description}</td><td className="number">{money(r.amount)}</td></tr>)}</tbody></AccountingRecordTable></div></div>
     </CashDialog>}
     {plan&&<CashDialog title="입출금 상세" onClose={()=>setEdit(null)}><CashPlanDetail initialTab="info" plan={plan} accounts={accounts} onSaved={()=>setEdit(null)}/></CashDialog>}
     {selected&&edit==="new"&&<CashDialog title="원장 잔액 정산 계획" onClose={()=>setEdit(null)}>

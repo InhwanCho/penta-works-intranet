@@ -1,5 +1,6 @@
 "use client";
 
+import { AccountingRecordTable } from "./accounting-record-table";
 import Link from "next/link";
 import { useState } from "react";
 import { createPortal } from "react-dom";
@@ -130,7 +131,7 @@ function PurchasePlanSection({ invoice }: { invoice: PurchaseInvoice }) {
       {results.isError && <p role="alert">{results.error.message} <button onClick={() => void results.refetch()}>다시 조회</button></p>}
       {results.data?.candidates.length === 0 && <p>작성월 전후 1개월과 날짜 미정 계획에서 후보를 찾지 못했습니다.</p>}
       {!!results.data?.candidates.length && <div className="cash-table-scroll">
-        <table className="cash-table">
+        <AccountingRecordTable primary={[0,1,2]} className="cash-table">
           <thead><tr><th>예정일</th><th>계획 / 계좌</th><th className="number">계획액</th><th>추천 근거</th><th>연결</th></tr></thead>
           <tbody>{results.data.candidates.map((plan) => <tr key={plan.id}>
             <td>{plan.planned_date ?? "날짜 미정"}</td>
@@ -139,7 +140,7 @@ function PurchasePlanSection({ invoice }: { invoice: PurchaseInvoice }) {
             <td>{[plan.party_match ? "거래처" : "", plan.amount_match ? "금액 일치" : ""].filter(Boolean).join(" · ") || "검색 결과"}</td>
             <td><button disabled={busy || results.isFetching || query.isFetching} onClick={() => void save(plan.id)}>연결</button></td>
           </tr>)}</tbody>
-        </table>
+        </AccountingRecordTable>
       </div>}
     </div>}
     {creating && <CashDialog title="새 출금 계획 등록" onClose={() => { setCreating(false); void query.refetch(); }}>

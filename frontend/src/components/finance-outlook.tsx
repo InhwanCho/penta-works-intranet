@@ -1,4 +1,5 @@
 "use client";
+import { AccountingRecordTable } from "./accounting-record-table";
 import { CashDialog } from "./cash-dialog";
 import { BalanceChart } from "./balance-chart";
 import { useState } from "react";
@@ -76,7 +77,7 @@ export function Forecast() {
     <BalanceChart key={bank+end} days={days} series={series}>
     <section className="forecast-summary">
       <h2>은행별 자금 전망</h2>
-      <div className="cash-table-scroll"><table className="cash-table"><thead><tr>
+      <div className="cash-table-scroll"><AccountingRecordTable primary={[0,1,3]} className="cash-table"><thead><tr>
         <th scope="col">계좌</th><th scope="col">첫 부족일</th><th scope="col">최대 부족액</th>
         <th scope="col">종료일 잔액</th>
       </tr></thead><tbody>{series.map(line=>{
@@ -89,7 +90,7 @@ export function Forecast() {
           <td className={first<0 ? "" : "forecast-negative"}>{first<0 ? "—" : money(-lowest)}</td>
           <td className={closing<0 ? "forecast-negative" : ""}>{money(closing)}</td>
         </tr>;
-      })}</tbody></table></div>
+      })}</tbody></AccountingRecordTable></div>
     </section>
     </BalanceChart>
     <section className="forecast-summary">
@@ -101,7 +102,7 @@ export function Forecast() {
         <span aria-live="polite">{chosen.length}건 선택 · 종료일 잔액 변화 <strong>{impact>0 ? "+" : ""}{money(impact)}</strong></span>
       </div>}
       {oneOffPlans.some(p=>!p.planned_date) && <p className="cash-muted">날짜 미정 계획은 선택하면 예측 종료일에 반영합니다.</p>}
-      {oneOffPlans.length ? <div className="cash-table-scroll"><table className="cash-table">
+      {oneOffPlans.length ? <div className="cash-table-scroll"><AccountingRecordTable primary={[1,2,5]} className="cash-table">
         <thead><tr><th>선택</th><th>예정일</th><th>항목</th><th>은행</th><th>구분</th><th>남은 금액</th><th>예측 반영</th></tr></thead>
         <tbody>{oneOffPlans.map(plan=><tr key={plan.id}>
           <td><input type="checkbox" aria-label={plan.title+" 예측에 포함"} disabled={!!unavailable(plan)} checked={!unavailable(plan) && included(plan)} onChange={e=>toggle([plan.id],e.target.checked)}/></td>
@@ -110,14 +111,14 @@ export function Forecast() {
           <td>{plan.direction==="IN" ? "입금" : "출금"}</td>
           <td>{Number(plan.amount) ? money(plan.remaining) : "미정"}</td><td>{unavailable(plan) || (included(plan) ? "반영" : "제외")}</td>
         </tr>)}</tbody>
-      </table></div> : <p>조회 조건에 해당하는 일회성 계획이 없습니다.</p>}
+      </AccountingRecordTable></div> : <p>조회 조건에 해당하는 일회성 계획이 없습니다.</p>}
     </section>
     {selected && shortageDate && <CashDialog title={detail+" · 첫 부족일 예정 입출금"} onClose={()=>setDetail(null)}>
       <p>{shortageDate} 예상 마감 잔액 <strong>{money(selected.values[shortageIndex])}</strong></p>
-      {dailyEvents.length ? <div className="cash-table-scroll"><table className="cash-table">
+      {dailyEvents.length ? <div className="cash-table-scroll"><AccountingRecordTable primary={[1,2,3]} className="cash-table">
         <thead><tr><th>은행</th><th>구분</th><th>항목</th><th>반영 금액</th></tr></thead>
         <tbody>{dailyEvents.map(e=><tr key={e.id}><td>{bankNames.get(e.account)}</td><td>{e.direction==="IN"?"입금":"출금"}</td><td>{e.title}</td><td>{money(Math.abs(e.amount))}</td></tr>)}</tbody>
-      </table></div> : <p>이 날짜에 반영된 입출금 계획이 없습니다.</p>}
+      </AccountingRecordTable></div> : <p>이 날짜에 반영된 입출금 계획이 없습니다.</p>}
     </CashDialog>}
   </div>;
 }

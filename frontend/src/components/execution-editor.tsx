@@ -1,4 +1,5 @@
 "use client";
+import { AccountingRecordTable } from "./accounting-record-table";
 import { SearchField } from "./search-field";
 import { CircleHelp } from "lucide-react";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
@@ -119,7 +120,7 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusIn
     {!valid && <p role="alert">조회 기간은 200일 이내로 선택해주세요.</p>}{data.isLoading && <AccountingLoader label="은행거래 자동 탐색 중" />}{data.isError && <p role="alert" className="cash-error">{data.error.message}</p>}
     {!current.execution_confirmed && shownCandidates.length > 0 &&
       <div className="cash-table-scroll review-match-scroll" tabIndex={0} role="region" aria-label="연결 가능한 은행거래">
-        <table className="cash-table review-match-table">
+        <AccountingRecordTable primary={[0,2,3]} className="cash-table review-match-table">
           <thead><tr><th scope="col">선택</th><th scope="col">거래일시</th><th scope="col">적요 / 계좌</th><th scope="col" className="allocation-cell">연결 가능 금액</th><th scope="col">구분 / 근거</th></tr></thead>
           <tbody>{shownCandidates.map(c => {
             const selected = selection[c.id] !== undefined;
@@ -154,7 +155,7 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusIn
               <td>{c.reversal ? "반환·취소 방향" : matchesAmount(c) ? "금액 일치" : c.recommended ? "자동 추천 · 확인 대기" : "직접 확인"}<small>{connectionReason(c.reason)}</small></td>
             </tr>;
           })}</tbody>
-        </table>
+        </AccountingRecordTable>
       </div>
     }
     {!current.execution_confirmed && valid && data.isSuccess && !data.isFetching && shownCandidates.length === 0 &&
