@@ -326,10 +326,10 @@ const CashCalendar = memo(function CashCalendar({ showSummary, accounts, start, 
               </span>;
             };
             return <span className="cash-calendar-track" key={bank.id} data-bank={bank.id}>
-              {(date >= today || income > 0 || expense > 0 || pending.length > 0) && <span className="cash-calendar-balance" title={date === today ? "최근 수집된 계좌 잔액" : date > today ? "예상 잔액" : bank.label} data-negative={balance !== null && balance < 0 ? true : undefined}>
+              <span className="cash-calendar-balance" title={date === today ? "최근 수집된 계좌 잔액" : date > today ? "예상 잔액" : "확인 잔액"} data-negative={balance !== null && balance < 0 ? true : undefined}>
                 <b>{bank.label}</b>
-                {date >= today && <strong>{balance == null ? "미확인" : balance.toLocaleString("ko-KR")}</strong>}
-              </span>}
+                <strong>{balance == null ? "미확인" : balance.toLocaleString("ko-KR")}</strong>
+              </span>
               {income > 0 && <span className="flow-in">입금 {money(income)}</span>}
               {expense > 0 && <span className="flow-out">출금 {money(expense)}</span>}
               {preview("IN")}
