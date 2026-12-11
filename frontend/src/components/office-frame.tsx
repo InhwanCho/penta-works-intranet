@@ -9,6 +9,7 @@ import { accountingNavigation, officeNavigation } from "@/lib/office-navigation"
 import { useApiQuery } from "@/lib/use-api-query";
 import { api } from "@/lib/api";
 
+import { useAccountingInputViewport } from "./use-accounting-input-viewport";
 import { usePreferences } from "./preferences-provider";
 import PortalPage from "./portal-page";
 import { OfficeTabPath } from "./office-tab-context";
@@ -22,6 +23,7 @@ export default function OfficeFrame({ children }: { children: React.ReactNode })
   const pathname = usePathname();
   const { dark, largeText, toggleDark, toggleLargeText } = usePreferences();
   const router = useRouter();
+  useAccountingInputViewport(pathname.split("/")[1] === "accounting");
   const workshopRecordPage = pathname.startsWith("/workshop-repairs/");
   const tabPath = workshopRecordPage ? "/workshop-repairs"
     : /^\/accounting\/tax-invoices\/(?:[1-9]\d*|purchases(?:\/[1-9]\d*)?)$/.test(pathname) ? "/accounting/tax-invoices" : pathname;

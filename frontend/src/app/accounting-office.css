@@ -1251,11 +1251,13 @@ html.large-text .office-frame .accounting-office .bank-source-field select { wid
   .office-frame .accounting-office :is(.review-tabs,.cash-segment)>:is(button,a) { flex:0 1 auto; max-width:100%; white-space:normal; min-height:44px; }
   html[data-theme] .office-frame dialog.cash-dialog,
   .office-frame .tax-modal-backdrop .tax-modal {
-    width:100%; max-width:100%; max-height:100dvh; height:100dvh; margin:0;
+    width:100%; max-width:100%; height:var(--accounting-visible-height,100dvh);
+    max-height:var(--accounting-visible-height,100dvh); margin:0;
+    scroll-padding-block:64px 16px;
     border-radius:0; box-sizing:border-box; overflow:auto;
   }
-  html[data-theme] .office-frame dialog.cash-dialog { inset:0; }
-  .office-frame .tax-modal-backdrop { padding:0; }
+  html[data-theme] .office-frame dialog.cash-dialog { inset:var(--accounting-visible-top,0px) 0 auto; }
+  .office-frame .tax-modal-backdrop { inset:var(--accounting-visible-top,0px) 0 auto; height:var(--accounting-visible-height,100dvh); padding:0; }
   .office-frame :is(.cash-dialog,.tax-modal)>header {
     position:sticky; top:0; z-index:5; background:var(--panel);
   }
@@ -1337,4 +1339,9 @@ html.large-text .office-frame .accounting-office .bank-source-field select { wid
 }
 @media screen and (max-width:480px) {
   html.large-text .office-frame .account-record-field { grid-template-columns:minmax(0,1fr); gap:2px; }
+}
+
+@media screen and (max-width:1024px) {
+  .office-frame .tax-editor { padding-bottom:var(--accounting-covered-bottom,0px); }
+  .office-frame .tax-editor :is(input,textarea) { scroll-margin-bottom:var(--accounting-covered-bottom,0px); }
 }
