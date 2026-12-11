@@ -52,11 +52,10 @@ export function Forecast() {
       <label>계좌<select value={bank} onChange={e=>setBank(e.target.value)}><option value="">전체</option>{options}</select></label>
     </div>
     <label><input type="checkbox" checked={include} onChange={e=>setInclude(e.target.checked)}/> 일정이 불확실한 일회성 계획도 예정일에 반영</label>
-    <p className="cash-muted">오늘부터 일별 마감 잔액 기준 · 지난 계획과 날짜 미정 건은 아래에서 가상 날짜를 지정하면 반영됩니다.</p>
     {visible.filter(a=>a.balance==null).map(a=><p key={a.id}>{a.bank_name} 잔액 미확인</p>)}
     {series.length > 0 && <section className="forecast-summary">
       <h2>은행별 자금 전망</h2>
-      <div className="cash-table-scroll"><table><thead><tr>
+      <div className="cash-table-scroll"><table className="cash-table"><thead><tr>
         <th scope="col">계좌</th><th scope="col">첫 부족일</th><th scope="col">최대 부족액</th>
         <th scope="col">최저 예상 잔액</th><th scope="col">종료일 잔액</th>
       </tr></thead><tbody>{series.map(line=>{
@@ -64,10 +63,10 @@ export function Forecast() {
         const first=line.values.findIndex(value=>value<0);
         const closing=line.values[line.values.length-1];
         return <tr key={line.name} data-total={line.name==="전체"}>
-          <th scope="row">{line.name}</th>
+          <td>{line.name}</td>
           <td>{first<0 ? "부족 없음" : days[first]}</td>
           <td className={first<0 ? "" : "forecast-negative"}>{money(Math.max(0,-lowest))}</td>
-          <td>{money(lowest)}<small>{days[line.values.indexOf(lowest)]}</small></td>
+          <td><span className="forecast-low-date">{days[line.values.indexOf(lowest)].slice(5).replace("-","/")}</span> {money(lowest)}</td>
           <td className={closing<0 ? "forecast-negative" : ""}>{money(closing)}</td>
         </tr>;
       })}</tbody></table></div>
