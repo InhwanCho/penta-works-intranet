@@ -1,4 +1,5 @@
 "use client";
+import { CashDialog } from "./cash-dialog";
 import { BalanceChart } from "./balance-chart";
 import { useState } from "react";
 import { cashMoney as money, monthBounds, seoulToday, shiftDate, shiftMonth, type CashAccount, type CashPlan, type UndatedPlan } from "@/lib/cash-planning";
@@ -6,7 +7,7 @@ import { useApiQuery } from "@/lib/use-api-query";
 import { AccountingLoader } from "./loading-indicator";
 
 export type ForecastData = { accounts: CashAccount[]; plans: (CashPlan | UndatedPlan)[] };
-type Movement = { date:string; account:number; amount:number };
+type Movement = { date:string; account:number; amount:number; title:string; id:number; direction:string };
 const uncertain = (p:CashPlan | UndatedPlan) => !p.planned_date || ((p.memo ?? "").includes("일회성") && /미정|확인 필요/.test(p.memo));
 
 export function Forecast() {
@@ -16,6 +17,7 @@ export function Forecast() {
   const [end,setEnd] = useState(monthBounds(month).to);
   const [bank,setBank] = useState("");
   const [include,setInclude] = useState(true);
+  const [detail,setDetail] = useState<string|null>(null);
   const query = useApiQuery<ForecastData>("/accounting/cash/forecast");
   if (!query.data) return query.isError ? <p role="alert">{query.error.message}</p> : <AccountingLoader />;
   const {accounts,plans}=query.data;
@@ -25,7 +27,7 @@ export function Forecast() {
     const date=plan.planned_date;
     if(!date || date<today || date>end || !plan.account_id || (!include && uncertain(plan))) continue;
     const incoming=plan.direction==="IN";
-    events.push({date,account:plan.account_id,amount:Number(plan.remaining)*(incoming?1:-1)});
+    events.push({id:plan.id,title:plan.title,direction:plan.direction,date,account:plan.account_id,amount:Number(plan.remaining)*(incoming?1:-1)});
   }
   const days=Array.from({length:Math.max(1,Math.min(366,1+(Date.parse(end||today)-Date.parse(today))/86400000))},(_,i)=>shiftDate(today,i));
   const series=visible.filter(a=>a.balance!=null).map(a=>{
@@ -36,6 +38,12 @@ export function Forecast() {
     return {name:a.bank_name,values,color:accounts.indexOf(a)?"#568bdb":"#1a9c88"};
   });
   if(series.length>1) series.push({name:"전체",color:"#a578c5",values:days.map((_,i)=>series.reduce((n,s)=>n+s.values[i],0))});
+  const selected=series.find(line=>line.name===detail);
+  const shortageIndex=selected?.values.findIndex(value=>value<0) ?? -1;
+  const shortageDate=days[shortageIndex];
+  const bankNames=new Map(visible.filter(a=>a.balance!=null).map(a=>[a.id,a.bank_name]));
+  const dailyEvents=selected ? events.filter(e=>e.date===shortageDate && bankNames.has(e.account)
+    && (detail==="전체" || bankNames.get(e.account)===detail)).sort((a,b)=>Math.abs(b.amount)-Math.abs(a.amount)) : [];
   const options=accounts.map(a=><option key={a.id} value={a.id}>{a.bank_name}</option>);
   return <div className="cash-workspace accounting-office finance-review forecast-page">
     <header className="cash-page-heading"><h1>자금예측</h1></header>
@@ -45,7 +53,7 @@ export function Forecast() {
       <label>종료일<input type="date" min={today} max={limit} value={end} onChange={e=>setEnd(e.target.value>=today&&e.target.value<=limit?e.target.value:today)}/></label>
       <label>계좌<select value={bank} onChange={e=>setBank(e.target.value)}><option value="">전체</option>{options}</select></label>
     </div>
-    <label><input type="checkbox" checked={include} onChange={e=>setInclude(e.target.checked)}/> 일정이 불확실한 일회성 계획도 예정일에 반영</label>
+    <label><input type="checkbox" checked={include} onChange={e=>setInclude(e.target.checked)}/> 잠정일이 입력된 일회성 계획 포함</label>
     {visible.filter(a=>a.balance==null).map(a=><p key={a.id}>{a.bank_name} 잔액 미확인</p>)}
     <BalanceChart key={bank+end} days={days} series={series}>
     <section className="forecast-summary">
@@ -59,12 +67,19 @@ export function Forecast() {
         const closing=line.values[line.values.length-1];
         return <tr key={line.name} data-total={line.name==="전체"}>
           <td>{line.name}</td>
-          <td>{first<0 ? "부족 없음" : days[first]}</td>
+          <td>{first<0 ? "부족 없음" : <button type="button" className="forecast-date-link" aria-label={line.name+" "+days[first]+" 예정 입출금 보기"} onClick={()=>setDetail(line.name)}>{days[first]}</button>}</td>
           <td className={first<0 ? "" : "forecast-negative"}>{first<0 ? "—" : money(-lowest)}</td>
           <td className={closing<0 ? "forecast-negative" : ""}>{money(closing)}</td>
         </tr>;
       })}</tbody></table></div>
     </section>
     </BalanceChart>
+    {selected && shortageDate && <CashDialog title={detail+" · 첫 부족일 예정 입출금"} onClose={()=>setDetail(null)}>
+      <p>{shortageDate} 예상 마감 잔액 <strong>{money(selected.values[shortageIndex])}</strong></p>
+      {dailyEvents.length ? <div className="cash-table-scroll"><table className="cash-table">
+        <thead><tr><th>은행</th><th>구분</th><th>항목</th><th>반영 금액</th></tr></thead>
+        <tbody>{dailyEvents.map(e=><tr key={e.id}><td>{bankNames.get(e.account)}</td><td>{e.direction==="IN"?"입금":"출금"}</td><td>{e.title}</td><td>{money(Math.abs(e.amount))}</td></tr>)}</tbody>
+      </table></div> : <p>이 날짜에 반영된 입출금 계획이 없습니다.</p>}
+    </CashDialog>}
   </div>;
 }
