@@ -1162,6 +1162,7 @@ html[data-theme] .office-frame .cash-dialog .allocation-cell .allocation-change 
 .forecast-summary .cash-table :is(th,td):nth-child(-n+2) {text-align:left}
 .forecast-summary tr[data-total=true] td {background:var(--cash-soft);font-weight:650;border-top:1px solid var(--line)}
 html[data-theme] .office-frame .forecast-summary .forecast-negative {color:var(--danger,#b74343)}
+html[data-theme="dark"] .office-frame .forecast-summary .forecast-negative {color:#ffaaa3;}
 .forecast-page .balance-readout strong small {display:block;color:var(--muted);font-size:.85em;font-weight:400}
 .forecast-page .balance-readout {padding:12px 0;border-top:1px solid var(--line);gap:12px 24px}
 .forecast-page .balance-readout button {display:grid;gap:4px;justify-items:start;font-size:inherit}
