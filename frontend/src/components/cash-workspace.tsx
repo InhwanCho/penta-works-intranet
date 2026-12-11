@@ -282,6 +282,9 @@ const CashCalendar = memo(function CashCalendar({ showSummary, accounts, start, 
     ).reduce((sum, p) => sum + Number(p.net), 0);
     return {
       ...bank,
+      currentBalance: accountIds.length ? accounts
+        .filter(a => accountIds.includes(a.id))
+        .reduce<number | null>((sum, a) => sum == null || a.balance == null ? null : sum + Number(a.balance), 0) : null,
       actual: groupByDate(days.filter(day => accountIds.includes(day.account_id)), day => day.date),
       pending: groupByDate(bankPlans.filter(isOpenPlan), plan => plan.planned_date),
       projected: projectCashBalances(balances ?? [], accountIds, bankPlans, today, carry),
@@ -311,7 +314,7 @@ const CashCalendar = memo(function CashCalendar({ showSummary, accounts, start, 
           {ready && banks.map(bank => {
             const pending = bank.pending.get(date) ?? [];
             const { income, expense, plannedIn, plannedOut, cardOut } = cashTotals(bank.actual.get(date) ?? [], pending);
-            const balance = bank.projected.get(date) ?? null;
+            const balance = date === today ? bank.currentBalance : bank.projected.get(date) ?? null;
             const unknownAmounts = pending.filter(hasPendingAmount).length;
             const preview = (direction: "IN" | "OUT") => {
               const items = pending.filter(p => p.direction === direction && (Number(p.remaining) > 0 || hasPendingAmount(p)));
@@ -323,10 +326,10 @@ const CashCalendar = memo(function CashCalendar({ showSummary, accounts, start, 
               </span>;
             };
             return <span className="cash-calendar-track" key={bank.id} data-bank={bank.id}>
-              <span className="cash-calendar-balance" title={date < today ? "확인 잔액" : "예상 잔액"} data-negative={balance !== null && balance < 0 ? true : undefined}>
+              {(date >= today || income > 0 || expense > 0 || pending.length > 0) && <span className="cash-calendar-balance" title={date === today ? "최근 수집된 계좌 잔액" : date > today ? "예상 잔액" : bank.label} data-negative={balance !== null && balance < 0 ? true : undefined}>
                 <b>{bank.label}</b>
-                <strong>{balance == null ? "미확인" : balance.toLocaleString("ko-KR")}</strong>
-              </span>
+                {date >= today && <strong>{balance == null ? "미확인" : balance.toLocaleString("ko-KR")}</strong>}
+              </span>}
               {income > 0 && <span className="flow-in">입금 {money(income)}</span>}
               {expense > 0 && <span className="flow-out">출금 {money(expense)}</span>}
               {preview("IN")}
