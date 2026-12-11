@@ -112,7 +112,7 @@ export function CounterpartyLedger() {
      <section><h3>계산 기준</h3><p>{plans?"국세청 전송이 완료된 매출은 세금계산서의 작성일과 세액을 반영합니다. 같은 거래처·월·금액의 입금 계획과 일치하면 한 번만 집계합니다. 계획 없이 확인한 입금도 세금계산서와 한 쌍으로 일치하면 수금에 포함합니다. 매입은 승인번호가 확인된 세금계산서만 표시합니다. 예상 부가세는 매출계산서 세액에서 공제 대상으로 표시한 매입계산서 세액을 뺀 금액입니다.":"등록한 거래 전체 기준의 단순 추정입니다. 매출·매입의 부가세만 집계하며 수금·지급은 세액을 늘리지 않습니다. 예정고지·기납부세액·가산세·기타 공제는 반영하지 않았습니다. 은행 입출금 및 세금계산서 화면의 자료는 자동 합산되지 않으므로 증빙별로 한 번씩 등록하세요. 매입 공제 여부는 증빙을 확인해 지정하세요."} <a href="https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7693&mi=2310" target="_blank" rel="noreferrer">국세청 계산 기준</a></p></section>
    </div>
  </CashDialog>}
- {data.isError&&<p role="alert">{data.error.message}</p>}{data.isPending&&<AccountingLoader />}
+ {data.isError&&<p role="alert">{data.error.message}</p>}{data.isPending&&<AccountingLoader centered />}
  {data.data&&<>
  <div className="ledger-controls">
  <div className="ledger-view"><h2>거래처별 원장</h2><div className="cash-segment" role="group" aria-label="원장 종류">

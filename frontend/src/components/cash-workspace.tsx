@@ -124,7 +124,7 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
   return <div className="cash-workspace accounting-office" data-dashboard={view === "overview" || undefined}>
     <header className={view === "plans" ? "cash-page-heading cash-plan-heading" : "cash-page-heading"}><div><span className="cash-eyebrow">회계 · 자금관리</span><h1>{labels[view]}</h1></div><div className="cash-actions"><button onClick={refresh} disabled={!data.data || data.isFetching} aria-label="대시보드 새로고침"><RefreshCw /></button><button className="cash-create" disabled={!ready} onClick={() => setEditor("new")}><Plus />{view === "bills" ? "청구액 등록" : "계획 등록"}</button></div></header>
     {data.isError && <p role="alert" className="cash-error">{data.error.message}<button onClick={() => void data.refetch()}>다시 불러오기</button></p>}
-    {data.isPending && !calendarView && <AccountingLoader />}
+    {data.isPending && !calendarView && <AccountingLoader centered />}
     {notice && <p className="cash-notice" role="status">{notice}<button aria-label="알림 닫기" onClick={() => setNotice("")}><X /></button></p>}
     {(calendarView || ready) && <>
       {plans.some(p => p.card_issuer && accountTrack(accounts.find(a => a.id === p.account_id)) !== planTrack(p, accounts)) && <p className="cash-guidance">카드 결제은행과 등록 계좌가 다른 계획이 있습니다. BC카드는 기업은행, 하나카드는 하나은행 계좌로 계획을 수정해주세요. 은행별 예정액은 카드 결제은행 기준입니다.</p>}
@@ -161,7 +161,7 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
           <button className="cash-create" onClick={() => setEditor("new")}><Plus />계획 등록</button>
         </div>
         <h3>입출금 계획 · {detailPlans.length}건</h3>
-        {data.isError ? <p role="alert">{data.error.message}</p> : data.isPending ? <AccountingLoader /> :
+        {data.isError ? <p role="alert">{data.error.message}</p> : data.isPending ? <AccountingLoader centered /> :
           detailPlans.length ? <div className="day-plan-scroll">
             <table className="day-plan-table" aria-label="입출금 계획">
               <thead><tr><th>구분</th><th>항목</th><th>계좌</th><th>상태</th><th>예정 금액</th></tr></thead>

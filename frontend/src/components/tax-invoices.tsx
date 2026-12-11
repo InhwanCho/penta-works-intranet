@@ -135,7 +135,7 @@ export function TaxInvoices() {
     {customerManager && <CustomerBook close={() => setCustomerManager(false)} />}
     {profile && settings.data && <IssuerSettings settings={settings.data} busy={busy} error={error} close={() => setProfile(false)} act={act} saved={() => { setProfile(false); setMessage("공급자 기본정보를 저장했습니다."); }} />}
     {isDetail && detail.isError && <p role="alert">{detail.error.message}</p>}
-    {isDetail && detail.isLoading && <AccountingLoader label="세금계산서를 불러오는 중" />}
+    {isDetail && detail.isLoading && <AccountingLoader centered label="세금계산서를 불러오는 중" />}
     {selected && selected !== "new" && (!["DRAFT","SCHEDULED"].includes(selected.status) || draftDetail) ? <>
       <div className="cash-actions invoice-actions">
         <a href="https://www.hometax.go.kr/" target="_blank" rel="noopener noreferrer">홈택스 열기 ↗</a>
@@ -291,7 +291,7 @@ export function TaxInvoices() {
         setImportSalesOpen(false);
         setToast({tone:"success",text:`홈택스 매출 ${result.added}건 등록 · 기존 ${result.existing}건 · 계획 연결 ${result.linked}건`});
       }} />}
-      {!validDates && <p className="error" role="alert">조회 기간을 200일 이내로 선택해주세요.</p>}{list.isError && <p className="error" role="alert">{list.error.message}</p>}{list.isLoading && validDates && <AccountingLoader label="세금계산서를 불러오는 중" />}
+      {!validDates && <p className="error" role="alert">조회 기간을 200일 이내로 선택해주세요.</p>}{list.isError && <p className="error" role="alert">{list.error.message}</p>}{list.isLoading && validDates && <AccountingLoader centered label="세금계산서를 불러오는 중" />}
       {list.data && validDates && <><div className="tax-list"><div className="tax-list-scroll"><table><thead><tr><th scope="col">번호</th><th>공급받는자</th><th>합계금액</th>
         <th><TableColumnFilter label="상태" value={status} options={[...Object.entries(invoiceStatuses).filter(([id]) => id !== "CANCELLED"), ["TRANSMITTED","국세청 전송 완료"]].map(([value,label]) => ({value,label}))} onChange={value => { setStatus(value); setPage(1); }} /></th>
         <th><TableColumnFilter label="작성일자" dates options={[]} value={{...emptyColumnFilter, from:written.from,to:written.to, sort:bySupply?"":sort}} onChange={value => { setWritten(value); if(value.sort){setBySupply(false);setSort(value.sort);} setPage(1); }} /></th>
@@ -772,6 +772,6 @@ function PurchaseInvoices({detailId,filterState}:{detailId?:string;filterState:R
  <label>검색어<SearchField wrapperClassName="tax-search-input" leading={<Search size={16} aria-hidden/>} placeholder="검색어" value={keyword} onValueChange={setKeyword} maxLength={200}/></label>
  <InvoiceMonth month={month} change={changeMonth}/></div>
  <div className="tax-list"><div className="tax-list-scroll"><table><thead><tr><th>번호</th>{columns.map(({label,kind,read})=><th key={label}><TableColumnFilter label={label} dates={kind==="date"} amounts={kind==="amount"} allowNegative value={filters[label]??emptyColumnFilter} options={kind==="text"?Array.from(new Set((query.data??[]).map(r=>String(read(r))))).sort().map(value=>({value,label:value})):[]} onChange={next=>setFilters(prev=>({...prev,[label]:next}))}/></th>)}<th>상세</th></tr></thead><tbody>{rows.map((r,index)=><tr key={r.id} onDoubleClick={event=>{if(!(event.target as Element).closest("a,button"))router.push(`${base}/purchases/${r.id}`);}}><td className="invoice-sequence">{rows.length-index}</td><td>{r.counterparty}</td><td className="number">{invoiceMoney(r.amount)}</td><td className="tax-status-cell"><span className={`tax-badge ${purchasePaymentStatus(r)!=="출금 미확인"?"transmitted":"unknown"}`}>{purchasePaymentStatus(r)}</span></td><td>{r.date}</td><td>{purchaseDescription(r)}</td><td>{r.card_date || r.bank_date || "—"}{r.bank_account_name && <small>{r.bank_account_name}</small>}</td><td className="number">{r.card_amount!=null?invoiceMoney(r.card_amount):r.bank_amount==null?"—":invoiceMoney(r.bank_amount)}</td><td><Link href={`${base}/purchases/${r.id}`}>상세보기</Link></td></tr>)}</tbody></table></div><div className="tax-pagination"><span>총 {rows.length.toLocaleString()}건</span></div></div>
- {query.isLoading&&<AccountingLoader label="매입 계산서를 불러오는 중"/>}{query.isError&&<p role="alert">{query.error.message}</p>}{Boolean(query.data?.length)&&rows.length===0&&<p className="cash-empty">필터 조건에 맞는 계산서가 없습니다.</p>}{query.data?.length===0&&<p className="cash-empty">이 달에 등록된 매입 세금계산서가 없습니다.</p>}
+ {query.isLoading&&<AccountingLoader centered label="매입 계산서를 불러오는 중"/>}{query.isError&&<p role="alert">{query.error.message}</p>}{Boolean(query.data?.length)&&rows.length===0&&<p className="cash-empty">필터 조건에 맞는 계산서가 없습니다.</p>}{query.data?.length===0&&<p className="cash-empty">이 달에 등록된 매입 세금계산서가 없습니다.</p>}
  </section>;
 }

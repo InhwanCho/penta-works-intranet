@@ -1197,3 +1197,4 @@ html[data-theme="dark"] .party-balances {--receive:#90ccff;--pay:#ffaaa3}
 .party-note {display:block;max-width:20em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
 html.large-text .office-frame .party-balances,
 html.large-text .office-frame .party-balances :is(th,td,button,input,textarea) {font-size:20px}
+.accounting-page-loader {width:100%;min-height:calc(100dvh - 240px)}

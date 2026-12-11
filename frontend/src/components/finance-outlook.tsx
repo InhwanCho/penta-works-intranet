@@ -17,7 +17,7 @@ export function Forecast() {
   const [overrides,setOverrides] = useState<Record<number,boolean>>({});
   const [detail,setDetail] = useState<string|null>(null);
   const query = useApiQuery<ForecastData>("/accounting/cash/forecast");
-  if (!query.data) return query.isError ? <p role="alert">{query.error.message}</p> : <AccountingLoader />;
+  if (!query.data) return query.isError ? <p role="alert">{query.error.message}</p> : <AccountingLoader centered />;
   const {accounts,plans}=query.data;
   const visible=accounts.filter(a=>!bank || String(a.id)===bank);
   const bankNames=new Map(visible.filter(a=>a.balance!=null).map(a=>[a.id,a.bank_name]));
