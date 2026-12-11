@@ -1246,9 +1246,9 @@ html.large-text .office-frame .accounting-office .bank-source-field select { wid
   html.large-text .office-frame .accounting-office .cash-calendar:is(.month,.week) { min-width:1400px; }
   .cash-calendar-balance strong { white-space:nowrap; }
   .office-frame .accounting-office :is(.review-tabs,.cash-segment) {
-    display:flex; flex-wrap:nowrap; overflow-x:auto; max-width:100%; gap:6px; padding-bottom:8px;
+    display:flex; flex-wrap:wrap; max-width:100%; gap:6px; padding-bottom:8px;
   }
-  .office-frame .accounting-office :is(.review-tabs,.cash-segment)>:is(button,a) { flex:0 0 auto; white-space:nowrap; min-height:44px; }
+  .office-frame .accounting-office :is(.review-tabs,.cash-segment)>:is(button,a) { flex:0 1 auto; max-width:100%; white-space:normal; min-height:44px; }
   html[data-theme] .office-frame dialog.cash-dialog,
   .office-frame .tax-modal-backdrop .tax-modal {
     width:100%; max-width:100%; max-height:100dvh; height:100dvh; margin:0;

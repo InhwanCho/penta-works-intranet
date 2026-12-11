@@ -1,5 +1,6 @@
 "use client";
 
+import { AccountingRecordTable } from "./accounting-record-table";
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { minute } from "@/lib/accounting-format";
@@ -81,7 +82,7 @@ export function VendorWorkTracking({ active = true }: {active?: boolean}) {
     {data.isError && <p className="cash-error" role="alert">{data.error.message}</p>}
     <>
       <div className="cash-table-scroll" role="region" aria-label="업체별 작업·배송비 목록" tabIndex={0}>
-        <table className="cash-table">
+        <AccountingRecordTable primary={[0,1,4,5]} className="cash-table">
           <thead><tr>
             <th scope="col"><TableColumnFilter label="업체" value={vendor} options={vendorOptions} defaultSelected={activeVendors}
               onChange={next => { setVendor(next); setPage(1); }} /></th>
@@ -100,7 +101,7 @@ export function VendorWorkTracking({ active = true }: {active?: boolean}) {
           </tr>)}
           {data.isPending && <tr><td colSpan={7}><AccountingLoader /></td></tr>}
           {data.isSuccess && !entries.length && <tr><td colSpan={7}><p className="cash-empty">조건에 맞는 업체 거래가 없습니다.</p></td></tr>}</tbody>
-        </table>
+        </AccountingRecordTable>
       </div>
       {data.data && (data.data.total > 50 || page > 1) && <div className="cash-actions list-pagination">
         <button type="button" disabled={page === 1 || data.isFetching} onClick={() => setPage(value => value - 1)}>이전</button>
@@ -156,13 +157,13 @@ function VendorRuleManagement({ rules }: { rules: Rule[] }) {
   return <div className="vendor-work-management">
     <p className="cash-muted">은행 적요에서 날짜 앞에 찍히는 이름을 등록하세요. 예를 들어 무한로지스20261023이면 무한로지스를 입력합니다. 사용 중지한 업체의 거래는 업체 필터에서 개별 조회할 수 있습니다.</p>
     <div className="cash-table-scroll" role="region" aria-label="추적 업체 목록" tabIndex={0}>
-      <table className="cash-table">
+      <AccountingRecordTable primary={[0,2,3]} className="cash-table">
         <thead><tr><th scope="col">업체</th><th scope="col">은행 적요 이름</th><th scope="col">추적 상태</th><th scope="col">관리</th></tr></thead>
         <tbody>{rules.map(rule => <tr key={rule.id}>
           <td>{rule.vendorName}</td><td>{rule.memoPrefix}</td><td>{rule.active ? "사용" : "사용 중지"}</td>
           <td><button type="button" disabled={busy} onClick={() => select(rule)}>수정</button></td>
         </tr>)}</tbody>
-      </table>
+      </AccountingRecordTable>
     </div>
     <form className="cash-match" aria-busy={busy} onSubmit={event => { event.preventDefault(); if (!busy) void save(); }}>
       <h3>{editing ? "업체 수정" : "업체 추가"}</h3>
