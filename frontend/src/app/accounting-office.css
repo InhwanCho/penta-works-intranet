@@ -1166,3 +1166,7 @@ html.large-text .office-frame .forecast-page {font-size:20px}
 html.large-text .office-frame .forecast-page :is(label,select,input,button,th,td,summary,.cash-muted) {font-size:20px}
 html.large-text .office-frame .forecast-page h2 {font-size:25px}
 html.large-text .office-frame .forecast-page .balance-chart svg {font-size:18px}
+.forecast-plot {position:relative}
+.forecast-tooltip {position:absolute;z-index:2;pointer-events:none;background:var(--overlay-surface);color:var(--ink);border:1px solid var(--overlay-edge);box-shadow:var(--overlay-shadow);padding:9px 12px;font-variant-numeric:tabular-nums}
+.forecast-tooltip > div {display:flex;align-items:baseline;justify-content:space-between;gap:12px;white-space:nowrap}
+.balance-chart .forecast-summary {margin:18px 0 0;padding-top:16px;border-top:1px solid var(--line)}

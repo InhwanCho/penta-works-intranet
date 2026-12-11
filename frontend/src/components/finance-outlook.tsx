@@ -53,7 +53,8 @@ export function Forecast() {
     </div>
     <label><input type="checkbox" checked={include} onChange={e=>setInclude(e.target.checked)}/> 일정이 불확실한 일회성 계획도 예정일에 반영</label>
     {visible.filter(a=>a.balance==null).map(a=><p key={a.id}>{a.bank_name} 잔액 미확인</p>)}
-    {series.length > 0 && <section className="forecast-summary">
+    <BalanceChart key={bank+end} days={days} series={series}>
+    <section className="forecast-summary">
       <h2>은행별 자금 전망</h2>
       <div className="cash-table-scroll"><table className="cash-table"><thead><tr>
         <th scope="col">계좌</th><th scope="col">첫 부족일</th><th scope="col">최대 부족액</th>
@@ -70,8 +71,8 @@ export function Forecast() {
           <td className={closing<0 ? "forecast-negative" : ""}>{money(closing)}</td>
         </tr>;
       })}</tbody></table></div>
-    </section>}
-    <BalanceChart key={bank+end} days={days} series={series}/>
+    </section>
+    </BalanceChart>
     <h2>가상 입출금 · 계좌 이체</h2>
     <form className="accounting-filter-bar" onSubmit={e=>{
       e.preventDefault();

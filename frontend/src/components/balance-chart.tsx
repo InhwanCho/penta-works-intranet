@@ -1,13 +1,14 @@
 "use client";
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useRef,useState,type ReactNode,type PointerEvent} from "react";
 import {cashMoney as money} from "@/lib/cash-planning";
 
 type Line={name:string;color:string;values:number[]};
 const short=(day:string)=>day.slice(5).replace("-","/");
-export function BalanceChart({days,series}:{days:string[];series:Line[]}) {
+export function BalanceChart({days,series,children}:{days:string[];series:Line[];children:ReactNode}) {
   const box=useRef<HTMLDivElement>(null);
   const [width,setWidth]=useState(900);
   const [cursor,setCursor]=useState<number|null>(null);
+  const [pointer,setPointer]=useState<{x:number;y:number}|null>(null);
   const [hidden,setHidden]=useState<string[]>([]);
   useEffect(()=>{
     const observer=new ResizeObserver(([entry])=>setWidth(Math.max(280,entry.contentRect.width)));
@@ -48,15 +49,21 @@ export function BalanceChart({days,series}:{days:string[];series:Line[]}) {
   }
   const unit=step>=1e8?1e8:step>=10000?10000:1;
   const ticks=Math.min(last,Math.max(1,Math.floor((right-left)/85)));
+  function inspectDate(event: PointerEvent<SVGSVGElement>) {
+    const rect=event.currentTarget.getBoundingClientRect();
+    const x=event.clientX-rect.left, y=event.clientY-rect.top;
+    setCursor(Math.max(0,Math.min(last,Math.round((x-left)*last/(right-left)))));
+    setPointer({x,y});
+  }
   if(!series.length)return <p>잔액이 확인된 계좌가 없습니다.</p>;
   return <section className="balance-chart">
     <h2>일별 예상 잔액 <small>단위 {unit===1e8?"억원":unit===10000?"만원":"원"}</small></h2>
-    <div ref={box}>
+    <div ref={box} className="forecast-plot">
       <svg width="100%" height="320" viewBox={`0 0 ${width} 320`} role="slider" tabIndex={0} aria-label="날짜별 예상 잔액" aria-valuemin={0} aria-valuemax={last} aria-valuenow={index}
         aria-valuetext={days[index]+" "+lines.map(s=>s.name+" "+money(s.values[index])).join(", ")}
         onKeyDown={e=>{if(["ArrowLeft","ArrowRight","Home","End"].includes(e.key)){e.preventDefault();setCursor(e.key==="Home"?0:e.key==="End"?last:Math.max(0,Math.min(last,index+(e.key==="ArrowLeft"?-1:1))));}}}
-        onPointerMove={e=>setCursor(Math.max(0,Math.min(last,Math.round((e.clientX-e.currentTarget.getBoundingClientRect().left-left)*last/(right-left)))))}
-        onPointerDown={e=>setCursor(Math.max(0,Math.min(last,Math.round((e.clientX-e.currentTarget.getBoundingClientRect().left-left)*last/(right-left)))))}>
+        onPointerMove={inspectDate} onPointerDown={inspectDate}
+        onPointerLeave={()=>setPointer(null)} onPointerCancel={()=>setPointer(null)}>
         <rect x={left} y={y(0)} width={right-left} height={Math.max(0,bottom-y(0))} fill="#e45656" opacity=".08"/>
         {Array.from({length:hi-lo+1},(_,i)=>hi-i).map(n=><g key={n}>
           <path d={`M${left} ${y(n*step)}H${right}`} stroke="currentColor" opacity={n ? 0.13 : 0.55}/>
@@ -72,6 +79,15 @@ export function BalanceChart({days,series}:{days:string[];series:Line[]}) {
         <path d={`M${x(index)} ${top}V${bottom}`} stroke="currentColor" strokeDasharray="3 3" opacity=".55"/>
         {lines.map(s=><circle key={s.name} cx={x(index)} cy={y(s.values[index])} r="5" fill={s.color} stroke="white" strokeWidth="1.5"/>)}
       </svg>
+      {pointer && <div className="forecast-tooltip" aria-hidden="true" style={{
+        left:pointer.x < width/2 ? pointer.x+10 : undefined,
+        right:pointer.x >= width/2 ? width-pointer.x+10 : undefined,
+        top:pointer.y < 155 ? pointer.y+10 : undefined,
+        bottom:pointer.y >= 155 ? 320-pointer.y+10 : undefined
+      }}>
+        <strong>{days[index]}</strong>
+        {series.map(line=><div key={line.name}><span>{line.name}</span><b>{money(line.values[index])}</b></div>)}
+      </div>}
     </div>
     <div className="balance-readout">
       <strong><small>선택일</small>{days[index]}</strong>
@@ -80,5 +96,6 @@ export function BalanceChart({days,series}:{days:string[];series:Line[]}) {
         <span><i style={{background:s.color}}/>{s.name}</span><b>{money(s.values[index])}</b></button>)}
     </div>
     <p className="cash-muted">날짜를 선택해 잔액을 확인하세요. {series.length>1 && "전체 합계는 점선으로 표시됩니다."}</p>
+    {children}
   </section>;
 }
