@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, useEffect, useRef, type FormEvent } from "react";
 import { api, upload } from "@/lib/api";
 import { useApiQuery } from "@/lib/use-api-query";
+import { ResearchPhotos } from "./research-photos";
 import "./research-notes.css";
 
-type Attachment = { id: number; name: string };
+type Attachment = { id: number; name: string; mimeType: string };
 type Note = {
   id: number; project: string; researchers: string; researchDate: string; location: string;
   activity: string; result: string; author: string; createdAt: string; files: Attachment[];
@@ -16,12 +17,31 @@ function NoteForm({ author, projects, project, close, saved }: {
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const previews = useRef(new Map<File,string>());
+  useEffect(() => {
+    const urls = previews.current;
+    return () => { urls.forEach(url => URL.revokeObjectURL(url)); urls.clear(); };
+  }, []);
+  function addFiles(selection: FileList | null) {
+    const next = Array.from(selection ?? []);
+    if (next.length + files.length > 20) { setError("첨부자료는 최대 20개까지 선택할 수 있습니다."); return; }
+    for (const file of next) {
+      if (file.type.startsWith("image/")) previews.current.set(file, URL.createObjectURL(file));
+    }
+    setError("");
+    setFiles([...files,...next]);
+  }
+  function remove(file: File) {
+    const url = previews.current.get(file);
+    if (url) URL.revokeObjectURL(url);
+    previews.current.delete(file);
+    setFiles(files.filter(item => item !== file));
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     const data = new FormData(event.currentTarget);
-    const files = (data.getAll("attachments") as File[]).filter(file => file.name);
-    if (files.length > 20) { setError("첨부자료는 최대 20개까지 선택할 수 있습니다."); return; }
     setBusy(true);
     setError("");
     try {
@@ -46,7 +66,11 @@ function NoteForm({ author, projects, project, close, saved }: {
       <label>연구 장소<input name="location" maxLength={255} required /></label>
       <label className="rn-wide">연구 내용<textarea name="activity" rows={4} maxLength={12000} required /></label>
       <label className="rn-wide">연구 결과<textarea name="result" rows={4} maxLength={12000} required /></label>
-      <label className="rn-wide">첨부자료<input type="file" name="attachments" multiple accept="image/jpeg,image/png,image/gif,image/webp,application/pdf" /><small>이미지 또는 PDF · 파일당 50MB, 최대 20개</small></label>
+      <label className="rn-wide">사진·자료 추가<input type="file" onChange={e => { addFiles(e.target.files); e.target.value = ""; }} multiple accept="image/jpeg,image/png,image/gif,image/webp,application/pdf" /><small>이미지 또는 PDF · 파일당 50MB, 최대 20개</small></label>
+      {files.length > 0 && <div className="rn-wide">
+        <ResearchPhotos photos={files.filter(file => previews.current.has(file)).map(file => ({ name:file.name, src:previews.current.get(file)! }))} />
+        <ul>{files.map((file,i) => <li key={i}>{file.name} <button type="button" aria-label={file.name + " 첨부 취소"} onClick={() => remove(file)}>첨부 취소</button></li>)}</ul>
+      </div>}
     </div>
     <p>작성자 {author} · 작성일시는 저장할 때 자동으로 기록됩니다.</p>
     {error && <p role="alert">{error}</p>}
@@ -78,7 +102,9 @@ export default function ResearchNotes({ author }: { author: string }) {
           <p>{note.researchers} · {note.location}</p>
           <details><summary>연구 내용·결과 보기</summary>
             <dl><dt>연구 내용</dt><dd>{note.activity}</dd><dt>연구 결과</dt><dd>{note.result}</dd></dl>
-            {note.files.length > 0 && <div><strong>첨부자료</strong><ul>{note.files.map(file => <li key={file.id}>
+            {note.files.length > 0 && <div><strong>첨부자료</strong>
+              <ResearchPhotos photos={note.files.filter(file => file.mimeType?.startsWith("image/")).map(file => ({name:file.name, src:`/api/v1/files/${file.id}/content`}))} />
+              <ul>{note.files.filter(file => !file.mimeType?.startsWith("image/")).map(file => <li key={file.id}>
               <a href={`/api/v1/files/${file.id}/content?download=true`}>{file.name}</a>
             </li>)}</ul></div>}
             <p>작성자 {note.author} · 작성일시 {note.createdAt}</p>

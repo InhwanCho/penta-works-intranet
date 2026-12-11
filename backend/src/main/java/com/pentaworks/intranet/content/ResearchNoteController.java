@@ -36,7 +36,7 @@ public class ResearchNoteController {
             """);
         var byNote = new HashMap<Long,List<Map<String,Object>>>();
         for (var file : jdbc.queryForList("""
-            SELECT r.note_id,f.id,f.original_name name FROM research_note_files r
+            SELECT r.note_id,f.id,f.original_name name,f.mime_type mimeType FROM research_note_files r
             JOIN files f ON f.id=r.file_id WHERE f.deleted_at IS NULL ORDER BY f.id
             """)) {
             long noteId = ((Number)file.remove("note_id")).longValue();

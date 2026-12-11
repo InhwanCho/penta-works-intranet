@@ -15,3 +15,15 @@ html.large-text .office-frame .research-notes { font-size:1.2rem; }
 @media(max-width:640px) {
   .research-notes .rn-fields { grid-template-columns:minmax(0,1fr); }
 }
+.rn-photos { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(9rem,100%),1fr)); gap:.6rem; }
+.office-frame .rn-photos button { display:grid; justify-items:start; min-width:0; height:auto; padding:.5em; gap:.35em; white-space:normal; overflow-wrap:anywhere; color:var(--ink); background:var(--panel); }
+.rn-photos img { display:block; width:100%; height:7rem; object-fit:contain; }
+.office-frame dialog.rn-viewer[open] { position:fixed; inset:0; box-sizing:border-box; display:grid; grid-template-rows:auto minmax(0,1fr) auto; width:min(96vw,64rem); height:min(90dvh,54rem); max-width:96vw; max-height:96dvh; margin:auto; padding:.7em; gap:.5em; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:.6em; font:inherit; }
+.rn-viewer::backdrop { background:rgb(0 0 0 / 75%); }
+.rn-viewer header,.rn-viewer footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.4em; }
+.rn-viewer header { justify-content:space-between; }
+.rn-viewer header strong { flex:1; min-width:0; overflow-wrap:anywhere; }
+.rn-viewer footer a { display:inline-flex; align-items:center; min-height:44px; }
+.rn-photo-stage { overflow:auto; overscroll-behavior:contain; background:#17191c; min-width:0; }
+.office-frame .rn-photo-stage img { display:block; width:100%; height:100%; max-width:none; max-height:none; object-fit:contain; }
+.office-frame .rn-photo-stage img[data-zoom=true] { width:200%; height:200%; }
