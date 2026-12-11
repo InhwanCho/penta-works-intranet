@@ -18,7 +18,7 @@ export function BalanceChart({days,series,children}:{days:string[];series:Line[]
   const active=series.filter(s=>!hidden.includes(s.name));
   const lines=active.length?active:series;
   const last=days.length-1, index=Math.min(cursor??last,last);
-  const left=width<500?72:95,right=width-36,top=22,bottom=280;
+  const left=width<500?105:120,right=width-36,top=22,bottom=280;
   const x=(i:number)=>last?left+(right-left)*i/last:(left+right)/2;
   const values=lines.flatMap(s=>s.values);
   const max=Math.max(0,...values),min=Math.min(0,...values);
@@ -48,6 +48,7 @@ export function BalanceChart({days,series,children}:{days:string[];series:Line[]
     return path.join(" ");
   }
   const unit=step>=1e8?1e8:step>=10000?10000:1;
+  const unitLabel=unit===1e8?"억원":unit===10000?"만원":"원";
   const ticks=Math.min(last,Math.max(1,Math.floor((right-left)/85)));
   function inspectDate(event: PointerEvent<SVGSVGElement>) {
     const rect=event.currentTarget.getBoundingClientRect();
@@ -57,7 +58,7 @@ export function BalanceChart({days,series,children}:{days:string[];series:Line[]
   }
   if(!series.length)return <p>잔액이 확인된 계좌가 없습니다.</p>;
   return <section className="balance-chart">
-    <h2>일별 예상 잔액 <small>단위 {unit===1e8?"억원":unit===10000?"만원":"원"}</small></h2>
+    <h2>일별 예상 잔액</h2>
     <div ref={box} className="forecast-plot">
       <svg width="100%" height="320" viewBox={`0 0 ${width} 320`} role="slider" tabIndex={0} aria-label="날짜별 예상 잔액" aria-valuemin={0} aria-valuemax={last} aria-valuenow={index}
         aria-valuetext={days[index]+" "+lines.map(s=>s.name+" "+money(s.values[index])).join(", ")}
@@ -67,7 +68,7 @@ export function BalanceChart({days,series,children}:{days:string[];series:Line[]
         <rect x={left} y={y(0)} width={right-left} height={Math.max(0,bottom-y(0))} fill="#e45656" opacity=".08"/>
         {Array.from({length:hi-lo+1},(_,i)=>hi-i).map(n=><g key={n}>
           <path d={`M${left} ${y(n*step)}H${right}`} stroke="currentColor" opacity={n ? 0.13 : 0.55}/>
-          <text x={left-10} y={y(n*step)+4} textAnchor="end" fill="currentColor">{(n*step/unit).toLocaleString("ko-KR")}</text>
+          <text x={left-10} y={y(n*step)+4} textAnchor="end" fill="currentColor">{n===0 ? "0" : (n*step/unit).toLocaleString("ko-KR")+unitLabel}</text>
         </g>)}
         {Array.from({length:ticks+1},(_,i)=>Math.round(i*last/(ticks||1))).map(i=><g key={i}>
           <path d={`M${x(i)} ${top}V${bottom}`} stroke="currentColor" opacity=".08"/>
