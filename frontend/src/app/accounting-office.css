@@ -1154,6 +1154,8 @@ html[data-theme] .office-frame .cash-dialog .allocation-cell .allocation-change 
 .allocation-edit {display:grid;justify-items:end;gap:4px;margin-top:4px;font-size:.9em;color:var(--muted)}
 .allocation-edit input {width:14ch;font-variant-numeric:tabular-nums}
 .forecast-summary {margin-block:24px;font-variant-numeric:tabular-nums}
+.oneoff-controls {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.75rem;margin-block:1rem}
+.oneoff-controls label {display:inline-flex;align-items:center;gap:.4rem}
 .forecast-summary button.forecast-date-link {background:transparent;border:0;color:inherit;font:inherit;padding:0;text-decoration:underline;text-underline-offset:.2em;cursor:pointer}
 .forecast-summary .cash-table {white-space:nowrap}
 .forecast-summary .cash-table :is(th,td):nth-last-child(-n+2) {text-align:right}

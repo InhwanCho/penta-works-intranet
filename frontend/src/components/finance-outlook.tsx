@@ -8,24 +8,44 @@ import { AccountingLoader } from "./loading-indicator";
 
 export type ForecastData = { accounts: CashAccount[]; plans: (CashPlan | UndatedPlan)[] };
 type Movement = { date:string; account:number; amount:number; title:string; id:number; direction:string };
-const uncertain = (p:CashPlan | UndatedPlan) => !p.planned_date || ((p.memo ?? "").includes("일회성") && /미정|확인 필요/.test(p.memo));
-
 export function Forecast() {
   const today = seoulToday();
   const month = today.slice(0,7);
   const limit = shiftDate(shiftMonth(month,12)+"-01",-1);
   const [end,setEnd] = useState(monthBounds(month).to);
   const [bank,setBank] = useState("");
-  const [include,setInclude] = useState(true);
+  const [overrides,setOverrides] = useState<Record<number,boolean>>({});
   const [detail,setDetail] = useState<string|null>(null);
   const query = useApiQuery<ForecastData>("/accounting/cash/forecast");
   if (!query.data) return query.isError ? <p role="alert">{query.error.message}</p> : <AccountingLoader />;
   const {accounts,plans}=query.data;
   const visible=accounts.filter(a=>!bank || String(a.id)===bank);
+  const bankNames=new Map(visible.filter(a=>a.balance!=null).map(a=>[a.id,a.bank_name]));
+  const oneOffPlans=plans.filter(plan=>
+    (!bank || String(plan.account_id)===bank)
+    && (!plan.planned_date || (plan.planned_date>=today && plan.planned_date<=end))
+    && (!plan.planned_date || plan.memo?.includes("일회성"))
+  );
+  function unavailable(plan: CashPlan | UndatedPlan) {
+    if (!plan.account_id) return "계좌 미지정";
+    if (!bankNames.has(plan.account_id)) return "잔액 미확인";
+    if (!Number(plan.amount)) return "금액 미정";
+    return "";
+  }
+  const eligible=oneOffPlans.filter(plan=>!unavailable(plan));
+  const included=(plan:CashPlan | UndatedPlan)=>overrides[plan.id] ?? Boolean(plan.planned_date);
+  const chosen=eligible.filter(included);
+  const impact=chosen.reduce((sum,p)=>sum+Number(p.remaining)*(p.direction==="IN"?1:-1),0);
+  function toggle(ids:number[],checked:boolean) {
+    setOverrides(previous=>({...previous,...Object.fromEntries(ids.map(id=>[id,checked]))}));
+  }
+  const eligibleIds=new Set(eligible.map(p=>p.id));
   const events:Movement[]=[];
   for(const plan of plans) {
-    const date=plan.planned_date;
-    if(!date || date<today || date>end || !plan.account_id || (!include && uncertain(plan))) continue;
+    const selectable=eligibleIds.has(plan.id);
+    if(selectable && !included(plan)) continue;
+    const date=plan.planned_date ?? (selectable ? end : null);
+    if(!date || date<today || date>end || !plan.account_id) continue;
     const incoming=plan.direction==="IN";
     events.push({id:plan.id,title:plan.title,direction:plan.direction,date,account:plan.account_id,amount:Number(plan.remaining)*(incoming?1:-1)});
   }
@@ -41,20 +61,6 @@ export function Forecast() {
   const selected=series.find(line=>line.name===detail);
   const shortageIndex=selected?.values.findIndex(value=>value<0) ?? -1;
   const shortageDate=days[shortageIndex];
-  const bankNames=new Map(visible.filter(a=>a.balance!=null).map(a=>[a.id,a.bank_name]));
-  const oneOffPlans=plans.filter(plan=>
-    (!bank || String(plan.account_id)===bank)
-    && (!plan.planned_date || (plan.planned_date>=today && plan.planned_date<=end))
-    && (!plan.planned_date || plan.memo?.includes("일회성"))
-  );
-  function forecastStatus(plan: CashPlan | UndatedPlan) {
-    if (!plan.planned_date) return "날짜 미정";
-    if (!plan.account_id) return "계좌 미지정";
-    if (!bankNames.has(plan.account_id)) return "잔액 미확인";
-    if (!include && uncertain(plan)) return "반영 제외";
-    if (!Number(plan.amount)) return "금액 미정";
-    return "반영";
-  }
   const dailyEvents=selected ? events.filter(e=>e.date===shortageDate && bankNames.has(e.account)
     && (detail==="전체" || bankNames.get(e.account)===detail)).sort((a,b)=>Math.abs(b.amount)-Math.abs(a.amount)) : [];
   const options=accounts.map(a=><option key={a.id} value={a.id}>{a.bank_name}</option>);
@@ -66,7 +72,6 @@ export function Forecast() {
       <label>종료일<input type="date" min={today} max={limit} value={end} onChange={e=>setEnd(e.target.value>=today&&e.target.value<=limit?e.target.value:today)}/></label>
       <label>계좌<select value={bank} onChange={e=>setBank(e.target.value)}><option value="">전체</option>{options}</select></label>
     </div>
-    <label><input type="checkbox" checked={include} onChange={e=>setInclude(e.target.checked)}/> 일회성 계획 포함</label>
     {visible.filter(a=>a.balance==null).map(a=><p key={a.id}>{a.bank_name} 잔액 미확인</p>)}
     <BalanceChart key={bank+end} days={days} series={series}>
     <section className="forecast-summary">
@@ -89,13 +94,21 @@ export function Forecast() {
     </BalanceChart>
     <section className="forecast-summary">
       <h2>일회성 계획 <small>({oneOffPlans.length}건)</small></h2>
+      {oneOffPlans.length>0 && <div className="oneoff-controls">
+        <label><input type="checkbox" checked={eligible.length>0 && chosen.length===eligible.length}
+          ref={input=>{if(input) input.indeterminate=chosen.length>0 && chosen.length<eligible.length;}}
+          disabled={!eligible.length} onChange={e=>toggle(eligible.map(p=>p.id),e.target.checked)}/> 일회성 계획 포함</label>
+        <span aria-live="polite">{chosen.length}건 선택 · 종료일 잔액 변화 <strong>{impact>0 ? "+" : ""}{money(impact)}</strong></span>
+      </div>}
+      {oneOffPlans.some(p=>!p.planned_date) && <p className="cash-muted">날짜 미정 계획은 선택하면 예측 종료일에 반영합니다.</p>}
       {oneOffPlans.length ? <div className="cash-table-scroll"><table className="cash-table">
-        <thead><tr><th>예정일</th><th>항목</th><th>은행</th><th>구분</th><th>남은 금액</th><th>예측 반영</th></tr></thead>
+        <thead><tr><th>선택</th><th>예정일</th><th>항목</th><th>은행</th><th>구분</th><th>남은 금액</th><th>예측 반영</th></tr></thead>
         <tbody>{oneOffPlans.map(plan=><tr key={plan.id}>
+          <td><input type="checkbox" aria-label={plan.title+" 예측에 포함"} disabled={!!unavailable(plan)} checked={!unavailable(plan) && included(plan)} onChange={e=>toggle([plan.id],e.target.checked)}/></td>
           <td>{plan.planned_date ?? "미정"}</td><td>{plan.title}</td>
           <td>{accounts.find(a=>a.id===plan.account_id)?.bank_name ?? "미지정"}</td>
           <td>{plan.direction==="IN" ? "입금" : "출금"}</td>
-          <td>{Number(plan.amount) ? money(plan.remaining) : "미정"}</td><td>{forecastStatus(plan)}</td>
+          <td>{Number(plan.amount) ? money(plan.remaining) : "미정"}</td><td>{unavailable(plan) || (included(plan) ? "반영" : "제외")}</td>
         </tr>)}</tbody>
       </table></div> : <p>조회 조건에 해당하는 일회성 계획이 없습니다.</p>}
     </section>
