@@ -1297,3 +1297,10 @@ html.large-text .office-frame .accounting-office .bank-source-field select { wid
   .office-frame .accounting-office .bank-description-layout { grid-template-columns:minmax(0,1fr); }
   .office-frame .accounting-office .bank-description-layout .bank-memo-action { justify-self:start; }
 }
+@media screen and (min-width:761px) and (max-width:1024px) {
+  html[data-theme] .office-frame:has(.accounting-mobile-navigation) { padding-top:50px; }
+  .office-frame .accounting-mobile-navigation { margin-left:var(--sidebar-space); }
+}
+@media screen and (max-width:760px) {
+  html[data-theme] .office-frame:has(.accounting-mobile-navigation) { padding-top:44px; }
+}
