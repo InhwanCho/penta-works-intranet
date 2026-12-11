@@ -56,22 +56,50 @@ export function PartyBalances(){
   const note=(g:Balance)=>ledger.data?.notes.find(n=>n.party===g.party&&n.direction===g.direction)?.memo??"";
   const plan=plans.find(p=>p.id===edit);
   const today=seoulToday();
-  return <div className="cash-workspace accounting-office finance-review">
+  const rows=groups.filter(g=>mode==="credit" ? g.amount<0 : g.amount>0 && (mode==="all" || mode===g.direction));
+  const mixed=mode==="all" || mode==="credit";
+  function openParty(group:Balance) {
+    setSelected(group);
+    setMemo(note(group));
+    setMessage("");
+  }
+  return <div className="cash-workspace accounting-office finance-review party-balances">
     <header className="cash-page-heading"><h1>미수금 · 미지급금</h1><Link href="/accounting/ledger">거래처 원장 보기 →</Link></header>
-    <div className="accounting-filter-bar">
-      <div className="cash-segment">{[["IN","미수금"],["OUT","미지급금"],["all","전체"],["credit","초과 수금·지급"]].map(([id,label])=>
-        <button key={id} className={mode===id?"selected":""} onClick={()=>setMode(id)}>{label}</button>)}</div>
-      <label>거래처 검색<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
+    <div className="party-totals">
+      {["IN","OUT"].map(direction=>{
+        const balances=groups.filter(g=>g.direction===direction && g.amount>0);
+        return <button key={direction} data-flow={direction} aria-pressed={mode===direction} onClick={()=>setMode(direction)}>
+          <span>{direction==="IN"?"받을 금액":"지급할 금액"} <small>{balances.length}곳</small></span>
+          <strong>{money(balances.reduce((sum,g)=>sum+g.amount,0))}</strong>
+        </button>;
+      })}
     </div>
-    <div className="cash-outlook-grid">{["IN","OUT"].map(dir=><article key={dir}><h3>{dir==="IN"?"받을 금액":"지급할 금액"} · {money(groups.filter(g=>g.direction===dir&&g.amount>0).reduce((n,g)=>n+g.amount,0))}</h3></article>)}</div>
-    <p className="cash-muted">{today} 원장 기준 · 경과일은 오래된 거래부터 정산한 것으로 추정합니다. 이월분은 이월일부터 계산합니다.</p>
-    <div className="cash-table-scroll"><table className="cash-table"><thead><tr><th>구분</th><th>거래처</th><th className="number">잔액</th><th>경과일</th><th>최근 수금·지급</th><th>다음 계획</th><th>메모</th></tr></thead>
-    <tbody>{groups.filter(g=>mode==="credit"?g.amount<0:g.amount>0&&(mode==="all"||mode===g.direction)).map(g=>
-      <tr key={g.party+g.direction}><td>{g.direction==="IN"?"수금":"지급"}</td><td><button onClick={()=>{setSelected(g);setMemo(note(g));setMessage("");}}>{g.party}</button></td>
-      <td className="number">{money(g.amount)}</td><td>{g.since?Math.round((Date.parse(today)-Date.parse(g.since))/86400000)+"일":"—"}</td><td>{g.last||"—"}</td>
-      <td>{related(g).find(p=>p.planned_date&&p.planned_date>=today)?.planned_date||"미정"}</td><td>{note(g)}</td></tr>)}</tbody></table></div>
+    <div className="party-tools">
+      <div className="cash-segment">{[["IN","미수금"],["OUT","미지급금"],["all","전체"],["credit","초과 수금·지급"]].map(([id,label])=>
+        <button key={id} aria-pressed={mode===id} className={mode===id?"selected":""} onClick={()=>setMode(id)}>{label}</button>)}</div>
+      <input aria-label="거래처 검색" placeholder="거래처 검색" type="search" value={search} onChange={e=>setSearch(e.target.value)}/>
+    </div>
+    <div className="cash-table-scroll"><table className="cash-table party-list">
+      <thead><tr><th>거래처</th>{mixed&&<th>구분</th>}<th className="number">{mode==="credit"?"초과 금액":"남은 금액"}</th>
+        {mode!=="credit"&&<th>경과일</th>}<th>다음 계획</th><th>{mixed?"최근 수금·지급":mode==="IN"?"최근 수금":"최근 지급"}</th><th>관리 메모</th></tr></thead>
+      <tbody>{rows.map(g=>{
+        const next=related(g).find(p=>p.planned_date && p.planned_date>=today);
+        const days=g.since ? Math.round((Date.parse(today)-Date.parse(g.since))/86400000) : null;
+        const memoText=note(g);
+        return <tr key={g.party+g.direction} onClick={()=>openParty(g)}>
+          <td><button className="party-name">{g.party}</button></td>
+          {mixed&&<td><span className="party-kind" data-flow={g.direction}>{g.direction==="IN"?"수금":"지급"}</span></td>}
+          <td className="number"><strong>{money(Math.abs(g.amount))}</strong></td>
+          {mode!=="credit"&&<td title={g.since || undefined}>{days===null?"—":days<0?"예정":days+"일"}</td>}
+          <td>{next?.planned_date ?? <span className="cash-muted">미정</span>}</td>
+          <td>{g.last||"—"}</td><td><span className="party-note" title={memoText}>{memoText||"—"}</span></td>
+        </tr>;
+      })}</tbody>
+    </table></div>
+    {!rows.length&&<p className="finance-empty">조건에 맞는 거래처가 없습니다.</p>}
+    <p className="cash-muted">{today} 원장 기준 · 경과일은 오래된 거래부터 정산했다고 가정하며 이월분은 이월일부터 계산합니다.</p>
     {selected&&!edit&&<CashDialog title={selected.party} onClose={()=>setSelected(null)}>
-      <div className="day-sheet"><h2>{selected.direction==="IN"?"수금":"지급"} 잔액 {money(selected.amount)}</h2>
+      <div className="day-sheet"><h2>{selected.amount<0?"초과 ":""}{selected.direction==="IN"?"수금":"지급"} {selected.amount<0?"금액":"잔액"} {money(Math.abs(selected.amount))}</h2>
       <h3>관련 입출금 계획</h3>
       {related(selected).map(p=><p key={p.id}><button onClick={()=>setEdit(p.id)}>{p.planned_date||"미정"} · {p.title} · {money(p.remaining)}</button></p>)}
       {selected.amount>0&&<button onClick={()=>{setRequestKey(crypto.randomUUID());setEdit("new");setMessage("");}}>잔액에서 계획 등록</button>}

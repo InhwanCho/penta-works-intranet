@@ -1175,3 +1175,25 @@ html.large-text .office-frame .forecast-page .balance-chart svg {font-size:18px}
 .forecast-tooltip {position:absolute;z-index:2;pointer-events:none;background:var(--overlay-surface);color:var(--ink);border:1px solid var(--overlay-edge);box-shadow:var(--overlay-shadow);padding:9px 12px;font-variant-numeric:tabular-nums}
 .forecast-tooltip > div {display:flex;align-items:baseline;justify-content:space-between;gap:12px;white-space:nowrap}
 .balance-chart .forecast-summary {margin:18px 0 0;padding-top:16px;border-top:1px solid var(--line)}
+
+.party-balances {--receive:#126596;--pay:#ad4537}
+html[data-theme="dark"] .party-balances {--receive:#90ccff;--pay:#ffaaa3}
+.party-balances [data-flow="IN"] {--flow:var(--receive)}
+.party-balances [data-flow="OUT"] {--flow:var(--pay)}
+.party-totals {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:14px;margin:18px 0 24px}
+.party-balances .party-totals button {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:10px;height:auto;padding:18px 20px;border:1px solid var(--line);border-left:4px solid var(--flow);background:transparent;color:var(--ink);font-size:inherit}
+.party-balances .party-totals button:is(:hover,[aria-pressed=true]) {background:color-mix(in srgb,var(--flow) 7%,transparent);color:var(--ink)}
+.party-totals small {margin-left:.4em;color:var(--muted)}
+.party-totals strong {font-size:1.55em;color:var(--flow);font-variant-numeric:tabular-nums}
+.party-tools {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.party-tools .cash-segment {flex-wrap:wrap}
+.party-tools input {max-width:100%}
+.party-list tbody tr {cursor:pointer;font-variant-numeric:tabular-nums}
+.party-balances .party-list tbody tr:is(:hover,:focus-within) td {background:var(--cash-soft)}
+.party-balances .party-list .party-name {padding:0;border:0;background:transparent;color:inherit;font:inherit;font-weight:600;text-align:left;height:auto}
+.party-list tr:hover .party-name {text-decoration:underline;text-underline-offset:.2em}
+.party-list .number {text-align:right;white-space:nowrap}
+.party-kind {padding:.16em .5em;color:var(--flow);background:color-mix(in srgb,var(--flow) 10%,transparent)}
+.party-note {display:block;max-width:20em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+html.large-text .office-frame .party-balances,
+html.large-text .office-frame .party-balances :is(th,td,button,input,textarea) {font-size:20px}
