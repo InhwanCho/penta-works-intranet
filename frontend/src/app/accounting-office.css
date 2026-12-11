@@ -1229,3 +1229,57 @@ html[data-theme="dark"] .office-frame .accounting-office .tax-modal-body>p { col
 }
 html.large-text .office-frame .accounting-office .bank-source-field { min-width:min(280px,100%); }
 html.large-text .office-frame .accounting-office .bank-source-field select { width:100%; }
+
+.accounting-mobile-navigation { display:none; }
+@media screen and (max-width:1024px) {
+  .office-frame:has(.accounting-mobile-navigation) .office-location-bar { display:none; }
+  .office-frame .accounting-mobile-navigation {
+    display:flex; align-items:center; gap:12px; padding:10px 14px;
+    background:var(--panel); border-bottom:1px solid var(--line); color:var(--ink);
+  }
+  .accounting-mobile-navigation>span { flex-shrink:0; font-size:14px; }
+  .accounting-mobile-navigation>select { flex:1; min-width:0; min-height:44px; font-size:16px; color:var(--ink); background:var(--panel); border:1px solid var(--line); }
+  .office-frame .accounting-office :is(button,select,input:not([type=checkbox]):not([type=radio]),a.accounting-back) { min-height:44px; }
+  .office-frame .accounting-office :is(.cash-table-scroll,.accounting-table-scroll,.tax-list,.ledger-table-scroll) { max-width:100%; overflow-x:auto; overscroll-behavior-inline:contain; }
+  .office-frame .accounting-office .cash-calendar-swipe { overflow-x:auto; max-width:100%; }
+  .office-frame .accounting-office .cash-calendar:is(.month,.week) { min-width:1120px; }
+  html.large-text .office-frame .accounting-office .cash-calendar:is(.month,.week) { min-width:1400px; }
+  .cash-calendar-balance strong { white-space:nowrap; }
+  .office-frame .accounting-office :is(.review-tabs,.cash-segment) {
+    display:flex; flex-wrap:nowrap; overflow-x:auto; max-width:100%; gap:6px; padding-bottom:8px;
+  }
+  .office-frame .accounting-office :is(.review-tabs,.cash-segment)>:is(button,a) { flex:0 0 auto; white-space:nowrap; min-height:44px; }
+  html[data-theme] .office-frame dialog.cash-dialog,
+  .office-frame .tax-modal-backdrop .tax-modal {
+    width:100%; max-width:100%; max-height:100dvh; height:100dvh; margin:0;
+    border-radius:0; box-sizing:border-box; overflow:auto;
+  }
+  html[data-theme] .office-frame dialog.cash-dialog { inset:0; }
+  .office-frame .tax-modal-backdrop { padding:0; }
+  .office-frame :is(.cash-dialog,.tax-modal)>header {
+    position:sticky; top:0; z-index:5; background:var(--panel);
+  }
+  .office-frame :is(.cash-dialog,.tax-modal)>header .modal-close-button { min-width:44px; min-height:44px; }
+  .office-frame .cash-dialog-body { padding:16px; }
+  .office-frame .table-filter-popover.excel-filter {
+    max-width:calc(100vw - 16px); max-height:calc(100dvh - 24px); overflow:auto;
+  }
+  .office-frame .table-filter-popover.excel-filter button { min-height:44px; }
+}
+@media screen and (max-width:600px) {
+  .office-frame .accounting-office :is(.accounting-filter-bar,.review-toolbar) { gap:12px; }
+  .office-frame .accounting-office .accounting-filter-bar>:is(label,.accounting-source-field,.bank-description-search,.accounting-month-field) { flex:1 1 100%; width:100%; }
+  html[data-theme] .office-frame .accounting-office .accounting-filter-bar :is(input,select) { width:100%; }
+  .office-frame .accounting-office .accounting-filter-bar .cash-month { flex-wrap:nowrap; }
+  .office-frame .accounting-office .accounting-filter-bar .cash-month input { flex:1; width:0; }
+  .office-frame .accounting-office .cash-actions { flex-wrap:wrap; }
+  .office-frame .cash-dialog .cash-form-grid { grid-template-columns:minmax(0,1fr); }
+  .office-frame .cash-dialog :is(input,select,textarea) { max-width:100%; box-sizing:border-box; }
+  .office-frame .accounting-office .tax-party-row { flex-wrap:wrap; }
+  .office-frame .accounting-office .tax-party-label { width:90px; }
+  .office-frame .accounting-office .tax-party-value { flex-basis:calc(100% - 90px); }
+  .office-frame .accounting-office .tax-modal-body { padding:12px; }
+  .office-frame .accounting-office .tax-modal>footer { flex-wrap:wrap; }
+  .office-frame .cash-dialog-body { padding-bottom:calc(24px + env(safe-area-inset-bottom)); }
+  .office-frame .cash-dialog :is(.plan-detail-facts,.plan-detail-summary) { grid-template-columns:minmax(0,1fr); }
+}

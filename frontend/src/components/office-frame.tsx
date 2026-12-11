@@ -92,6 +92,12 @@ export default function OfficeFrame({ children }: { children: React.ReactNode })
       <Link href={tabPath === path ? pathname : tabRoutes[path] ?? path} onClick={event => keepActiveTab(event, tabPath === path ? pathname : tabRoutes[path] ?? path)} aria-current={tabPath === path ? "page" : undefined}>{menuItems.find(item => item.href === path)?.label}</Link>
       {openTabs.length > 1 && <button type="button" onClick={() => closeTab(path)} aria-label={`${menuItems.find(item => item.href === path)?.label} 탭 닫기`}><X size={13} /></button>}
     </div>)}{!isMenuPath(tabPath) && <div className="office-tab active"><span>{currentItem?.label ?? "상세 보기"}</span></div>}</nav></div>
+    {section === "accounting" && (me?.role === "ADMIN" || me?.role === "ACCOUNTING") && <label className="accounting-mobile-navigation">
+      <span>회계 메뉴</span>
+      <select aria-label="회계 메뉴" value={accountingNavigation.some(item => item.href === tabPath) ? tabPath : "/accounting"} onChange={event => router.push(event.target.value)}>
+        {accountingNavigation.map(item => <option key={item.href} value={item.href}>{item.label}</option>)}
+      </select>
+    </label>}
     <button type="button" className="sidebar-toggle" onClick={toggleSidebar} aria-label={sidebarAction}
       aria-controls="office-sidebar" aria-expanded={!collapsed} aria-keyshortcuts="Meta+B Control+B"
        >
