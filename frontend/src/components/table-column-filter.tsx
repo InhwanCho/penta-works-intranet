@@ -20,7 +20,8 @@ export function TableColumnFilter({label,value,onChange,options=emptyOptions,tex
     const height=Math.min(panel.current?.scrollHeight || (dates?550:300),window.innerHeight-24);
     const flip=below<height && above>below;
     const available=Math.max(80,flip?above:below);
-    setPosition({top:flip?Math.max(8,rect.top-Math.min(height,available)-6):rect.bottom+6,left:Math.max(8,Math.min(rect.left,window.innerWidth-294)),maxHeight:available});
+    const width=Math.min(panel.current?.getBoundingClientRect().width || 284,window.innerWidth-16);
+    setPosition({top:flip?Math.max(8,rect.top-Math.min(height,available)-6):rect.bottom+6,left:Math.max(8,Math.min(rect.left,window.innerWidth-width-8)),maxHeight:available});
   },[dates]);
   useEffect(()=>{
     if(!open)return;

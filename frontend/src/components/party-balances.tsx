@@ -106,8 +106,8 @@ export function PartyBalances(){
       <h3>관리 메모</h3><textarea aria-label="관리 메모" maxLength={2000} value={memo} onChange={e=>setMemo(e.target.value)}/>
       <button disabled={busy} onClick={async()=>{setBusy(true);try{await api(base+"/note",{method:"PUT",body:JSON.stringify({party:selected.party,direction:selected.direction,memo})});setMessage("메모를 저장했습니다.");}catch(e){setMessage(String(e));}finally{setBusy(false);}}}>메모 저장</button>
       <p role="status">{message}</p><h3>원장 내역</h3>
-      <table className="cash-table"><thead><tr><th>일자</th><th>구분</th><th>적요</th><th className="number">금액</th></tr></thead><tbody>
-      {[...selected.entries].reverse().map((r,i)=><tr key={i}><td>{r.date}</td><td>{labels[r.kind]}</td><td>{r.description}</td><td className="number">{money(r.amount)}</td></tr>)}</tbody></table></div>
+      <div className="cash-table-scroll" role="region" aria-label="거래처 원장 내역" tabIndex={0}><table className="cash-table"><thead><tr><th>일자</th><th>구분</th><th>적요</th><th className="number">금액</th></tr></thead><tbody>
+      {[...selected.entries].reverse().map((r,i)=><tr key={i}><td>{r.date}</td><td>{labels[r.kind]}</td><td>{r.description}</td><td className="number">{money(r.amount)}</td></tr>)}</tbody></table></div></div>
     </CashDialog>}
     {plan&&<CashDialog title="입출금 상세" onClose={()=>setEdit(null)}><CashPlanDetail initialTab="info" plan={plan} accounts={accounts} onSaved={()=>setEdit(null)}/></CashDialog>}
     {selected&&edit==="new"&&<CashDialog title="원장 잔액 정산 계획" onClose={()=>setEdit(null)}>

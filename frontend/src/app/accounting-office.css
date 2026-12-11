@@ -1283,3 +1283,17 @@ html.large-text .office-frame .accounting-office .bank-source-field select { wid
   .office-frame .cash-dialog-body { padding-bottom:calc(24px + env(safe-area-inset-bottom)); }
   .office-frame .cash-dialog :is(.plan-detail-facts,.plan-detail-summary) { grid-template-columns:minmax(0,1fr); }
 }
+@media screen and (max-width:1024px) {
+  .office-frame .cash-dialog .cash-table-scroll { min-width:0; max-width:100%; overflow-x:auto; overscroll-behavior-inline:contain; }
+  .office-frame .cash-calendar-scroll::before {
+    content:"좌우로 밀어 날짜별 잔액을 확인하세요";
+    display:block; position:sticky; left:0; padding:8px; width:fit-content;
+    color:var(--muted); font-size:13px;
+  }
+}
+@media screen and (max-width:600px) {
+  .office-frame .accounting-office .review-compact-table { min-width:1100px; }
+  .office-frame .review-compact-table tbody .review-plan-title { max-width:260px; white-space:normal; }
+  .office-frame .accounting-office .bank-description-layout { grid-template-columns:minmax(0,1fr); }
+  .office-frame .accounting-office .bank-description-layout .bank-memo-action { justify-self:start; }
+}
