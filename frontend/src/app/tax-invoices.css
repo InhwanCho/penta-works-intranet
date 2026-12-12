@@ -70,14 +70,8 @@ html[data-theme="dark"] .tax-breadcrumb>span{border-bottom-color:#e5e7eb}
 }
 .repeat .repeat-summary {gap:3px; padding:8px; background:var(--tax-soft); border-radius:6px}
 .repeat .repeat-actions {display:flex; gap:8px; align-items:center; flex-wrap:wrap}
-.repeat .repeat-grid,.repeat .repeat-fields {display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr))}
-.repeat .repeat-fields {grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))}
+.repeat .repeat-fields {display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))}
 .tax-workspace .repeat label {font-size:inherit; min-width:0; color:inherit}
-.tax-workspace .repeat .repeat-choice {position:relative; cursor:pointer; padding-top:14px}
-.repeat .repeat-choice>strong {padding-right:32px}
-.tax-workspace .repeat .repeat-choice input {position:absolute; right:14px; top:12px; width:22px; height:22px; margin:0; accent-color:#2563eb}
-.repeat .repeat-choice:has(:checked) {border-color:#4887ef; box-shadow:inset 0 0 0 1px #4887ef}
-.repeat .repeat-choice:has(:disabled) {opacity:.7;cursor:default}
 .tax-workspace .repeat :is(input:not([type=checkbox]),select,button) {min-height:42px; max-width:100%; font-size:inherit; white-space:normal}
 .tax-workspace .repeat [role=alert] {color:light-dark(#b42318,#ffa198)}
 .office-frame .tax-workspace .tax-kind-tabs {max-width:100%;flex-wrap:wrap}
@@ -85,23 +79,10 @@ html.large-text .office-frame .accounting-office .repeat,
 html.large-text .office-frame .accounting-office .repeat :is(label,span,strong,button,input,select,p) {font-size:18px;line-height:1.5}
 html.large-text .office-frame .accounting-office .repeat :is(button,input:not([type=checkbox]),select) {min-height:48px;height:auto}
 html[data-theme=dark] .office-frame .repeat [role=alert] {color:#ffaaa2}
-.repeat .repeat-choice:has(:checked) {background:color-mix(in srgb, #4887ef 10%,var(--tax-bg))}
-.repeat .repeat-filters {display:grid;grid-template-columns:minmax(170px,1fr) 3fr;gap:12px}
-.repeat .repeat-line,.repeat .repeat-bar {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
-.repeat .repeat-line {margin-top:auto;color:var(--tax-muted)}
-.repeat .repeat-line strong {color:var(--tax-ink)}
-.tax-workspace .repeat .repeat-choice {display:flex;flex-direction:column;gap:5px;padding:12px}
-.tax-workspace .repeat .repeat-choice input {top:11px;right:12px}
-.repeat .repeat-grid {grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
-.repeat .repeat-bar {position:sticky;top:0;z-index:3;background:var(--tax-bg);padding:10px;border:1px solid var(--tax-border);box-shadow:0 3px 10px #0001;border-radius:10px}
-.repeat .repeat-bar>div {display:grid;flex:1;min-width:0}
-.repeat .repeat-bar button {max-width:50%;flex-shrink:0}
 .repeat summary {cursor:pointer;padding:10px 0;color:var(--tax-ink)}
 .repeat .repeat-edit[open] {display:grid;gap:8px}
 .repeat input,.repeat select,.repeat summary {scroll-margin-top:120px}
 @media(max-width:570px){
-  .repeat .repeat-filters {grid-template-columns:minmax(0,1fr);gap:6px}
-  .tax-workspace .repeat .repeat-bar button {max-width:47%;padding-inline:8px}
   .repeat .repeat-actions {gap:5px}
   .tax-workspace .repeat .repeat-actions button {padding-inline:7px}
 }
@@ -176,7 +157,6 @@ html[data-theme=dark] .office-frame .repeat-config .repeat-recipient-heading but
   .rc-body {padding:10px}
   .tax-workspace .repeat-config button {padding-inline:8px}
 }
-@media(max-width:570px){.tax-workspace .repeat .repeat-all {flex-basis:100%}}
 
 /* Keep scrolling inside the invoice tab when the mobile menu replaces the tab bar. */
 @media screen {
@@ -185,4 +165,54 @@ html[data-theme=dark] .office-frame .repeat-config .repeat-recipient-heading but
   }
   .office-frame > .office-tab-panel:not([hidden]):has(.repeat) {position:relative;flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain}
   .office-frame:has(> .office-tab-panel:not([hidden]) .repeat) > .accounting-mobile-navigation {flex:none}
+}
+
+/* The source rows share the accounting list palette and the schedule step's toolbar. */
+.office-frame .accounting-office .repeat .rc-filter {margin:0;gap:12px;padding:12px;align-items:end}
+.repeat .rc-filter>label:nth-child(2) {flex:1 1 240px;max-width:480px}
+.office-frame .accounting-office .repeat .rc-filter .clearable-search input {width:100%}
+.tax-workspace .repeat .rc-filter .search-clear-button {min-height:0}
+.repeat .rc-filter .repeat-actions {margin-left:auto}
+.rc-source-list {border:1px solid var(--line);background:var(--panel);min-width:0}
+.rc-source-actions {display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:0 12px}
+.tax-workspace .repeat .rc-source-actions .repeat-all {padding-left:calc(1.5em - 8px)}
+.rc-source-actions>span,.rc-source-empty {color:var(--muted)}
+.rc-source-empty {padding:24px;text-align:center}
+.rc-source-head,.tax-workspace .repeat .repeat-choice {
+  display:grid;align-items:center;gap:12px;grid-template-columns:3em minmax(0,1.15fr) minmax(0,1fr) 7em 4em 9em;
+  padding:10px 12px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums;
+}
+.rc-source-head {background:var(--bg);color:var(--muted);font-weight:500}
+.rc-source-head>:first-child,.rc-source-head>:nth-child(5),.rc-source-type {text-align:center}
+.rc-source-head>:last-child,.rc-source-amount {text-align:right}
+.tax-workspace .repeat .repeat-choice {cursor:pointer;line-height:1.5}
+.tax-workspace .repeat .repeat-choice input {margin:0;justify-self:center;width:19px;height:19px;accent-color:#205ab2}
+.tax-workspace .repeat .repeat-choice:has(:disabled) {opacity:.65;cursor:default}
+.repeat-choice:hover,.repeat-choice:has(:checked) {background:var(--accent-soft)}
+.repeat-choice:has(:checked) {box-shadow:inset 3px 0 #4786df}
+.repeat-choice:has(:focus-visible) {outline:2px solid #4786df;outline-offset:-2px}
+@container invoice-config (max-width:850px) {
+  .rc-source-head {display:none}
+  .tax-workspace .repeat .rc-source-actions .repeat-all {padding-left:4px}
+  .tax-workspace .repeat .repeat-choice {
+    grid-template-columns:24px minmax(0,1fr) auto;grid-template-areas:"check customer amount" "check item item" "check date type";
+    padding:12px;gap:4px 10px;
+  }
+  .repeat-choice input {grid-area:check;align-self:start}
+  .rc-source-name {grid-area:customer}
+  .rc-source-item {grid-area:item}
+  .rc-source-amount {grid-area:amount}
+  .rc-source-date {grid-area:date;color:var(--muted)}
+  .rc-source-type {grid-area:type;text-align:right;color:var(--muted)}
+}
+@container invoice-config (max-width:560px) {
+  .office-frame .accounting-office .repeat .rc-filter {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+  .office-frame .accounting-office .repeat .rc-filter>label {display:grid;grid-template-columns:3.2em minmax(0,1fr);align-items:center;max-width:none}
+  .repeat .rc-filter .repeat-actions {margin-left:0}
+  .repeat .rc-filter .repeat-actions button {flex:1}
+  .tax-workspace .repeat .repeat-choice {grid-template-areas:"check customer customer" "check item item" "check date amount" "check type amount";gap:3px 8px}
+  .rc-source-type {text-align:left}
+  .rc-source-amount {max-width:9em}
+  .rc-tools h2 {font-size:1em}
+  .rc-total {line-height:1.45}
 }

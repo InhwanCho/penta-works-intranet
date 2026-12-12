@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CalendarDays, ChevronDown, ArrowLeft, ArrowRight, Pencil } from "lucide-react";
+import { SearchField } from "./search-field";
 import { api } from "@/lib/api";
 import { useApiQuery } from "@/lib/use-api-query";
 import { monthBounds, shiftMonth } from "@/lib/cash-planning";
@@ -154,57 +155,59 @@ export function RecurringInvoices(){
   const editing=stage==="edit";
   const repeated=(p:Selection)=>picks.some(q=>q!==p && q.source.document.customer.corpNum===p.source.document.customer.corpNum && q.source.total_amount===p.source.total_amount);
   const scheduleLabel="매월 "+(day===31?"말일":day+"일")+" "+time;
-  return <form className={editing?"repeat repeat-config":"repeat"} id="repeat-top" onSubmit={e=>{
+  return <form className="repeat repeat-config" id="repeat-top" onSubmit={e=>{
     e.preventDefault();
     if(editing && picks.length && scheduleValid)move("preview");
   }}>
-    {editing?<header className="rc-tools">
-      <button type="button" onClick={()=>move("select")}><ArrowLeft size={16}/>선택 변경</button>
-      <h2>2/3 발행 설정</h2>
-      <div className="rc-total">{picks.length}건 · 월 합계 <strong>{total}</strong></div>
-      <button type="submit" className="rc-next">등록 전 미리보기<ArrowRight size={16}/></button>
-    </header>:<div className="repeat-actions">
+    <header className="rc-tools">
       <button type="button" disabled={busy} onClick={()=>{
         if(selecting)setPicks([]);
-        move(selecting?"list":"edit");
-      }}>{selecting?"목록으로":"수정하기"}</button>
-      <strong>{selecting?"1/3 발행 내역 선택":"3/3 등록 전 미리보기"}</strong>
-    </div>}
-    {selecting && <>
-      <div className="repeat-filters">
-        <label>발행월{picks.length>0?" (선택 해제 후 변경)":""}<input type="month" value={month} max={current} disabled={!!picks.length} onChange={e=>{setMonth(e.target.value);setSearch("");}}/></label>
-        <label>검색<input type="search" placeholder="거래처, 사업자번호, 품목" value={search} onChange={e=>setSearch(e.target.value)}/></label>
+        move(selecting?"list":editing?"select":"edit");
+      }}><ArrowLeft size={16}/>{selecting?"목록으로":editing?"선택 변경":"수정하기"}</button>
+      <h2>{selecting?"1/3 발행 내역 선택":editing?"2/3 발행 설정":"3/3 등록 전 미리보기"}</h2>
+      <div className="rc-total" aria-live="polite">{picks.length}건 선택 · 월 합계 <strong>{total}</strong></div>
+      {selecting && <button key="configure" type="button" className="rc-next" disabled={!picks.length} onClick={()=>move("edit")}>발행 설정으로<ArrowRight size={16}/></button>}
+      {editing && <button key="preview" type="submit" className="rc-next">등록 전 미리보기<ArrowRight size={16}/></button>}
+    </header>
+    {selecting ? <>
+      <div className="accounting-filter-bar cash-plan-filter-card rc-filter">
+        <label title={picks.length?"선택 해제 후 발행월을 변경할 수 있습니다.":undefined}>발행월<input type="month" value={month} max={current} disabled={!!picks.length} onChange={e=>{setMonth(e.target.value);setSearch("");}}/></label>
+        <label>검색어<SearchField value={search} onValueChange={setSearch} placeholder="거래처, 사업자번호, 품목" /></label>
+        <div className="repeat-actions">
+          <button type="button" disabled={!picks.length} aria-pressed={onlyPicked} onClick={()=>{setSearch("");setOnlyPicked(!onlyPicked);}}>{onlyPicked?"전체 보기":"선택만 보기"}</button>
+          <button type="button" disabled={!picks.length} onClick={()=>deselect(picks.map(p=>p.source))}>선택 해제</button>
+        </div>
       </div>
-      <div className="repeat-actions">
+      <div className="rc-source-list">
+      <div className="rc-source-actions">
         <label className="repeat-all">
           <input type="checkbox" disabled={!available.length} checked={allSelected}
             ref={node=>{if(node)node.indeterminate=remaining.length>0 && remaining.length<available.length;}}
             onChange={()=>allSelected?deselect(available):select(remaining)}/>
           {query?"검색 결과 전체 선택":"전체 선택"} ({available.length}건)
         </label>
-        <button type="button" disabled={!picks.length} aria-pressed={onlyPicked} onClick={()=>{setSearch("");setOnlyPicked(!onlyPicked);}}>{onlyPicked?"전체 보기":"선택만 보기"}</button>
-        <button type="button" disabled={!picks.length} onClick={()=>deselect(picks.map(p=>p.source))}>선택 해제</button>
+        {results.length>available.length && <span>등록된 {results.length-available.length}건 제외</span>}
       </div>
-    </>}
-    {!editing && <div className="repeat-bar" key={stage}>
-      <div aria-live="polite"><strong>{picks.length}건 선택</strong><span>월 합계 {total}</span></div>
-      {selecting && <button type="button" className="tax-primary" disabled={!picks.length} onClick={()=>move("edit")}>발행 설정으로</button>}
-    </div>}
-    {selecting ? <>
       {alerts}
-      {results.length>available.length && <span>이미 등록된 {results.length-available.length}건은 선택에서 제외됩니다.</span>}
-      {sources.error?.message}
-      {!month?"발행월을 선택해주세요.":sources.isLoading?"불러오는 중…":!sources.error && !results.length && "해당하는 발행 내역이 없습니다."}
-      <div className="repeat-grid">{results.map(source=>{
-        const d=source.document;
-        return <label key={source.id} className="repeat-card repeat-choice">
-          <input type="checkbox" checked={chosen.has(source.id)} disabled={!!source.registered} onChange={()=>chosen.has(source.id)?deselect([source]):select([source])}/>
-          <strong>{d.customer.corpName}</strong>
-          <span>{d.items.map(i=>i.name).join(", ")}</span>
-          <div className="repeat-line"><span>{source.issuedDate} · {source.registered?"등록됨":d.purposeType===2?"청구":"영수"}</span>
-            <strong>{invoiceMoney(source.total_amount)}</strong></div>
-        </label>;
-      })}</div>
+      {!month || sources.isLoading || sources.error || !results.length ?
+        <div className="rc-source-empty">{!month?"발행월을 선택해주세요.":sources.isLoading?"불러오는 중…":sources.error?.message || "해당하는 발행 내역이 없습니다."}</div>:
+        <div className="rc-source-rows">
+          <div className="rc-source-head" aria-hidden="true">
+            <span>선택</span><span>거래처</span><span>품목</span><span>발행일</span><span>구분</span><span>합계금액</span>
+          </div>
+          {results.map(source=>{
+            const d=source.document;
+            return <label key={source.id} className="repeat-choice">
+              <input type="checkbox" checked={chosen.has(source.id)} disabled={!!source.registered} onChange={()=>chosen.has(source.id)?deselect([source]):select([source])}/>
+              <strong className="rc-source-name">{d.customer.corpName}</strong>
+              <span className="rc-source-item">{d.items.map(i=>i.name).join(", ")}</span>
+              <span className="rc-source-date">{source.issuedDate}</span>
+              <span className="rc-source-type">{source.registered?"등록됨":d.purposeType===2?"청구":"영수"}</span>
+              <strong className="rc-source-amount">{invoiceMoney(source.total_amount)}</strong>
+            </label>;
+          })}
+        </div>}
+      </div>
     </> : <>
       <div className={editing?"rc-layout":"rc-preview"}>
       <section className="rc-schedule">
