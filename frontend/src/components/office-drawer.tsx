@@ -11,18 +11,38 @@ export function OfficeDrawer({ title, onClose, children }: { title: string; onCl
     const dialog = ref.current!;
     const trigger = document.activeElement;
     const viewport = window.visualViewport;
+    const body = dialog.querySelector<HTMLElement>(".office-drawer-body")!;
+    let frame = 0;
+    function revealField() {
+      const field = document.activeElement;
+      if (!(field instanceof HTMLElement) || !body.contains(field) ||
+          !field.matches("input, textarea, select") || !viewport || viewport.scale !== 1) return;
+      const bounds = body.getBoundingClientRect();
+      const rect = field.getBoundingClientRect();
+      if (rect.top < bounds.top + 8 || rect.bottom > bounds.bottom - 8) {
+        body.scrollTop += rect.top - bounds.top - Math.max(8, (bounds.height - rect.height) / 2);
+      }
+    }
+    function scheduleReveal() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(revealField);
+    }
     function resize() {
       if (!viewport || viewport.scale !== 1) return;
       dialog.style.setProperty("--drawer-height", viewport.height + "px");
       dialog.style.setProperty("--drawer-bottom", Math.max(0, window.innerHeight - viewport.offsetTop - viewport.height) + "px");
+      scheduleReveal();
     }
     resize();
     dialog.showModal();
+    body.addEventListener("focusin", scheduleReveal);
     viewport?.addEventListener("resize", resize);
     viewport?.addEventListener("scroll", resize);
     return () => {
       viewport?.removeEventListener("resize", resize);
       viewport?.removeEventListener("scroll", resize);
+      body.removeEventListener("focusin", scheduleReveal);
+      cancelAnimationFrame(frame);
       dialog.close();
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll:true });
     };

@@ -111,3 +111,10 @@ html[data-theme]:not(.large-text) .office-frame .internal-office .meeting-detail
 html[data-theme]:not(.large-text) .office-frame .record-main .write-wrap {
   box-sizing:border-box; width:min(790px,100%); margin-inline:auto;
 }
+@media (max-width:1024px) {
+  .office-frame .office-drawer .office-drawer-body textarea {
+    box-sizing:border-box;
+    max-height:max(5em,calc(var(--drawer-height,100dvh) * .88 - 112px));
+  }
+  .office-drawer-body { scroll-padding-block:8px; }
+}
