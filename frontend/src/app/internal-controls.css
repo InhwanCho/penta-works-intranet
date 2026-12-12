@@ -152,7 +152,14 @@ html[data-theme] .office-frame[data-internal] .workshop-directory .review-toolba
   html[data-theme] .office-frame[data-internal] .workshop-directory .workshop-table tr :is(.workshop-table-equipment,.workshop-group-heading,.workshop-empty) {grid-column:1/-1}
   .office-frame[data-internal] .workshop-directory .workshop-table thead th:last-child {display:none}
   .office-frame[data-internal] .workshop-table :is(.workshop-record-link,.workshop-group-record) {display:block;line-height:1.6;color:var(--internal-active);text-decoration:underline;text-underline-offset:3px;padding:5px 0;white-space:normal}
-  .office-frame[data-internal] .workshop-table .workshop-table-equipment small {display:block;white-space:normal;font-size:.92em}
+  .office-frame[data-internal] .workshop-table .workshop-table-equipment :is(small,.workshop-group-record) {
+    display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
+    white-space:normal; overflow:hidden; overflow-wrap:anywhere; line-height:1.55;
+  }
+  .office-frame[data-internal] .workshop-table .workshop-table-equipment small {font-size:.92em;color:var(--internal-muted)}
+  .office-frame[data-internal] .workshop-table .workshop-group-record {padding-block:0}
+  .office-frame[data-internal] .workshop-table .workshop-table-equipment {position:relative}
+  .office-frame[data-internal] .workshop-table .workshop-record-link::after {content:"";position:absolute;inset:0}
   html[data-theme] .office-frame[data-internal] .workshop-directory button.table-column-filter {min-height:42px;flex-wrap:wrap;margin:0;font-size:15px}
   html[data-theme] .office-frame[data-internal] .workshop-directory .workshop-table tbody td:nth-child(odd):not(:first-child) {text-align:end}
 }
