@@ -106,3 +106,34 @@ html[data-theme=dark] .office-frame .repeat [role=alert] {color:#ffaaa2}
   .tax-workspace .repeat .repeat-actions button {padding-inline:7px}
 }
 #repeat-top {scroll-margin-block:12px}
+
+.tax-workspace .repeat .repeat-all {display:flex;gap:9px;align-items:center;font-weight:700;min-height:44px;cursor:pointer;margin-right:auto}
+.tax-workspace .repeat .repeat-all input {width:21px;height:21px;accent-color:#2563eb;margin:0}
+.repeat .repeat-schedule h3,.repeat .repeat-recipient-heading h3 {font-size:1.18em;margin:0;color:var(--tax-ink)}
+.repeat .repeat-dates,.repeat .repeat-timeline {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:6px}
+.repeat .repeat-timeline {grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.repeat .repeat-timeline>div {display:grid;gap:3px;border-radius:8px;padding:12px;background:var(--tax-soft);border-left:4px solid #4985dd}
+.repeat .repeat-timeline>div+div {border-color:#20a384}
+.repeat .repeat-timeline strong {font-size:1.2em;font-variant-numeric:tabular-nums}
+.repeat .repeat-recipient-heading {display:grid;justify-items:start;gap:5px;margin-top:8px}
+.tax-workspace .repeat .repeat-recipient {padding:10px 14px}
+.repeat .repeat-edit {scroll-margin-top:115px;min-width:0}
+.repeat .repeat-edit[open] {grid-template-columns:minmax(0,1fr)}
+.repeat .repeat-edit>summary {display:grid;grid-template-columns:1fr 1.5fr auto auto;align-items:center;gap:8px 18px;padding:5px 0;list-style:none}
+.repeat .repeat-edit>summary::-webkit-details-marker {display:none}
+.repeat .repeat-edit>summary b {font-weight:600;border:1px solid var(--tax-border);border-radius:7px;padding:6px 10px;background:var(--tax-soft)}
+.repeat .repeat-edit>summary b::after {content:" ⌄"}
+.repeat .repeat-edit[open]>summary b::after {content:" ⌃"}
+.repeat .repeat-edit:has(input:invalid)>summary b {border-color:#d88b22}
+@media(max-width:960px){
+  .repeat .repeat-dates {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .repeat .repeat-edit>summary {grid-template-columns:minmax(0,1fr) auto;gap:6px}
+  .repeat .repeat-edit>summary span {grid-column:1/-1;grid-row:2}
+  .repeat .repeat-edit>summary b {grid-column:2;grid-row:1}
+}
+@media(max-width:570px){
+  .tax-workspace .repeat .repeat-all {flex-basis:100%}
+  .tax-workspace .repeat .repeat-schedule {padding:11px}
+  .repeat .repeat-dates {gap:9px 6px}
+  .tax-workspace .repeat .repeat-dates :is(input,select) {padding-inline:4px;width:100%;min-width:0}
+}
