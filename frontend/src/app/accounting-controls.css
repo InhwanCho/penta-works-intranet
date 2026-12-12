@@ -160,4 +160,17 @@ html[data-theme=dark] .office-frame[data-accounting] {
     .office-frame[data-accounting] .nav-bottom button span { display:none; }
     .office-frame[data-accounting] .nav-bottom button::after { content:"구성원"; }
   }
+  @media (max-width:480px) {
+    /* Fit two complete shortcuts in each strip. Combined destinations use both slots. */
+    html:not(.large-text) .office-frame[data-accounting] .sidebar nav {
+      scroll-snap-type:x proximity; padding-inline:0; gap:2px;
+    }
+    html[data-theme]:not(.large-text) .office-frame[data-accounting] .sidebar nav a {
+      flex:0 0 calc(50% - 1px); min-width:0; padding-inline:1px; font-size:12px; scroll-snap-align:start;
+    }
+    html[data-theme]:not(.large-text) .office-frame[data-accounting] .sidebar nav a[aria-label*="·"] { flex-basis:100%; }
+    html:not(.large-text) .office-frame[data-accounting] .sidebar nav a span {
+      white-space:normal; word-break:keep-all; line-height:1.15; text-align:center;
+    }
+  }
 }

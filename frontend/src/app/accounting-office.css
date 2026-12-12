@@ -1132,9 +1132,10 @@ html[data-theme="dark"] .day-plan-table .day-plan-done { background:color-mix(in
 .plan-detail-sheet {padding:18px clamp(14px,4vw,24px) 32px; font-variant-numeric:tabular-nums;}
 .plan-detail-sheet > h3 {margin:12px 0 4px;font-size:1.35em}
 .plan-detail-sheet > p {margin:0;color:var(--muted)}
-.plan-detail-sheet dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px;background:var(--cash-soft);padding:14px}
-.plan-detail-sheet dt {color:var(--muted);font-size:.9em}
-.plan-detail-sheet dd {margin:4px 0 0;font-weight:650}
+/* Only the summary uses columns. Matching cards contain their own definition lists. */
+.plan-detail-sheet > dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px;background:var(--cash-soft);padding:14px}
+.plan-detail-sheet > dl dt {color:var(--muted);font-size:.9em}
+.plan-detail-sheet > dl dd {margin:4px 0 0;font-weight:650}
 .plan-detail-tabs {display:flex;gap:6px;border-bottom:1px solid var(--line);padding-bottom:10px;margin:14px 0}
 html[data-theme] .cash-dialog .plan-detail-sheet button[aria-pressed=true] {color:var(--ink);background:var(--cash-selected);border-color:var(--cash-border)}
 .plan-detail-sheet .cash-match {padding:0; min-width:0}
@@ -1338,4 +1339,35 @@ html.large-text .office-frame .accounting-office .bank-source-field select { wid
 @media screen and (max-width:1024px) {
   .office-frame .tax-editor { padding-bottom:var(--accounting-covered-bottom,0px); }
   .office-frame .tax-editor :is(input,textarea) { scroll-margin-bottom:var(--accounting-covered-bottom,0px); }
+}
+
+/* Normal screen typography only. Keep large text, print and control sizes independent. */
+@media screen {
+  html:not(.large-text) .office-frame[data-accounting] {
+    --acct-screen-title:18px;
+    --acct-section-title:15px;
+  }
+  html:not(.large-text) .office-frame[data-accounting] :is(
+    .cash-page-heading h1, .accounting-section-head h2, .tax-page-title, .invoice-paper h2
+  ) { font-size:var(--acct-screen-title); }
+  html:not(.large-text) .office-frame[data-accounting] :is(
+    .cash-dialog > header h2, .day-sheet > h2, .party-totals strong, .cash-metrics strong, .cash-calendar-totals dd
+  ) { font-size:16px; }
+  html:not(.large-text) .office-frame[data-accounting] :is(
+    .plan-detail-sheet > h3, .balance-chart > h2, .forecast-summary > h2, .ledger-view > h2,
+    .rc-tools h2, .rc-title h3, .repeat-recipient-heading h3, .rc-total strong, .invoice-summary strong,
+    .outlook-balance b, .cash-day-number, .account-record > h3
+  ) { font-size:var(--acct-section-title); }
+  html:not(.large-text) .office-frame[data-accounting] :is(.balance-chart,.forecast-summary) h2 small { font-size:13px; }
+}
+@media screen and (max-width:1024px) {
+  html:not(.large-text) .office-frame[data-accounting] .account-record { font-size:14px; }
+}
+@media screen and (max-width:480px) {
+  html:not(.large-text) .office-frame[data-accounting] { --acct-screen-title:17px; }
+  html:not(.large-text) .office-frame[data-accounting] .invoice-paper { padding:12px; }
+  html:not(.large-text) .office-frame[data-accounting] .party-narrow :is(th,td) { padding-inline:4px; }
+  html:not(.large-text) .office-frame[data-accounting] .party-narrow th { word-break:keep-all; }
+  html:not(.large-text) .office-frame[data-accounting] .party-narrow col.party-key { width:4em; }
+  html:not(.large-text) .office-frame[data-accounting] .party-narrow col:nth-child(2) { width:7.5em; }
 }
