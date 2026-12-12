@@ -1,12 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type PointerEvent } from "react";
 import { CalendarDays, ChevronDown, ArrowLeft, ArrowRight, Pencil } from "lucide-react";
 import { SearchField } from "./search-field";
 import { api } from "@/lib/api";
 import { useApiQuery } from "@/lib/use-api-query";
 import { monthBounds, shiftMonth } from "@/lib/cash-planning";
 import { koreaToday, invoiceMoney, type InvoiceDocument, type Party } from "@/lib/tax-invoices";
+
+// Touch browsers can defer :active until tap recognition. Never synthesize a click.
+function showPress(event:PointerEvent<HTMLElement>){
+  if(!event.isPrimary || event.pointerType==="mouse")return;
+  const control=(event.target as Element).closest<HTMLElement>("button:enabled, summary, .repeat-choice, .repeat-all");
+  if(control && !control.querySelector(":disabled"))control.dataset.touchPressed="true";
+}
+function clearPress(event:PointerEvent<HTMLElement>){
+  if(event.isPrimary)event.currentTarget.querySelector("[data-touch-pressed]")?.removeAttribute("data-touch-pressed");
+}
+const pressFeedback={onPointerDown:showPress,onPointerUp:clearPress,onPointerCancel:clearPress,onLostPointerCapture:clearPress};
 
 const path="/accounting/tax-invoices/recurring";
 type Bill={id:number;document:InvoiceDocument;total_amount:number;supply_amount:number;tax_amount:number};
@@ -86,7 +97,7 @@ export function RecurringInvoices(){
     }}>{title}</button>;
   }
   const alerts=<>{error && <strong role="alert">{error}</strong>}{notice && <span role="status">{notice}</span>}</>;
-  if(stage==="list")return <section className="repeat" id="repeat-top">
+  if(stage==="list")return <section {...pressFeedback} className="repeat" id="repeat-top">
     <div className="repeat-actions"><button className="tax-primary" disabled={busy} onClick={()=>{setMonth(shiftMonth(current,-1));setStart(current);setDay(31);setTime("09:00");setEnd("");setSearch("");setOnlyPicked(false);move("select");}}>지난달 발행 내역 불러오기</button>
       <button onClick={()=>void list.refetch()} disabled={list.isFetching}>새로고침</button></div>
     <p>첫 달은 확인 후 발행합니다. 첫 발행이 성공하면 다음 달부터 같은 금액으로 자동발행합니다.</p>
@@ -155,7 +166,7 @@ export function RecurringInvoices(){
   const editing=stage==="edit";
   const repeated=(p:Selection)=>picks.some(q=>q!==p && q.source.document.customer.corpNum===p.source.document.customer.corpNum && q.source.total_amount===p.source.total_amount);
   const scheduleLabel="매월 "+(day===31?"말일":day+"일")+" "+time;
-  return <form className="repeat repeat-config" id="repeat-top" onSubmit={e=>{
+  return <form {...pressFeedback} className="repeat repeat-config" id="repeat-top" onSubmit={e=>{
     e.preventDefault();
     if(editing && picks.length && scheduleValid)move("preview");
   }}>

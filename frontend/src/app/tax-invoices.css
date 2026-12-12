@@ -97,7 +97,7 @@ html[data-theme=dark] .office-frame .repeat [role=alert] {color:#ffaaa2}
 .repeat .rc-tools h2,.repeat .rc-title h3,.repeat .repeat-recipient-heading h3 {color:var(--tax-ink);margin:0;font-size:1.15em;line-height:1.4}
 .rc-total {margin-left:auto;font-variant-numeric:tabular-nums}
 .rc-total strong {font-size:1.15em}
-html[data-theme] .office-frame .accounting-office .repeat-config button.rc-next {background:#205ab2;border-color:#205ab2;color:white;gap:6px;min-height:36px}
+.repeat-config button.rc-next {gap:6px}
 .rc-layout {display:grid;grid-template-columns:370px minmax(0,1fr);align-items:start;gap:18px}
 .rc-schedule,.rc-layout .rc-recipients {background:var(--tax-bg);border:1px solid var(--tax-border);border-radius:10px;min-width:0}
 .rc-schedule {display:grid;gap:14px;padding:16px;position:sticky;top:84px}
@@ -187,8 +187,8 @@ html[data-theme=dark] .office-frame .repeat-config .repeat-recipient-heading but
 .rc-source-head>:last-child,.rc-source-amount {text-align:right}
 .tax-workspace .repeat .repeat-choice {cursor:pointer;line-height:1.5}
 .tax-workspace .repeat .repeat-choice input {margin:0;justify-self:center;width:19px;height:19px;accent-color:#205ab2}
-.tax-workspace .repeat .repeat-choice:has(:disabled) {opacity:.65;cursor:default}
-.repeat-choice:hover,.repeat-choice:has(:checked) {background:var(--accent-soft)}
+.tax-workspace .repeat .repeat-choice:has(:disabled) {background:var(--tax-soft);color:var(--rc-disabled-text);cursor:not-allowed}
+.repeat-choice:hover:not(:has(:disabled)),.repeat-choice:has(:checked) {background:var(--accent-soft)}
 .repeat-choice:has(:checked) {box-shadow:inset 3px 0 #4786df}
 .repeat-choice:has(:focus-visible) {outline:2px solid #4786df;outline-offset:-2px}
 @container invoice-config (max-width:850px) {
@@ -216,3 +216,49 @@ html[data-theme=dark] .office-frame .repeat-config .repeat-recipient-heading but
   .rc-tools h2 {font-size:1em}
   .rc-total {line-height:1.45}
 }
+
+/* Keep the foreground and surface paired when the accounting toolbar changes state. */
+.tax-workspace .repeat,.tax-workspace .tax-kind-tabs {
+  --rc-primary:#205ab2; --rc-hover:#17478f; --rc-active:#10346b;
+  --rc-soft:#e6effc; --rc-pressed:#cbdffb; --rc-text:#173f73;
+  --rc-disabled:#edf1f5; --rc-disabled-text:#536275; --rc-ring:#1c62be;
+}
+html[data-theme=dark] .tax-workspace :is(.repeat,.tax-kind-tabs) {
+  --rc-primary:#265fb7; --rc-hover:#326ac6; --rc-active:#194681;
+  --rc-soft:#293f59; --rc-pressed:#355276; --rc-text:#edf5ff;
+  --rc-disabled:#283443; --rc-disabled-text:#b8c6d9; --rc-ring:#91c5ff;
+}
+html[data-theme] .office-frame .accounting-office .repeat button.rc-next {
+  min-height:36px;
+}
+html[data-theme] .office-frame .accounting-office :is(.repeat,.tax-kind-tabs) button:not(:disabled):is([aria-pressed=true],[aria-expanded=true],:hover) {
+  background:var(--rc-soft);color:var(--rc-text);border-color:var(--rc-ring);
+}
+html[data-theme] .office-frame .accounting-office :is(.repeat,.tax-kind-tabs) button:not(:disabled):is(:active,[data-touch-pressed]),
+.repeat :is(.repeat-choice,.repeat-all,summary):is(:active,[data-touch-pressed]):not(:has(:disabled)) {
+  background:var(--rc-pressed);color:var(--rc-text);border-color:var(--rc-ring);
+}
+html[data-theme] .office-frame .accounting-office .repeat button:is(.rc-next,.tax-primary):enabled {
+  transition:none;
+  /* The global accounting .tax-primary rule uses !important. */
+  background:var(--rc-surface,var(--rc-primary))!important;
+  border-color:var(--rc-surface,var(--rc-primary))!important;
+  color:#fff!important;
+}
+.repeat button:is(.rc-next,.tax-primary):enabled:hover {--rc-surface:var(--rc-hover)}
+.repeat button:is(.rc-next,.tax-primary):enabled:is(:active,[data-touch-pressed]) {--rc-surface:var(--rc-active)}
+html[data-theme] .office-frame .accounting-office .repeat button:disabled {
+  transition:none;opacity:1;cursor:not-allowed;background:var(--rc-disabled)!important;
+  color:var(--rc-disabled-text)!important;border-color:var(--line)!important;
+}
+.tax-workspace :is(.repeat,.tax-kind-tabs) :is(button,input,select,summary):focus-visible {
+  outline:2px solid var(--rc-ring);outline-offset:2px;
+}
+.tax-workspace .repeat .repeat-choice:has(:focus-visible) {outline-color:var(--rc-ring)}
+.tax-workspace .repeat .repeat-choice:has(:checked) {background:var(--rc-soft);color:var(--rc-text)}
+.tax-workspace .repeat .repeat-choice:has(:checked):is(:hover,:active) {background:var(--rc-pressed)}
+.tax-workspace .repeat .repeat-edit>summary:is(:hover,:active) .rc-expand {color:var(--rc-text)}
+@media (pointer:coarse), (max-width:1024px) {
+  html[data-theme] .office-frame .accounting-office .repeat button:not(.search-clear-button) {min-height:44px}
+}
+html.large-text[data-theme] .office-frame .accounting-office .repeat button:not(.search-clear-button) {min-height:48px;font-size:18px!important}
