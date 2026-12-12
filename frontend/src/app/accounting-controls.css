@@ -1,0 +1,144 @@
+/* Load after the individual workspaces. Each state owns the foreground and
+   background together, including while a disabled button becomes enabled. */
+.office-frame[data-accounting] {
+  --acct-primary:#205ab2; --acct-primary-hover:#17478f; --acct-primary-down:#10346b;
+  --acct-hover:#e6effc; --acct-down:#cbdffb; --acct-text:#173f73; --acct-ring:#1c62be;
+  --acct-disabled:#edf1f5; --acct-disabled-text:#536275;
+  --acct-warn:#922926; --acct-warn-hover:#ffedeb; --acct-warn-down:#ffd3ce;
+}
+html[data-theme=dark] .office-frame[data-accounting] {
+  --acct-primary:#265fb7; --acct-primary-hover:#326ac6; --acct-primary-down:#194681;
+  --acct-hover:#293f59; --acct-down:#355276; --acct-text:#edf5ff; --acct-ring:#91c5ff;
+  --acct-disabled:#283443; --acct-disabled-text:#b8c6d9;
+  --acct-warn:#ffd1cd; --acct-warn-hover:#502e36; --acct-warn-down:#663940;
+}
+
+@media screen {
+  .office-frame[data-accounting] :is(.accounting-office,.sidebar,.office-tabs,.accounting-mobile-navigation)
+  :is(button,a,summary,.accounting-mobile-navigation select,.finance-file-picker,.repeat-choice,.repeat-all,.excel-filter-values label) {
+    transition:none;
+  }
+  /* Labels inside calendar tiles, filter buttons and invoice rows use their
+     own muted colors. Keep them readable even on the darker pressed surface. */
+  html[data-theme=light] .office-frame[data-accounting] .accounting-office :is(button,a,summary,.repeat-choice,.finance-file-picker) {
+    --accent:#28548e; --muted:#435369; --tax-muted:var(--muted);
+  }
+  html[data-theme=dark] .office-frame[data-accounting] .accounting-office :is(button,a,summary,.repeat-choice,.finance-file-picker) {
+    --muted:#c8d5e7; --tax-muted:var(--muted);
+  }
+  html[data-theme=light] .office-frame[data-accounting] .sidebar :is(.nav-bottom,.profile) button { color:#435369; }
+  html[data-theme=light] .office-frame[data-accounting] :is(.cash-date-grid,.party-totals) button {
+    --control-down:#e1edfc;
+  }
+  html[data-theme=light] .office-frame[data-accounting] .cash-calendar-track[data-bank=HANA] { --bank:#126052; }
+  html[data-theme=light] .office-frame[data-accounting] .cash-calendar-track .flow-in { color:#126052; }
+  html[data-theme=dark] .office-frame[data-accounting] :is(.cash-date-grid,.party-totals) button {
+    --control-down:#2a4562;
+  }
+  .office-frame[data-accounting] .tax-client-trigger :is(.placeholder,svg) { color:var(--muted); }
+  .office-frame[data-accounting] .cash-guidance a { color:var(--accent); }
+  .office-frame[data-accounting] .balance-readout button[aria-pressed=false] { opacity:1; }
+  .office-frame[data-accounting] .accounting-office :is(input,textarea)::placeholder { color:var(--muted); opacity:1; }
+
+  /* A selected tab remains distinct from an adjacent hovered tab. */
+  html[data-theme] .office-frame[data-accounting] .accounting-office :is(
+    button.selected, button[aria-pressed=true], button[aria-expanded=true],
+    .repeat-choice:has(:checked)
+  ):not(:disabled) {
+    background:var(--acct-hover)!important;
+    color:var(--acct-text)!important;
+    border-color:var(--acct-ring)!important;
+  }
+  html[data-theme] .office-frame[data-accounting] .accounting-office :is(
+    .cash-create,.tax-primary,.tax-green,.primary,.accounting-primary-link,.rc-next,.excel-filter-apply,
+    .cash-segment button[aria-pressed=true],.review-tabs button[aria-pressed=true],
+    .plan-detail-tabs button[aria-pressed=true],.match-rule-options button[aria-pressed=true]
+  ):not(:disabled) {
+    --control-hover:var(--acct-primary-hover);
+    --control-down:var(--acct-primary-down);
+    --control-text:white;
+    background:var(--acct-primary)!important;
+    border-color:var(--acct-primary)!important;
+    color:white!important;
+  }
+  .office-frame[data-accounting] .accounting-office :is(.accounting-cancel,.execution-unlink,.finance-remove,.tax-remove) {
+    --control-text:var(--acct-warn);
+    --control-hover:var(--acct-warn-hover);
+    --control-down:var(--acct-warn-down);
+    --control-border:var(--acct-warn);
+  }
+
+  /* Override older per-page !important colors without changing button geometry. */
+  html[data-theme] .office-frame[data-accounting] :is(.accounting-office,.sidebar,.office-tabs,.accounting-mobile-navigation)
+  :is(button,a[href],summary,.accounting-mobile-navigation select,.finance-file-picker,.repeat-choice,.repeat-all,.excel-filter-values label):not(:disabled,[aria-disabled=true],:has(:disabled)):hover {
+    background-color:var(--control-hover,var(--acct-hover))!important;
+    color:var(--control-text,var(--acct-text))!important;
+    border-color:var(--control-border,var(--acct-ring))!important;
+    box-shadow:inset 0 0 0 1px var(--control-border,var(--acct-ring))!important;
+  }
+  html[data-theme] .office-frame[data-accounting] :is(.accounting-office,.sidebar,.office-tabs,.accounting-mobile-navigation)
+  :is(button,a[href],summary,.accounting-mobile-navigation select,.finance-file-picker,.repeat-choice,.repeat-all,.excel-filter-values label):not(:disabled,[aria-disabled=true],:has(:disabled)):is(:active,[data-touch-pressed]) {
+    background-color:var(--control-down,var(--acct-down))!important;
+    color:var(--control-text,var(--acct-text))!important;
+    border-color:var(--control-border,var(--acct-ring))!important;
+    box-shadow:inset 0 0 0 2px currentColor!important;
+  }
+  html[data-theme] .office-frame[data-accounting] .accounting-office button:is(:disabled,[aria-disabled=true]) {
+    opacity:1;
+    cursor:not-allowed;
+    background:var(--acct-disabled)!important;
+    color:var(--acct-disabled-text)!important;
+    border-color:var(--line)!important;
+    box-shadow:none!important;
+  }
+  html[data-theme] .office-frame[data-accounting] :is(.accounting-office,.sidebar,.office-tabs,.accounting-mobile-navigation)
+  :is(button,a,summary,select,input,textarea):focus-visible {
+    outline:2px solid var(--acct-ring);
+    outline-offset:2px;
+  }
+  @media (pointer:coarse), (max-width:1024px) {
+    html[data-theme] .office-frame[data-accounting] .accounting-office :is(button,.accounting-primary-link,.accounting-back):not(
+      .search-clear-button,.table-column-filter,.review-plan-title,.cash-text-button,.tax-row-link,
+      .tax-remove,.match-rule-tag,.allocation-change,.party-name,.forecast-date-link,.tax-help button
+    ) {
+      min-height:44px;
+    }
+    html[data-theme] .office-frame[data-accounting] .accounting-office :is(.cash-month,.accounting-month-navigation) :is(input,select) {
+      min-height:44px;
+    }
+    html[data-theme] .office-frame[data-accounting] .accounting-office button.modal-close-button {
+      width:44px; height:44px; flex-basis:44px;
+    }
+  }
+  @media (max-width:1024px) {
+    .office-frame[data-accounting] .accounting-mobile-navigation select { padding:0 32px 0 10px; }
+  }
+  /* Leave room for the full date and native calendar icon between the arrows. */
+  @media (max-width:480px) {
+    .office-frame[data-accounting] .accounting-month-navigation:has(.accounting-date-range) {
+      width:100%; align-items:center;
+    }
+    .office-frame[data-accounting] .accounting-office .accounting-date-range {
+      grid-template-columns:minmax(0,1fr);
+    }
+  }
+  /* The compact rail has 64px for the icon, including its padding. */
+  @media (min-width:761px) and (max-width:900px) {
+    html[data-theme] .office-frame[data-accounting] > .sidebar { padding-inline:9px; }
+    .office-frame[data-accounting] .sidebar :is(.sidebar-group-title,.nav-bottom button span) { display:none; }
+    .office-frame[data-accounting] .sidebar nav { grid-template-columns:minmax(0,1fr); }
+    html[data-theme] .office-frame[data-accounting] .sidebar :is(nav a,.nav-bottom button) {
+      justify-content:center; padding-inline:0; min-width:0; min-height:44px;
+    }
+  }
+  @media (max-width:760px) {
+    html[data-theme] .office-frame[data-accounting] .sidebar :is(nav a,.nav-bottom button) {
+      width:auto; padding:4px 10px; gap:5px; white-space:nowrap; justify-content:center;
+    }
+    html[data-theme] .office-frame[data-accounting] .sidebar nav a {
+      flex:none; width:max-content; max-width:none;
+    }
+    .office-frame[data-accounting] .nav-bottom button span { display:none; }
+    .office-frame[data-accounting] .nav-bottom button::after { content:"구성원"; }
+  }
+}

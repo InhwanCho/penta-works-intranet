@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type PointerEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -14,6 +14,29 @@ import { usePreferences } from "./preferences-provider";
 import { OfficeDrawer } from "./office-drawer";
 import PortalPage from "./portal-page";
 import { OfficeTabPath } from "./office-tab-context";
+
+// Some touch browsers delay :active until the tap is recognized. Keep native
+// scrolling, pointer capture and activation intact, including in modal dialogs.
+function showAccountingPress(event: PointerEvent<HTMLDivElement>) {
+  if (!event.isPrimary || event.pointerType === "mouse") return;
+  const control = (event.target as Element).closest<HTMLElement>(
+    'button, a[href], summary, .accounting-mobile-navigation select, .finance-file-picker, .repeat-choice, .repeat-all, .excel-filter-values label',
+  );
+  if (!control?.closest('.accounting-office, .sidebar, .office-tabs, .accounting-mobile-navigation')) return;
+  if (control.matches(':disabled, [aria-disabled="true"]') || control.querySelector(":disabled")) return;
+  control.dataset.touchPressed = "true";
+}
+
+function clearAccountingPress(event: PointerEvent<HTMLDivElement>) {
+  if (event.isPrimary) event.currentTarget.querySelector("[data-touch-pressed]")?.removeAttribute("data-touch-pressed");
+}
+
+const accountingPress = {
+  onPointerDown: showAccountingPress,
+  onPointerUp: clearAccountingPress,
+  onPointerCancel: clearAccountingPress,
+  onLostPointerCapture: clearAccountingPress,
+};
 
 const menuItems = [...accountingNavigation, ...officeNavigation];
 const isMenuPath = (path: string) => menuItems.some(item => item.href === path);
@@ -89,7 +112,8 @@ export default function OfficeFrame({ children }: { children: React.ReactNode })
     ?? (section === "accounting" ? accountingNavigation.find(item => item.href !== "/accounting" && pathname.startsWith(item.href)) : officeNavigation.find(item => item.id === active));
 
   if (isLogin) return children;
-  return <div className={`office-frame${collapsed ? " sidebar-collapsed" : ""}`}>
+  return <div data-accounting={section === "accounting" || undefined} {...(section === "accounting" && accountingPress)}
+    className={`office-frame${collapsed ? " sidebar-collapsed" : ""}`}>
     <div className="office-product-bar"><Link className="office-product-name" href="/">PENTA <span>OFFICE</span></Link><nav aria-label="업무 영역"><Link href="/" aria-current={section !== "accounting" ? "page" : undefined}>사내 업무</Link>{(me?.role === "ADMIN" || me?.role === "ACCOUNTING") && <Link href="/accounting" aria-current={section === "accounting" ? "page" : undefined}>회계·자금관리</Link>}</nav><div className="office-preferences"><button onClick={toggleLargeText} aria-label="큰 글씨 모드" aria-pressed={largeText} title="큰 글씨 모드"><ALargeSmall size={18} /></button><button onClick={toggleDark} aria-label="다크 모드" aria-pressed={dark} title={dark ? "라이트 모드로 변경" : "다크 모드로 변경"}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button><span className="office-product-user">{me?.name}</span></div></div>
     <div className="office-location-bar"><span>{section === "accounting" ? "회계·자금관리" : "사내 업무"}</span><nav className="office-tabs" aria-label="열린 업무 탭">{openTabs.map(path => <div key={path} className={`office-tab${tabPath === path ? " active" : ""}`}>
       <Link href={tabPath === path ? pathname : tabRoutes[path] ?? path} onClick={event => keepActiveTab(event, tabPath === path ? pathname : tabRoutes[path] ?? path)} aria-current={tabPath === path ? "page" : undefined}>{menuItems.find(item => item.href === path)?.label}</Link>

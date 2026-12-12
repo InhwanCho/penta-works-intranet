@@ -105,11 +105,14 @@ test('preselection requires one candidate with no competing plan or reversal',()
  assert.equal(uniqueRecommendation({...plan,recommendations:[candidate,{...candidate,id:12}]},[plan]),undefined);
  assert.equal(uniqueRecommendation({...plan,recommendations:[{...candidate,reversal:true}]},[plan]),undefined);
 });
-test('only the review hub owns plan and bank confirmation editors',()=>{
+test('review hub opens the shared plan detail and the bank confirmation editor',()=>{
  for(const name of ['cash-workspace','accounting-transactions']) {
  const text=readFileSync(new URL(`../src/components/${name}.tsx`,import.meta.url),'utf8');
  assert.doesNotMatch(text,/ExecutionEditor|BankExecutionReview|setMatching|setReviewRow|allocations\/|\/review`,/);
  }
  const hub=readFileSync(new URL('../src/components/execution-review.tsx',import.meta.url),'utf8');
- assert.match(hub,/<ExecutionEditor/);assert.match(hub,/<BankExecutionReview/);
+ const detail=readFileSync(new URL('../src/components/cash-plan-detail.tsx',import.meta.url),'utf8');
+ assert.match(hub,/<CashPlanDetail[^>]*initialTab="confirm"/);
+ assert.match(detail,/<ExecutionEditor/);
+ assert.match(hub,/<BankExecutionReview/);
 });
