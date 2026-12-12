@@ -5,7 +5,31 @@ import ts from 'typescript';
 
 const source = readFileSync(new URL('../src/lib/cash-planning.ts', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2017 } }).outputText;
-const { cashTotals, monthBounds, projectCashBalances } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
+const { calendarSummary, cashTotals, dayBalance, monthBounds, projectCashBalances } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
+test('calendar keeps actual and pending flows separate and checks shortfalls by bank', () => {
+  const today = '2026-12-12', next = '2026-12-13';
+  const bank = (currentBalance, forecast, actual, pending) => ({
+    currentBalance, projected: new Map([[today, 200], [next, forecast]]),
+    actual: new Map([[today, actual]]), pending: new Map([[today, pending]]),
+  });
+  const hana = bank(5000, null, [{income: 100, expense: 55}], [
+    {direction: 'IN', amount: 400, remaining: 150},
+    {direction: 'OUT', amount: 70, remaining: 70, card_issuer: 'HANA'},
+  ]);
+  const ibk = bank(-10, 500, [{income: 300, expense: 0}], [
+    {direction: 'OUT', amount: 20, remaining: 20},
+    {direction: 'OUT', amount: 0, remaining: 0},
+  ]);
+  assert.deepEqual(calendarSummary([hana, ibk], today, today), {
+    income: 400, expense: 55, plannedIn: 150, plannedOut: 90, unknown: 1, shortage: true,
+  });
+  assert.equal(calendarSummary([hana], today, today).shortage, false);
+  assert.equal(dayBalance(ibk, today, today), -10);
+  assert.equal(dayBalance(hana, next, today), null);
+  assert.deepEqual(calendarSummary([hana, ibk], next, today), {
+    income: 0, expense: 0, plannedIn: 0, plannedOut: 0, unknown: 0, shortage: false,
+  });
+});
 test('cash net includes only remaining plans, counts card bills once and excludes transfer principal', () => {
   const plans = [
     { direction: 'IN', remaining: 400, status: 'ACTIVE' },

@@ -50,6 +50,30 @@ export function cashTotals(days: CashDay[], plans: CashPlan[]) {
 
 export type BankTrack = "HANA" | "IBK";
 export const bankTracks: { id: BankTrack; label: string; card: string }[] = [{ id: "HANA", label: "하나은행", card: "하나카드" }, { id: "IBK", label: "기업은행", card: "BC카드" }];
+export type CalendarBank = typeof bankTracks[number] & {
+  hasAccount: boolean;
+  currentBalance: number | null;
+  projected: Map<string, number | null>;
+  actual: Map<string, CashDay[]>;
+  pending: Map<string, CashPlan[]>;
+};
+
+export function dayBalance(bank: CalendarBank, date: string, today: string) {
+  return date === today ? bank.currentBalance : bank.projected.get(date) ?? null;
+}
+
+export function calendarSummary(banks: CalendarBank[], date: string, today: string) {
+  const pending = banks.flatMap(bank => bank.pending.get(date) ?? []);
+  const totals = cashTotals(banks.flatMap(bank => bank.actual.get(date) ?? []), pending);
+  return {
+    income: totals.income, expense: totals.expense,
+    plannedIn: totals.plannedIn, plannedOut: totals.plannedOut + totals.cardOut,
+    unknown: pending.filter(hasPendingAmount).length,
+    // A positive balance elsewhere cannot cover a shortfall in the paying bank.
+    shortage: banks.some(bank => (dayBalance(bank, date, today) ?? 0) < 0),
+  };
+}
+
 export function accountTrack(account?: CashAccount): BankTrack | null {
   if (!account) return null;
   if (["HANA", "081", "81"].includes(account.bank_code ?? "") || /하나|hana/i.test(account.bank_name)) return "HANA";

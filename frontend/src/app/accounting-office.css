@@ -1371,3 +1371,72 @@ html.large-text .office-frame .accounting-office .bank-source-field select { wid
   html:not(.large-text) .office-frame[data-accounting] .party-narrow col.party-key { width:4em; }
   html:not(.large-text) .office-frame[data-accounting] .party-narrow col:nth-child(2) { width:7.5em; }
 }
+
+/* Large, dark dashboard: the month shows movements, the date dialog keeps bank detail. */
+@media screen {
+  html.large-text[data-theme=dark] .office-frame [data-dashboard] {
+    --calendar-in:#8dd8c5;
+    --calendar-out:#f1bd98;
+    --calendar-note:#b6c6d8;
+    --calendar-alert:#ffafa7;
+  }
+  .calendar-flow-key {
+    display:flex; gap:12px; align-items:center; color:var(--calendar-note); font-size:16px;
+  }
+  .calendar-flow-key span:first-child, .calendar-amount[data-flow=in] { color:var(--calendar-in); }
+  .calendar-flow-key span:last-child, .calendar-amount[data-flow=out] { color:var(--calendar-out); }
+  .office-frame .accounting-office .cash-calendar[data-compact] {
+    --calendar-line:color-mix(in srgb,var(--line) 54%,transparent);
+    border-radius:8px;
+  }
+  .cash-calendar[data-compact] .cash-weekdays span { background:var(--bg); padding-block:9px; }
+  html[data-theme] .office-frame .accounting-office .cash-calendar[data-compact] .cash-date-grid > button {
+    display:flex; flex-direction:column; align-items:stretch; justify-content:flex-start; grid-row:auto;
+    min-height:106px; padding:9px clamp(6px, .7vw, 14px); gap:3px; line-height:1.35;
+  }
+  .cash-calendar[data-compact] .cash-day-number { padding-bottom:4px; }
+  .cash-calendar[data-compact] .outside .cash-day-number time { color:#94a5b9; }
+  .office-frame .cash-calendar[data-compact] button[aria-current=date] .cash-day-number time {
+    color:#a8d4ff; text-underline-offset:4px;
+  }
+  .calendar-period, .calendar-shortage, .calendar-unknown {
+    color:var(--calendar-note); font-size:16px; font-weight:500; text-align:right;
+  }
+  .calendar-shortage, .day-bank-summary [data-negative] { color:var(--calendar-alert); }
+  .calendar-amount {
+    display:grid; grid-template-columns:minmax(0,1fr); justify-items:end; overflow:hidden;
+    font-size:16px; font-weight:550; font-variant-numeric:tabular-nums; white-space:nowrap;
+  }
+  .calendar-amount > span { grid-area:1/1; width:max-content; visibility:hidden; }
+  .calendar-amount > span[data-visible] { visibility:visible; }
+  .cash-day-number ~ .calendar-period { border-top:1px solid var(--calendar-line); padding-top:3px; margin-top:2px; }
+  .day-bank-summary {
+    display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr)); gap:12px;
+    margin-top:16px; font-size:16px; line-height:1.5;
+  }
+  .day-bank-summary section { padding:12px 16px; background:var(--bg); border-radius:8px; }
+  .day-sheet .day-bank-summary h4 { margin:0 0 8px; }
+  .day-bank-summary section > div {
+    display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline;
+    color:var(--calendar-note); gap:2px 10px; padding-block:2px;
+  }
+  .day-bank-summary strong { color:var(--ink); margin-left:auto; font-weight:600; }
+}
+@media screen and (max-width:1024px) {
+  html.large-text[data-theme=dark] .office-frame [data-dashboard] .mobile-date-picker {
+    border-block:1px solid var(--line); padding:10px 0 6px; gap:2px 0;
+  }
+  html.large-text[data-theme=dark] .office-frame [data-dashboard] .mobile-date-picker > span {
+    color:var(--calendar-note); padding-bottom:6px; font-weight:500;
+  }
+  html.large-text[data-theme=dark] .office-frame [data-dashboard] .mobile-date-picker button {
+    border:0; border-radius:8px; box-shadow:none; min-height:44px;
+    --control-hover:#253342; --control-down:#304257;
+  }
+  html.large-text[data-theme=dark] .office-frame [data-dashboard] .mobile-date-picker button[data-outside=true]:not([aria-pressed=true]) {
+    color:#94a5b9;
+  }
+  html.large-text[data-theme=dark] .office-frame [data-dashboard] .mobile-date-picker button[aria-current=date] {
+    font-weight:700; text-underline-offset:5px;
+  }
+}
