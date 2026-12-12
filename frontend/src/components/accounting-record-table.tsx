@@ -41,7 +41,7 @@ export function AccountingRecordTable({primary, children, ...props}: ComponentPr
   return <div className="account-record-list" aria-label={props["aria-label"]}>
     {filters.length > 0 && <details className="account-record-filters"><summary>목록 필터 및 선택</summary><div>{filters.map((column,i) => <div key={i}>{heading(column.props.children) === "선택" ? <label>{column.props.children}전체 선택</label> : column.props.children}</div>)}</div></details>}
     {sections.filter(section => section.type === "tbody" || section.type === "tfoot").map((section, group) =>
-      <div className="account-record-grid" key={group}>{elements(section.props.children).map(row => {
+      <div className="account-record-grid" data-totals={section.type === "tfoot" || undefined} key={group}>{elements(section.props.children).map(row => {
         let index = 0;
         const main: ReactNode[] = [], extra: ReactNode[] = [];
         for (const cell of elements(row.props.children)) {

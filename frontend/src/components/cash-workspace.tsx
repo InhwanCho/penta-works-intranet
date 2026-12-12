@@ -399,7 +399,10 @@ const CashCalendar = memo(function CashCalendar({ showSummary, accounts, start, 
       {["월","화","수","목","금","토","일"].map(day=><span key={day}>{day}</span>)}
       {dates.map(date=><button type="button" key={date} aria-label={date} aria-pressed={date===focusDay}
         aria-current={date===today?"date":undefined} data-outside={date.slice(0,7)!==month}
-        onClick={()=>setSelected(date)}>{Number(date.slice(8))}</button>)}
+        onClick={()=>setSelected(date)}>
+        {date.slice(0,7)!==month && <span className="calendar-month-label">{Number(date.slice(5,7))}월</span>}
+        <time dateTime={date}>{Number(date.slice(8))}</time>
+      </button>)}
     </div>
     <article className="account-record"><h3>{focusDay} 자금 현황</h3>
       {ready && banks.map(bank=>{
@@ -430,7 +433,7 @@ const CashCalendar = memo(function CashCalendar({ showSummary, accounts, start, 
             aria-pressed={selected === date} className={`${selected === date ? "selected" : ""} ${date.slice(0, 7) !== month ? "outside" : ""}`}
             aria-haspopup="dialog" disabled={!ready} onClick={() => onOpenDate(date)}>
             <span className="cash-day-number">
-              <time dateTime={date}>{Number(date.slice(8))}</time>
+              <time dateTime={date}>{date.slice(0, 7) !== month && `${Number(date.slice(5, 7))}/`}{Number(date.slice(8))}</time>
               {summary && <CalendarDayLabel summary={summary} />}
             </span>
             {summary && <CalendarFlows summary={summary} />}
@@ -502,10 +505,16 @@ const CashCalendar = memo(function CashCalendar({ showSummary, accounts, start, 
               {a.last_sync_error && <p className="cash-error">수집 확인 필요 · {a.last_sync_error}</p>}
             </div>)}
             <table aria-label={bank.label + " 월간 입출금"}>
-              <thead><tr><th>구분</th><th>입금</th><th>출금</th></tr></thead>
+              <thead><tr><th scope="col">구분</th><th scope="col">입금</th><th scope="col">출금</th></tr></thead>
               <tbody>
-                <tr><th scope="row">월 실적</th><td>{money(totals.income)}</td><td>{money(totals.expense)}</td></tr>
-                <tr><th scope="row">남은 계획</th><td>{money(totals.plannedIn)}</td><td>{money(totals.plannedOut + totals.cardOut)}</td></tr>
+                <tr><th scope="row">월 실적</th>
+                  <td><span aria-hidden="true">입금</span>{money(totals.income)}</td>
+                  <td><span aria-hidden="true">출금</span>{money(totals.expense)}</td>
+                </tr>
+                <tr><th scope="row">남은 계획</th>
+                  <td><span aria-hidden="true">입금</span>{money(totals.plannedIn)}</td>
+                  <td><span aria-hidden="true">출금</span>{money(totals.plannedOut + totals.cardOut)}</td>
+                </tr>
               </tbody>
             </table>
           </div>

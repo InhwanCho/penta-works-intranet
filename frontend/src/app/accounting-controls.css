@@ -76,6 +76,11 @@ html[data-theme=dark] .office-frame[data-accounting] {
     --control-border:var(--calendar-line);
     --acct-hover:color-mix(in srgb,var(--panel) 96%,var(--ink));
   }
+  .office-frame[data-accounting] .cash-calendar-panel :is(.cash-date-grid,.mobile-date-picker)
+    > button:is(.outside,[data-outside=true]):not([aria-pressed=true]) {
+    --control-hover:color-mix(in srgb,var(--outside-bg) 93%,var(--ink));
+    --control-down:color-mix(in srgb,var(--outside-bg) 87%,var(--ink));
+  }
   .office-frame[data-accounting] .office-tab:not(.active) {
     --control-hover:#405871;
     --control-down:#334c66;
