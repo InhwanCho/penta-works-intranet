@@ -27,7 +27,7 @@ export default function OfficeFrame({ children }: { children: React.ReactNode })
   useAccountingInputViewport(pathname.split("/")[1] === "accounting");
   const workshopRecordPage = pathname.startsWith("/workshop-repairs/");
   const tabPath = workshopRecordPage ? "/workshop-repairs"
-    : /^\/accounting\/tax-invoices\/(?:[1-9]\d*|purchases(?:\/[1-9]\d*)?)$/.test(pathname) ? "/accounting/tax-invoices" : pathname;
+    : /^\/accounting\/tax-invoices\/(?:[1-9]\d*|recurring|purchases(?:\/[1-9]\d*)?)$/.test(pathname) ? "/accounting/tax-invoices" : pathname;
   const isLogin = pathname === "/login";
   const [tabs, setTabs] = useState<string[]>([]);
   const [tabRoutes, setTabRoutes] = useState<Record<string, string>>({});

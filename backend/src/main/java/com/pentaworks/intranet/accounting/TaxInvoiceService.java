@@ -255,7 +255,7 @@ public class TaxInvoiceService {
             audit(user,id==null?"CREATE":"UPDATE","TAX_INVOICE",saved);return detail(saved);
         });
     }
-    private void validateIssue(TaxInvoiceDocument doc, TaxInvoiceDocument.Party issuer) {
+    void validateIssue(TaxInvoiceDocument doc, TaxInvoiceDocument.Party issuer) {
         if (!remote.ready()) throw new IllegalArgumentException("바로빌 연동 설정이 필요합니다.");
         doc.validate(true);
         issuer.validate(true);
@@ -339,6 +339,10 @@ public class TaxInvoiceService {
             audit(user,"UPDATE","TAX_INVOICE",id);
             return row;
         });
+        return sendClaimedInvoice(id,claimed,immediate);
+    }
+
+    Map<String,Object> sendClaimedInvoice(long id, Map<String,Object> claimed, boolean immediate) {
         int result;
         try{result=remote.issue(String.valueOf(claimed.get("mgt_key")),(TaxInvoiceDocument)claimed.get("document"),(TaxInvoiceDocument.Party)claimed.get("issuer"));
         }catch(RuntimeException e){

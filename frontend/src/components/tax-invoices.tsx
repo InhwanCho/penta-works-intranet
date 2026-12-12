@@ -1,6 +1,7 @@
 "use client";
 import { AccountingRecordTable } from "./accounting-record-table";
 import { OfficeToast, useOfficeToast } from "./office-toast";
+import { RecurringInvoices } from "./recurring-invoices";
 import { PurchaseInvoiceDetail } from "./purchase-invoice-detail";
 import { purchaseDescription, purchasePaymentStatus, type PurchaseInvoice } from "@/lib/purchase-invoices";
 import { SearchField } from "./search-field";
@@ -45,6 +46,7 @@ export function TaxInvoices() {
   const router = useRouter();
   const pathname = useOfficePathname();
   const isDetail = /^\/accounting\/tax-invoices\/[1-9]\d*$/.test(pathname);
+  const recurring = pathname === base + "/recurring";
   const purchaseView = pathname === base + "/purchases" || pathname.startsWith(base + "/purchases/");
   const purchaseFilters = usePurchaseFilters();
   const purchaseDetailId = pathname.match(/^\/accounting\/tax-invoices\/purchases\/([1-9]\d*)$/)?.[1];
@@ -111,7 +113,7 @@ export function TaxInvoices() {
   const active = useOfficeTabActive();
   const days = (Date.parse(to) - Date.parse(from)) / 86400000;
   const validDates = days >= 0 && days < 200;
-  const list = useApiQuery<{ rows: Invoice[]; total: number }>(`${base}?${new URLSearchParams({ from, to, keyword: listKeyword, condition, states: status.selected === null ? "" : status.selected.join(",") || "NONE", ...(supplyFilter.from?{supplyFrom:supplyFilter.from}:{}), ...(supplyFilter.to?{supplyTo:supplyFilter.to}:{}), bySupply:String(bySupply), ascending: String(sort === "asc"), page: String(page) })}`, validDates && !selected && !isDetail && !purchaseView);
+  const list = useApiQuery<{ rows: Invoice[]; total: number }>(`${base}?${new URLSearchParams({ from, to, keyword: listKeyword, condition, states: status.selected === null ? "" : status.selected.join(",") || "NONE", ...(supplyFilter.from?{supplyFrom:supplyFilter.from}:{}), ...(supplyFilter.to?{supplyTo:supplyFilter.to}:{}), bySupply:String(bySupply), ascending: String(sort === "asc"), page: String(page) })}`, validDates && !selected && !isDetail && !purchaseView && !recurring);
   function changeMonth(next:string){
     if(next){setMonth(next);setWritten(emptyColumnFilter);setPage(1);}
   }
@@ -125,7 +127,14 @@ export function TaxInvoices() {
     setEditingId(null); setSelected(null); setEditorDirty(false);  setError(""); setMessage("");
   }
   function create() { setEditingId(null); setSelected("new");  setError(""); setMessage(""); }
-  const tabs=<div className="cash-segment tax-kind-tabs" role="group" aria-label="세금계산서 종류">{["매출","매입"].map((label,index)=><button key={label} aria-pressed={purchaseView===Boolean(index)} className={purchaseView===Boolean(index)?"selected":""} onClick={()=>{if(purchaseView!==Boolean(index))router.push(index ? base+"/purchases" : base);}}>{label}</button>)}</div>;
+  const currentTab=recurring ? 2 : purchaseView ? 1 : 0;
+  const tabs=<div className="cash-segment tax-kind-tabs" role="group" aria-label="세금계산서 종류">
+    {["매출","매입","정기발행"].map((label,index)=><button key={label} aria-pressed={currentTab===index} className={currentTab===index?"selected":""} onClick={()=>{if(currentTab!==index)router.push(base+["","/purchases","/recurring"][index]);}}>{label}</button>)}
+  </div>;
+  if(recurring)return <div className="accounting-dashboard tax-workspace accounting-office">
+    <header className="cash-page-heading cash-plan-heading tax-page-heading"><h2 className="tax-page-title">세금계산서</h2></header>
+    {tabs}<RecurringInvoices/>
+  </div>;
   if(purchaseView)return <div className="accounting-dashboard tax-workspace accounting-office">{!purchaseDetailId && <><header className="cash-page-heading cash-plan-heading tax-page-heading"><h2 className="tax-page-title">세금계산서</h2></header>{tabs}</>}<PurchaseInvoices detailId={purchaseDetailId} filterState={purchaseFilters} /></div>;
   return <div ref={workspace} className="accounting-dashboard tax-workspace accounting-office" data-unsaved={editorDirty} data-navigation-busy={busy}>
     {toast && <OfficeToast tone={toast.tone} onClose={() => setToast(null)}>{toast.text}</OfficeToast>}

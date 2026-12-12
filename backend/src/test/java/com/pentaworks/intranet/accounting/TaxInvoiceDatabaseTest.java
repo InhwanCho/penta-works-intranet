@@ -2,6 +2,7 @@ package com.pentaworks.intranet.accounting;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.*;
+import java.time.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.core.io.FileSystemResource;
@@ -16,7 +17,7 @@ class TaxInvoiceDatabaseTest {
     JdbcTemplate admin,jdbc;String db;TaxInvoiceService service;TaxInvoiceClient remote;
     @BeforeEach void setup(){String url=System.getenv("ACCOUNTING_TEST_DB_URL");admin=new JdbcTemplate(new DriverManagerDataSource(url,"root",""));db="tax_api_test_"+UUID.randomUUID().toString().replace("-","");admin.execute("CREATE DATABASE "+db);
         var data=new DriverManagerDataSource(url.replace("/mysql","/"+db),"root","");jdbc=new JdbcTemplate(data);
-        var scripts=new ResourceDatabasePopulator();for(String s:List.of("001_schema.sql","002_service_schema.sql","013_accounting.sql","017_tax_invoices.sql","023_invoice_customers.sql","031_invoice_issue_time.sql","032_invoice_schedule.sql","034_invoice_corrections.sql","036_invoice_archive.sql","014_accounting_import.sql","022_cash_planning.sql","025_counterparty_ledger.sql","037_ledger_invoice.sql","051_invoice_schedule_time.sql","052_invoice_email_history.sql"))scripts.addScript(new FileSystemResource("../database/init/"+s));scripts.execute(data);
+        var scripts=new ResourceDatabasePopulator();for(String s:List.of("001_schema.sql","002_service_schema.sql","013_accounting.sql","017_tax_invoices.sql","023_invoice_customers.sql","031_invoice_issue_time.sql","032_invoice_schedule.sql","034_invoice_corrections.sql","036_invoice_archive.sql","014_accounting_import.sql","022_cash_planning.sql","025_counterparty_ledger.sql","037_ledger_invoice.sql","051_invoice_schedule_time.sql","052_invoice_email_history.sql","060_recurring_invoices.sql"))scripts.addScript(new FileSystemResource("../database/init/"+s));scripts.execute(data);
         jdbc.update("INSERT INTO users(id,login_id,password_hash,name,role) VALUES(1,'test','test','테스트','ACCOUNTING')");
         remote=mock(TaxInvoiceClient.class);when(remote.ready()).thenReturn(true);when(remote.environment()).thenReturn("test");when(remote.corpNumber()).thenReturn("6758700483");
         service=new TaxInvoiceService(jdbc,new ObjectMapper().findAndRegisterModules(),remote,new DataSourceTransactionManager(data));service.saveIssuer(TaxInvoiceDocumentTest.party(),0,1);
@@ -255,4 +256,45 @@ class TaxInvoiceDatabaseTest {
         assertEquals("010-1234-5678",((TaxInvoiceDocument)updated.get("document")).customer().hp());
     }
     @Test void listFiltersAreAppliedAndSchemaIsRerunnable(){save();var d=TaxInvoiceDocumentTest.doc(1,"3","100.1");assertEquals(1L,service.list(d.writeDate(),d.writeDate(),"테스트","DRAFT",1).get("total"));assertEquals("테스트 거래처",service.customers("테스트",1).rows().get(0).get("name"));assertNotNull(service.customers("테스트",1).rows().get(0).get("party"));assertEquals(0L,service.list(d.writeDate(),d.writeDate(),"다른 거래처","",1).get("total"));var data=new DriverManagerDataSource(System.getenv("ACCOUNTING_TEST_DB_URL").replace("/mysql","/"+db),"root","");new ResourceDatabasePopulator(new FileSystemResource("../database/init/017_tax_invoices.sql")).execute(data);assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM accounting_tax_invoices",Integer.class));}
+
+    @Test void recurringNeedsApprovalAndAdvancesOnlyOncePerMonth() {
+        var series=new RecurringInvoiceService(jdbc,service,remote,new ObjectMapper().findAndRegisterModules(),new DataSourceTransactionManager(jdbc.getDataSource()));
+        long source=((Number)save().get("id")).longValue();
+        jdbc.update("UPDATE accounting_tax_invoices SET status='ISSUED',issued_at='2026-01-20',environment='test' WHERE id=?",source);
+        assertEquals(1,((List<?>)series.candidates(LocalDate.parse("2026-01-01"))).size());
+        var pick=new RecurringInvoiceService.Selection(source,"담당자","test@example.com",List.of("{M}월 관리"),"{월말}");
+        var plan=new RecurringInvoiceService.Plan(LocalDate.parse("2026-02-01"),LocalDate.parse("2026-03-01"),31,"09:00",List.of(pick));
+        series.register(plan,1,plan.start());
+        assertEquals(1,((List<?>)series.list()).size());
+        var first=LocalDateTime.parse("2026-02-28T09:00");
+        when(remote.issue(anyString(),any(),any())).thenReturn(1);
+        series.dispatchAt(first);
+        series.change(1,new RecurringInvoiceService.Action(0,"approve"),1,plan.start());
+        series.dispatchAt(first.minusMinutes(1));
+        verify(remote,never()).issue(anyString(),any(),any());
+        series.dispatchAt(first);
+        series.dispatchAt(first);
+        assertEquals("ACTIVE",jdbc.queryForObject("SELECT state FROM accounting_invoice_series",String.class));
+        verify(remote).issue(anyString(),argThat(d->d.items().get(0).name().equals("2월 관리") && d.remark().equals("2026-02-28")),any());
+        series.dispatchAt(LocalDateTime.parse("2026-03-31T09:00"));
+        series.dispatchAt(LocalDateTime.parse("2026-04-30T09:00"));
+        verify(remote,times(2)).issue(anyString(),any(),any());
+        assertEquals("ENDED",jdbc.queryForObject("SELECT state FROM accounting_invoice_series",String.class));
+    }
+
+    @Test void recurringHoldsOnExistingManualInvoice() {
+        var series=new RecurringInvoiceService(jdbc,service,remote,new ObjectMapper().findAndRegisterModules(),new DataSourceTransactionManager(jdbc.getDataSource()));
+        long source=((Number)save().get("id")).longValue();
+        jdbc.update("UPDATE accounting_tax_invoices SET status='ISSUED',issued_at='2026-01-20',environment='test' WHERE id=?",source);
+        var pick=new RecurringInvoiceService.Selection(source,"담당자","test@example.com",List.of("관리"),"");
+        var plan=new RecurringInvoiceService.Plan(LocalDate.parse("2026-02-01"),null,1,"09:00",List.of(pick));
+        series.register(plan,1,plan.start());
+        assertThrows(RuntimeException.class,()->series.register(plan,1,plan.start()));
+        series.change(1,new RecurringInvoiceService.Action(0,"approve"),1,plan.start());
+        jdbc.update("UPDATE accounting_tax_invoices SET status='ISSUED',write_date='2026-02-01' WHERE id=?",save().get("id"));
+        series.dispatchAt(plan.start().atTime(10,0));
+        assertEquals("HOLD",jdbc.queryForObject("SELECT state FROM accounting_invoice_series",String.class));
+        assertTrue(jdbc.queryForObject("SELECT message FROM accounting_invoice_series",String.class).contains("같은 달"));
+        verify(remote,never()).issue(anyString(),any(),any());
+    }
 }
