@@ -45,6 +45,23 @@ public class PortalController {
         return result;
     }
 
+    @GetMapping("/dashboard/recent")
+    public Map<String,Object> recentWork() {
+        return Map.of(
+            "repairs",jdbc.queryForList("""
+                SELECT id,equipment_name title,status,DATE_FORMAT(work_date,'%Y-%m-%d') workDate FROM workshop_repairs
+                WHERE deleted_at IS NULL ORDER BY work_date DESC,id DESC LIMIT 4
+                """),
+            "notes",jdbc.queryForList("""
+                SELECT id,project title,DATE_FORMAT(research_date,'%Y-%m-%d') workDate,researchers,sample_key IS NOT NULL AS sample
+                FROM research_notes ORDER BY COALESCE(edited_at,created_at) DESC,id DESC LIMIT 4
+                """),
+            "notices",jdbc.queryForList("""
+                SELECT id,title,DATE_FORMAT(created_at,'%Y-%m-%d') workDate FROM notices WHERE deleted_at IS NULL
+                ORDER BY created_at DESC,id DESC LIMIT 3
+                """));
+    }
+
     @GetMapping("/search")
     public List<Map<String, Object>> search(@RequestParam String q) {
         if (q.isBlank()) return List.of();

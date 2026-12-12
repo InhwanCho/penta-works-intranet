@@ -76,9 +76,9 @@ html[data-theme]:not(.large-text) .office-frame :is(.internal-office,.record-mai
   padding:clamp(12px,2vw,20px);
 }
 .office-frame dialog.office-drawer {
-  position:fixed; inset:0; margin:auto; box-sizing:border-box; width:min(790px,calc(100vw - 32px));
-  max-width:100%; max-height:min(90dvh,var(--drawer-height,90dvh)); padding:0;
-  border:1px solid var(--line); border-radius:10px; color:var(--ink); background:var(--panel);
+  position:fixed; inset:auto 0 var(--drawer-bottom,0px) auto; margin:0; box-sizing:border-box; width:min(790px,90vw);
+  max-width:100%; height:var(--drawer-height,100dvh); max-height:100dvh; padding:0;
+  border:0; border-left:1px solid var(--line); border-radius:0; color:var(--ink); background:var(--panel);
 }
 .office-frame .office-drawer[open] { display:flex; flex-direction:column; overflow:hidden; }
 .office-drawer > header { display:flex; flex:none; align-items:center; justify-content:space-between; gap:8px; padding:8px 16px; border-bottom:1px solid var(--line); }
@@ -87,8 +87,8 @@ html[data-theme]:not(.large-text) .office-frame :is(.internal-office,.record-mai
 .office-drawer-body { overflow:auto; overscroll-behavior:contain; padding:16px; min-height:0; }
 .office-drawer-body .workshop-entry { width:100%; min-width:0; margin:0; }
 .office-drawer-grip { display:none; }
-@media(max-width:1024px) {
-  .office-frame dialog.office-drawer { inset:auto 0 var(--drawer-bottom,0px); margin:0; width:100%;
+@media(max-width:760px) {
+  .office-frame dialog.office-drawer { inset:auto 0 var(--drawer-bottom,0px); margin:0; width:100%; height:auto; border:0;
     max-height:calc(var(--drawer-height,100dvh) * .88); border-radius:18px 18px 0 0; border-bottom:0; }
   .office-drawer-grip { display:grid; place-items:center; flex:none; height:24px; touch-action:none; cursor:grab; }
   .office-drawer-grip::after { content:""; width:44px; height:4px; background:var(--muted); border-radius:4px; }

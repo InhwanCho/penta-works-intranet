@@ -1,0 +1,216 @@
+/* Intranet pages share one set of readable controls and quiet pointer states. */
+.office-frame[data-internal] {
+  --internal-active:#315e8b; --internal-on:#fff; --internal-muted:#536579;
+  --internal-tint:color-mix(in srgb,var(--accent) 6%,var(--panel));
+  --internal-press:color-mix(in srgb,var(--accent) 12%,var(--panel));
+}
+html[data-theme="dark"] .office-frame[data-internal] {
+  --internal-active:#aecff3; --internal-on:#10243c; --internal-muted:#bccbdc;
+}
+.internal-mobile-menu { display:none; }
+.office-frame[data-internal] dialog.office-drawer::backdrop {background:rgb(12 24 39 / 35%)}
+.office-frame[data-internal] dialog.office-drawer {box-shadow:-5px 0 25px #0a203322}
+.office-frame[data-internal] .office-drawer > header h2 { font-size:1.2em; min-width:0; line-height:1.4; }
+.office-frame[data-internal] .office-drawer-body { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }
+@media (prefers-reduced-motion:no-preference) {
+  .office-frame[data-internal] .office-drawer[open] {animation:open-side .16s ease-out}
+  @media (max-width:760px) { .office-frame[data-internal] .office-drawer[open] {animation-name:open-sheet} }
+}
+@keyframes open-side {from {transform:translateX(18%)}}
+@keyframes open-sheet {from {transform:translateY(18%)}}
+html[data-theme] .office-frame[data-internal] :is(.internal-office,.record-main) {
+  --office-field-height:36px; font-size:15px; line-height:1.55;
+}
+html[data-theme] .office-frame[data-internal] :is(.internal-office,.record-main) :is(input,select,textarea,label,.list-main h3,.meeting-card h2,.workshop-record-link,.workshop-table td,.list-main p,.meeting-preview) {font-size:15px}
+html[data-theme] .office-frame[data-internal] :is(.meeting-card-meta,.list-main small,.workshop-status,.meeting-directory-heading p) {font-size:13px}
+.office-frame[data-internal] :is(.internal-office,.record-main) :is(button,a,summary,[role=link]) {touch-action:manipulation}
+html[data-theme] .office-frame[data-internal] :is(button,a,summary,[role=link],input,textarea,select):focus-visible {outline:3px solid var(--internal-active);outline-offset:-2px}
+html[data-theme] .office-frame[data-internal] :is(.rn-tools,.rn-row,.rn-actions,.rn-pick,.rn-conflict,.rn-view,.rn-form,.office-drawer>header,.repair-research) button:not(.rn-photos button),
+html[data-theme] .office-frame[data-internal] .internal-action {
+  display:inline-flex; align-items:center; justify-content:center; gap:.4em; font:inherit;
+  border:1px solid color-mix(in srgb,var(--internal-muted) 55%,var(--panel));
+  padding:7px 13px; height:auto; min-height:40px; line-height:1.4; font-weight:550; text-decoration:none;
+  white-space:normal; border-radius:6px; background:var(--panel); color:var(--ink);
+}
+html[data-theme] .office-frame[data-internal] :is(.internal-office,.office-home) :is(.internal-action,.rn-tools button[aria-pressed=true]) {
+  border-color:var(--internal-active); color:var(--internal-on); background:var(--internal-active);
+}
+html[data-theme] .office-frame[data-internal] .internal-action:focus-visible {outline-color:var(--internal-on);outline-offset:-5px}
+html[data-theme] .office-frame[data-internal] :is(.internal-office,.record-main) button:disabled {cursor:default;opacity:.66}
+.office-frame[data-internal] :is(.internal-office,.record-main) svg {flex-shrink:0}
+.office-frame[data-internal] .office-home {display:grid; gap:20px; max-width:1320px; font-size:16px}
+.office-home :is(.home-logs,.home-shortcuts) {display:grid; gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.office-home .home-shortcuts {grid-template-columns:repeat(3,minmax(0,1fr))}
+.office-home .home-log,.office-home .home-shortcuts a {border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel);min-width:0}
+.office-home .home-log {display:flex;flex-direction:column}
+.office-home :is(.home-log header,.home-entry,.home-more,.home-shortcuts a,h2) {display:flex;align-items:center;gap:10px}
+.office-home .home-log header,.office-home .home-news h2 {padding:14px 18px;justify-content:space-between}
+.office-home .home-news h2 {justify-content:flex-start}
+.office-frame[data-internal] .office-home h2 {margin:0;font-size:1.2em;font-weight:700;color:var(--ink)}
+.office-home :is(.home-entry,.home-shortcuts a) {padding:13px 18px;min-height:62px;overflow-wrap:anywhere}
+.office-frame[data-internal] .office-home a {text-decoration:none;color:var(--ink)}
+.office-home .home-log a:not(.internal-action) {border-top:1px solid var(--line)}
+.office-home .home-entry>:first-child,.home-shortcuts strong {min-width:0;flex:1}
+.office-home .home-entry small,.office-home .home-shortcuts span {display:block;color:var(--internal-muted);font-size:.9em}
+.office-home .home-log>p {margin:12px 18px}
+.office-home .home-entry small {margin-top:2px}
+.office-frame[data-internal] .office-home .home-more {margin-top:auto;justify-content:center;min-height:48px;font-weight:600;color:var(--internal-active)}
+.office-home :is(h2,.home-shortcuts) svg {color:var(--internal-active)}
+.office-home .workshop-status {flex-shrink:0}
+.office-frame[data-internal] .research-notes {font-size:16px;line-height:1.6}
+.research-notes .rn-filter {margin:1em 0}
+.research-notes .rn-filter label:first-child {flex:1;min-width:min(220px,100%)}
+.office-frame .research-notes .rn-guide {margin-block:12px 22px;border-block:1px solid var(--line)}
+.office-frame .research-notes summary {font-weight:600;color:var(--internal-active)}
+.research-notes summary svg {vertical-align:middle;margin-right:6px}
+.office-frame .research-notes .rn-project h2 {margin:1.5em 0 .5em;font-size:1.15em;line-height:1.4}
+.rn-list-item,.rn-row {display:flex;align-items:center;gap:10px}
+.rn-row {flex-wrap:wrap}
+.office-frame .research-notes .rn-list-item {text-decoration:none;color:var(--ink);border-bottom:1px solid var(--line);padding:14px 8px;justify-content:space-between}
+.rn-list-item span:last-child {flex:none;font-weight:600;color:var(--internal-active)}
+.office-frame .research-notes :is(small,.rn-meta) {display:block;font-size:.93em;font-weight:400;color:var(--internal-muted)}
+.office-frame .research-notes fieldset {border:none;margin:0;padding:0}
+.office-frame .rn-fields label {font-weight:600}
+.office-frame .rn-fields :is(input,textarea) {font-weight:400}
+.office-frame .rn-fields textarea {resize:vertical}
+.rn-link-box,.rn-info,.rn-meta,.rn-conflict,.repair-research {min-width:0;padding:.85em;background:var(--internal-tint);border-radius:8px;margin-block:.4em}
+.rn-link-box,.repair-research,.rn-view {display:grid;gap:.75em;grid-template-columns:minmax(0,1fr)}
+.office-frame .repair-research {margin:16px 0;justify-items:start;overflow-wrap:anywhere}
+.repair-research :is(h2,h3,p) {margin:0}
+.office-frame .repair-research a:not(.internal-action) {padding-block:6px;color:var(--internal-active);text-decoration:underline}
+.rn-pick {display:grid;gap:.4em;max-height:14em;overflow:auto;margin-top:10px}
+.rn-people {display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,12em),1fr))}
+.office-frame .research-notes .rn-people label {display:flex;align-items:center;gap:.6em;cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:6px;padding:.5em;background:var(--panel)}
+.office-frame .research-notes .rn-people label:has(:checked) {border-color:var(--internal-active);background:var(--internal-press)}
+.office-frame .research-notes .rn-people input[type=checkbox] {flex:none;width:21px;height:21px;min-height:21px;accent-color:var(--internal-active);margin:0}
+.office-frame .research-notes .rn-content {margin:0}
+.office-frame .research-notes .rn-content dd {line-height:1.7}
+.rn-output {position:fixed;inset:0 auto auto 0;width:1px;height:1px;border:0;pointer-events:none;opacity:0}
+.rn-conflict {border:2px solid var(--internal-active)}
+html.large-text .office-frame[data-internal] :is(.internal-office,.office-drawer,.record-main,.research-notes,.office-home) {font-size:19px}
+html.large-text .office-frame[data-internal] :is(.internal-office,.office-drawer,.record-main) :is(input,select,textarea,button,label,td,th,.list-main h3,.list-main p,.meeting-card h2,.meeting-preview,.workshop-record-link,.cash-actions a,.internal-action) {font-size:18px!important;line-height:1.5}
+html.large-text .office-frame[data-internal] :is(.list-main small,.workshop-status,.meeting-card-meta,.meeting-directory-heading p) {font-size:16px}
+@media (hover:hover) and (pointer:fine) {
+  html[data-theme] .office-frame[data-internal] :is(.home-entry,.home-more,.home-shortcuts a,.rn-list-item,.meeting-card,.list-row.clickable,.workshop-table tbody tr,summary,.rn-people label,.office-drawer>header button,.research-notes button:not(.internal-action,[aria-pressed=true])):not(:disabled):hover {
+    background:var(--internal-tint);box-shadow:none;transform:none;
+  }
+  html[data-theme] .office-frame[data-internal] .internal-office .internal-action:not(:disabled):hover {background:color-mix(in srgb,var(--internal-active) 92%,var(--ink))}
+}
+html[data-theme] .office-frame[data-internal] :is(.home-entry,.home-more,.home-shortcuts a,.rn-list-item,.meeting-card,.list-row.clickable,.workshop-table tbody tr,summary,.rn-people label,.research-notes button:not(.internal-action,[aria-pressed=true])):not(:disabled):active {background:var(--internal-press)}
+html[data-theme] .office-frame[data-internal] .internal-office .internal-action:not(:disabled):active {background:color-mix(in srgb,var(--internal-active) 85%,var(--ink))}
+@media(max-width:1090px) {
+  .office-home .home-shortcuts {grid-template-columns:minmax(0,1fr);gap:8px}
+}
+@media(max-width:930px) {
+  .office-home .home-logs {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:1024px),(pointer:coarse) {
+  html[data-theme] .office-frame[data-internal] :is(.internal-office,.record-main) {--office-field-height:44px}
+  html[data-theme] .office-frame[data-internal] :is(.internal-office,.record-main) :is(input:not([type=checkbox],[type=radio]),select,textarea,.rn-tools button,.internal-action,.rn-actions button,.cash-actions a,.page-actions button) {font-size:16px;min-height:44px}
+}
+@media(max-width:900px) {
+  html[data-theme] .office-frame[data-internal] {padding-top:100px;--sidebar-space:0px}
+  .office-frame[data-internal] .office-product-bar {height:44px}
+  html .office-frame[data-internal] .office-tab-panel>.shell {display:block}
+  html[data-theme] .office-frame[data-internal]>.office-tab-panel {height:calc(100dvh - 100px)}
+  html[data-theme] .office-frame[data-internal]>:is(.office-location-bar,.sidebar,.sidebar-toggle,.sidebar-edge-toggle) {display:none}
+  html[data-theme] .office-frame[data-internal] .content {padding:14px 12px 32px}
+  .office-frame[data-internal] .internal-mobile-menu {display:flex;gap:5px;align-items:center;position:fixed;inset:44px 0 auto;z-index:35;background:var(--bg);height:56px;padding:5px 8px;border-bottom:1px solid var(--line)}
+  .internal-mobile-menu :is(a,button,select) {display:flex;align-items:center;justify-content:center;min-height:44px;padding:4px 7px;white-space:nowrap;background:var(--panel);font-size:15px;color:var(--ink);border:1px solid var(--line);text-decoration:none;border-radius:5px}
+  .internal-mobile-menu select {min-width:0;flex:1}
+  .internal-mobile-menu button {width:36px}
+  html.large-text .internal-mobile-menu a {font-size:16px}
+  .office-frame[data-internal] .office-product-bar {padding-inline:9px;gap:8px}
+  .office-frame[data-internal] .office-preferences button {width:35px;height:38px}
+  .office-frame[data-internal] .office-home {gap:14px}
+  .office-home :is(.home-log header,.home-entry,.home-shortcuts a,.home-news h2) {padding:12px;gap:7px}
+  .office-home .home-entry small {font-size:.88em}
+  .office-frame[data-internal] .rn-tools>*:not(iframe) {width:100%}
+  .office-frame[data-internal] .rn-row button {flex-grow:1}
+  .office-frame[data-internal] .rn-list-item {flex-direction:column;align-items:start;gap:4px}
+  .office-frame[data-internal] .rn-link-box {padding:.6em}
+}
+@media(max-width:375px) {
+  .office-frame[data-internal] .office-product-name {display:none}
+  .office-frame[data-internal] .internal-mobile-menu :is(a,button,select) {padding-inline:4px}
+}
+.rn-conflict p {white-space:pre-wrap}
+html[data-theme="dark"] .office-frame[data-internal] .workshop-status.status-COMPLETED {background:#183f39;color:#acf1cb}
+html[data-theme="dark"] .office-frame[data-internal] .workshop-status.status-TEST_FAILED {background:#512f36;color:#ffbaba}
+html[data-theme="dark"] .office-frame[data-internal] .workshop-status.status-TEST_REQUIRED {background:#493a26;color:#ffdf9f}
+html[data-theme] .office-frame[data-internal] .workshop-heading a.cash-create,
+html[data-theme] .office-frame[data-internal] .workshop-directory .review-tabs button[aria-pressed=true] {
+  background:var(--internal-active)!important;color:var(--internal-on)!important;border-color:var(--internal-active)!important;
+}
+html[data-theme] .office-frame[data-internal] .workshop-directory .workshop-table tr:hover td {background:var(--internal-tint)}
+html[data-theme] .office-frame[data-internal] .workshop-directory .review-toolbar>label {width:min(100%,420px)}
+@media(max-width:1024px) {
+  html[data-theme] .office-frame[data-internal] .workshop-directory :is(.cash-table-scroll,.workshop-table,thead,tbody) {display:block;width:100%;min-width:0;max-width:100%;border:0}
+  .office-frame[data-internal] .workshop-directory .workshop-table tr {display:grid;gap:5px 12px;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:12px;margin-bottom:10px;border:1px solid var(--line);border-radius:8px}
+  .office-frame[data-internal] .workshop-directory .workshop-table thead tr {padding:4px 8px;background:var(--bg);grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:4px}
+  html[data-theme] .office-frame[data-internal] .workshop-directory .workshop-table tr :is(th,td) {width:auto;min-width:0;max-width:100%;padding:0;background:transparent;white-space:normal;border:0;overflow-wrap:anywhere}
+  html[data-theme] .office-frame[data-internal] .workshop-directory .workshop-table tr :is(.workshop-table-equipment,.workshop-group-heading,.workshop-empty) {grid-column:1/-1}
+  .office-frame[data-internal] .workshop-directory .workshop-table thead th:last-child {display:none}
+  .office-frame[data-internal] .workshop-table :is(.workshop-record-link,.workshop-group-record) {display:block;line-height:1.6;color:var(--internal-active);text-decoration:underline;text-underline-offset:3px;padding:5px 0;white-space:normal}
+  .office-frame[data-internal] .workshop-table .workshop-table-equipment small {display:block;white-space:normal;font-size:.92em}
+  html[data-theme] .office-frame[data-internal] .workshop-directory button.table-column-filter {min-height:42px;flex-wrap:wrap;margin:0;font-size:15px}
+  html[data-theme] .office-frame[data-internal] .workshop-directory .workshop-table tbody td:nth-child(odd):not(:first-child) {text-align:end}
+}
+
+/* The office frame already provides the home and display controls. */
+.office-frame[data-internal] .record-main .write-header {
+  position:static;display:flex;min-height:48px;height:auto;padding:5px clamp(12px,2vw,28px);
+}
+.office-frame[data-internal] .record-main .write-header button {
+  display:inline-flex;gap:8px;align-items:center;width:auto;height:auto;min-height:42px;padding:5px 10px;color:var(--internal-active);
+}
+.office-frame[data-internal] .record-main :is(.detail-wrap,.write-wrap) {padding-block:18px}
+.office-frame[data-internal] .record-main :is(.detail-heading,.write-title) h1 {overflow-wrap:anywhere;line-height:1.4}
+.office-frame[data-internal] .record-main :is(.write-title p,.detail-heading p,.detail-history-heading a,.detail-history>nav small) {font-size:.93em;color:var(--internal-muted)}
+.office-frame[data-internal] .record-main .detail-history>nav span {white-space:normal;overflow-wrap:anywhere;max-width:none;font-size:1em}
+.office-frame[data-internal] .record-main .detail-actions {flex-shrink:0}
+html[data-theme] .office-frame[data-internal] .record-main .detail-download {
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 10px;
+  max-width:100%;padding:14px;min-height:48px;white-space:normal;line-height:1.5;text-align:left;
+  background:var(--internal-active)!important;color:var(--internal-on)!important;border-color:var(--internal-active)!important;
+}
+.office-frame[data-internal] .detail-download small {grid-column:2;opacity:1;font-size:.94em;overflow-wrap:anywhere}
+html[data-theme="dark"] .office-frame[data-internal] .record-main .danger {color:#ffb3b3}
+html[data-theme] .office-frame[data-internal] :is(.write-actions,.page-actions) button.primary,
+html[data-theme] .office-frame[data-internal] .workshop-form-actions button.cash-create {
+  background:var(--internal-active)!important;color:var(--internal-on)!important;border-color:var(--internal-active)!important;
+}
+html[data-theme] .office-frame[data-internal] :is(.write-actions,.page-actions,.detail-actions,.cash-actions) :is(button,a) {font-size:15px;min-height:40px}
+html[data-theme] .office-frame[data-internal] :is(.meeting-detail-dialog,.meeting-card) .meeting-period {color:var(--internal-active)}
+.office-frame[data-internal] .meeting-detail-dialog header button {white-space:nowrap;flex:none;min-height:44px}
+.office-frame[data-internal] .meeting-detail-dialog :is(.meeting-detail-toolbar,.meeting-period,.meeting-updated) {font-size:.93em;color:var(--internal-muted)}
+.office-frame[data-internal] .meeting-detail-dialog .meeting-content {font-size:1em}
+.office-frame[data-internal] .meeting-content a {color:var(--internal-active)}
+html.large-text .office-frame[data-internal] .record-main :is(.detail-heading,.write-title) h1 {font-size:26px}
+html.large-text .office-frame[data-internal] .meeting-detail-dialog {font-size:19px}
+html.large-text .office-frame[data-internal] .record-main .markdown-viewer .toastui-editor-contents {font-size:20px!important}
+@media(max-width:1200px) {
+  .office-frame[data-internal] .record-main .detail-history {order:1;position:static;margin:12px 0 24px}
+  .office-frame[data-internal] .record-main .detail-history>nav {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+  .office-frame[data-internal] .record-main .detail-history>nav a {min-width:0}
+}
+@media(max-width:760px) {
+  html[data-theme] .office-frame[data-internal] .record-main :is(.detail-wrap,.write-wrap) {padding:12px 0}
+  html[data-theme] .office-frame[data-internal] .record-main :is(.write-form,.detail-content) {padding:14px}
+  html[data-theme] .office-frame[data-internal] .record-main .detail-heading {gap:14px;padding-bottom:14px}
+  html[data-theme] .office-frame[data-internal] :is(.write-actions,.page-actions,.detail-actions,.cash-actions) :is(button,a) {min-height:44px}
+  html[data-theme] .office-frame[data-internal] .record-main .write-title {margin-bottom:16px}
+  html[data-theme] .office-frame[data-internal] .page-head {flex-wrap:wrap;gap:8px}
+}
+@media(hover:hover) and (pointer:fine) {
+  html[data-theme] .office-frame[data-internal] :is(.record-main,.internal-office) :is(.detail-download,.page-actions .primary,.write-actions .primary,.cash-actions .cash-create):not(:disabled):hover {
+    background:color-mix(in srgb,var(--internal-active) 92%,var(--ink))!important; transform:none;box-shadow:none;
+  }
+}
+html[data-theme] .office-frame[data-internal] :is(.record-main,.internal-office) :is(.detail-download,.page-actions .primary,.write-actions .primary,.cash-actions .cash-create):not(:disabled):active {
+  background:color-mix(in srgb,var(--internal-active) 85%,var(--ink))!important;transform:none;
+}
+.office-frame[data-internal] .write-form .notion-toolbar {flex-wrap:wrap;position:static;overflow:visible}
+.office-frame[data-internal] .write-form .notion-toolbar>span {display:none}
+.office-frame[data-internal] .write-form .notion-toolbar button {min-height:40px;min-width:40px}
+.office-frame[data-internal] .rn-link-box:focus-visible {outline:2px solid var(--internal-active)}

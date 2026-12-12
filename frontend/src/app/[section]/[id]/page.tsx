@@ -1,11 +1,9 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
-import { ALargeSmall, ArrowLeft, Download, Moon, Pencil, Sun, Trash2 } from "lucide-react";
+import { ArrowLeft, Download, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { usePreferences } from "@/components/preferences-provider";
 import { useApiQuery } from "@/lib/use-api-query";
 import { api } from "@/lib/api";
 import LoadingIndicator from "@/components/loading-indicator";
@@ -23,7 +21,6 @@ const labels: Record<DetailSection, string> = { notices: "공지사항", meeting
 export default function DetailPage() {
   const params = useParams<{ section: string; id: string }>();
   const router = useRouter();
-  const { dark, largeText, toggleDark, toggleLargeText } = usePreferences();
   const section = params.section as DetailSection;
   const valid = section in labels && /^\d+$/.test(params.id);
   const detail = useApiQuery<Detail>(`/${section}/${params.id}`, valid);
@@ -59,16 +56,14 @@ export default function DetailPage() {
   }
   return <div className="shell record-shell"><main className="detail-page record-main">
     <header className="write-header">
-      <button className="icon-button" onClick={() => router.push(section === "repairs" && row.hospital_id ? `/hospitals/${row.hospital_id}` : `/${section}`)} aria-label="목록으로 돌아가기"><ArrowLeft /></button>
-      <button className="write-logo brand-lockup" onClick={() => router.push("/")} aria-label="대시보드로 이동"><Image src="/favicon/android-chrome-192x192.png" width={38} height={38} alt="" /><b>PENTA <small>OFFICE</small></b></button>
-      <div className="write-header-actions"><button className={`icon-button ${largeText ? "active" : ""}`} onClick={toggleLargeText} aria-label="큰 글씨 모드"><ALargeSmall /></button><button className="icon-button" onClick={toggleDark} aria-label={dark ? "라이트 모드" : "다크 모드"}>{dark ? <Sun /> : <Moon />}</button></div>
+      <button className="icon-button" onClick={() => router.push(section === "repairs" && row.hospital_id ? `/hospitals/${row.hospital_id}` : `/${section}`)} aria-label="목록으로 돌아가기"><ArrowLeft /> 목록으로</button>
     </header>
     <div className="detail-layout"><article className={`detail-wrap ${section === "repairs" ? "repair-detail-wrap" : ""}`}>
       <div className="detail-heading"><div><span>{labels[section]}{section === "repairs" && <span className="repair-record-number">#{params.id.padStart(4, "0")}</span>}</span><h1>{String(row.title ?? row.equipment_name ?? "")}</h1><p>{detailMeta(section, row)}</p>{section === "repairs" && <div className="repair-heading-status"><RepairStatus value={row.status} />{canManage && <select aria-label="서비스 상태 변경" value={String(row.status)} disabled={statusBusy} onChange={(event) => void changeRepairStatus(event.target.value)}><option value="RECEIVED">접수</option><option value="IN_PROGRESS">진행 중</option><option value="REVISIT">재방문 필요</option><option value="COMPLETED">완료</option></select>}</div>}</div>{(canEdit || canManage) && <div className="detail-actions">{canEdit && <button onClick={() => router.push(`/edit/${section}/${params.id}`)}><Pencil /> 수정</button>}{canManage && <button className="danger" onClick={() => void remove()}><Trash2 /> 삭제</button>}</div>}</div>
       {section === "meetings" && <MeetingContent row={row} />}
       {section === "repairs" && <RepairDetail row={row} />}
       {section !== "manuals" && section !== "repairs" && section !== "meetings" && <section className="detail-content"><MarkdownViewer value={content} /></section>}
-      {section === "manuals" && <a className="detail-download primary" href={`/api/v1/files/${row.file_id}/content?download=true`}><Download /> PDF 내려받기 <small>{String(row.original_name ?? "")}</small></a>}
+      {section === "manuals" && <a className="detail-download primary" href={`/api/v1/files/${row.file_id}/content?download=true`}><Download /> <span>PDF 내려받기</span><small>{String(row.original_name ?? "")}</small></a>}
     </article><DetailHistory section={section} currentId={Number(params.id)} rows={rows} /></div>
   </main></div>;
 }

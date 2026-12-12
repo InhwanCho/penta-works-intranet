@@ -3,9 +3,8 @@
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
-import { ALargeSmall, ArrowLeft, Camera, Moon, Plus, Sun, X } from "lucide-react";
+import { ArrowLeft, Camera, Plus, X } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { usePreferences } from "@/components/preferences-provider";
 import WeeklyMeetingEditor from "@/components/weekly-meeting-editor";
 import { hasWeeklyContent, meetingWeek, reportWeek, weekLabel, weeklyMeetingTitle } from "@/lib/weekly-meetings";
 import { api, upload } from "@/lib/api";
@@ -79,7 +78,6 @@ const emptyDraft = (): Draft => ({
 export default function WritePage() {
   const params = useParams<{ section: string; id?: string }>();
   const router = useRouter();
-  const { dark, largeText, toggleDark, toggleLargeText } = usePreferences();
   const section = params.section as WriteSection;
   const valid = section in titles;
   const editing = Boolean(params.id);
@@ -107,7 +105,7 @@ export default function WritePage() {
 
   useEffect(() => {
     if (!valid) { router.replace("/"); return; }
-    void Promise.all([api<User>("/auth/me"), api<User[]>("/users"), api<Hospital[]>("/hospitals"), section === "meetings" && !editing ? api<Array<{ meeting_at: string }>>("/meetings") : Promise.resolve([])]).then(async ([current, members, hospitalRows, weeklyRows]) => {
+    void Promise.all([api<User>("/auth/me"), section === "meetings" || section === "repairs" ? api<User[]>("/users") : Promise.resolve([]), section === "repairs" ? api<Hospital[]>("/hospitals") : Promise.resolve([]), section === "meetings" && !editing ? api<Array<{ meeting_at: string }>>("/meetings") : Promise.resolve([])]).then(async ([current, members, hospitalRows, weeklyRows]) => {
       setMe(current); setUsers(members); setHospitals(hospitalRows);
       if (section === "meetings" && !editing) { const existing = weeklyRows.find(row => meetingWeek(row.meeting_at)?.start === meetingWeek(localDate())?.start); if (existing) meetingDefault.current = toLocalInput(existing.meeting_at); setDraft(old => ({ ...old, meetingAt: meetingDefault.current })); }
       if (editing) {
@@ -244,13 +242,14 @@ export default function WritePage() {
 
   return <div className="shell record-shell"><main className="write-page record-main">
     <header className="write-header">
-      <button className="icon-button" onClick={() => router.back()} aria-label="뒤로 가기"><ArrowLeft /></button>
-      <button className="write-logo brand-lockup" type="button" onClick={() => router.push("/")} aria-label="대시보드로 이동"><Image src="/favicon/android-chrome-192x192.png" width={38} height={38} alt="" priority /><b>PENTA <small>OFFICE</small></b></button>
-      <div className="write-header-actions"><button className={`icon-button ${largeText ? "active" : ""}`} onClick={toggleLargeText} aria-label="큰 글씨 모드"><ALargeSmall /></button><button className="icon-button" onClick={toggleDark} aria-label={dark ? "라이트 모드" : "다크 모드"}>{dark ? <Sun /> : <Moon />}</button></div>
+      <button className="icon-button" onClick={() => router.back()} aria-label="뒤로 가기"><ArrowLeft /> 뒤로 가기</button>
     </header>
     <section className="write-wrap">
-      <div className="write-title"><div><span>{editing ? "EDIT RECORD" : "NEW RECORD"}</span><h1>{editing ? `${titles[section].replace("작성", "수정")}` : titles[section]}</h1><p>{section === "meetings" ? "매주 첫 번째 근무일에 지난주 진행 내용을 공유하고 이번 주 작업을 정리합니다." : editing ? "내용을 수정한 뒤 저장하세요." : "작성 내용은 이 브라우저에 계정별로 자동 임시저장됩니다."}</p></div></div>
-      <p>{section === "meetings" ? "회의 내용은 이 브라우저에 임시저장됩니다. 저장 버튼을 눌러 회의록을 공유하세요." : "기본 내용·PM/ACR 검사값·선택 부품은 이 브라우저에 임시저장됩니다. 아직 업로드하지 않은 사진·PDF는 새로고침 후 다시 선택해주세요."}</p>
+      <div className="write-title"><div>
+        <h1>{editing ? titles[section].replace("작성", "수정") : titles[section]}</h1>
+        <p>입력한 내용은 이 브라우저에 임시로 보관됩니다. 저장하면 사내에 공유됩니다.</p>
+        {section !== "meetings" && <p>새로고침한 뒤에는 아직 올리지 않은 파일을 다시 선택하세요.</p>}
+      </div></div>
       {storageError && <p role="alert" className="error">{storageError}</p>}
       <form className="write-form" onSubmit={submit}><fieldset disabled={busy} className="save-fieldset">
         <label>{section === "repairs" ? "장비명" : section === "meetings" ? "회의록 제목 (비워두면 날짜로 생성)" : "제목"}<input required={section !== "meetings"} value={draft.title} onChange={(event) => update("title", event.target.value)} placeholder={section === "repairs" ? "장비명을 입력하세요" : section === "meetings" ? weeklyMeetingTitle(draft.meetingAt) : "제목을 입력하세요"} /></label>

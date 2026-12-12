@@ -28,6 +28,7 @@ export function staleTime(path: string) {
   if (path === "/accounting/status" || path === "/accounting/cash/status") return 30 * 60_000;
   if (isBankTransactionQuery(path)) return bankTransactionCacheTime;
   if (path.startsWith("/accounting/cash?")) return 60_000;
+  if (path.startsWith("/research-notes") || path === "/dashboard/recent") return 10_000;
   if (path === "/auth/me" || path === "/notifications") return 30_000;
   if (path === "/dashboard" || path.startsWith("/schedules") || path.startsWith("/service-calendar") || path.startsWith("/service-prep")) return 60_000;
   return 5 * 60_000;

@@ -10,6 +10,7 @@ import "./accounting-office.css";
 import "./internal-office.css";
 import "./office-overlays.css";
 import "./accounting-controls.css";
+import "./internal-controls.css";
 import { QueryProvider } from "@/components/query-provider";
 import OfficeFrame from "@/components/office-frame";
 

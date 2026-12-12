@@ -1,4 +1,5 @@
 "use client";
+import { OfficeHome } from "./office-home";
 import { SearchField } from "./search-field";
 
 import dynamic from "next/dynamic";
@@ -10,11 +11,10 @@ import { useApiQuery } from "@/lib/use-api-query";
 import { api } from "@/lib/api";
 import {
   Building2,
-  NotebookTabs,
   Plus,
   Search,
 } from "lucide-react";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { Suspense, FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useOfficePathname } from "@/components/office-tab-context";
 import LoadingIndicator, {
@@ -260,15 +260,11 @@ export default function PortalPage() {
               </div>
             )
           ) : section === "home" ? (
-            <Dashboard
-              stats={stats}
-              statsLoading={dataQuery.isPending}
-              onGo={go}
-            />
+            <OfficeHome counts={stats} loading={dataQuery.isPending} />
           ) : section === "workshop-repairs" ? (
             <WorkshopRepairs />
           ) : section === "research-notes" ? (
-            <ResearchNotes author={me.name} />
+            <Suspense fallback={<SectionLoader />}><ResearchNotes me={me} /></Suspense>
           ) : section === "work-logs" ? (
             <WorkLogs />
           ) : loading ? (
@@ -301,48 +297,6 @@ export default function PortalPage() {
         />
       )}
     </div>
-  );
-}
-
-function Dashboard({
-  stats,
-  statsLoading,
-  onGo,
-}: {
-  stats: Row;
-  statsLoading: boolean;
-  onGo: (section: Section) => void;
-}) {
-  const cards = [
-    ["공지사항", stats.notices ?? 0, "notices", "coral"],
-    ["주간 회의록", stats.meetings ?? 0, "meetings", "blue"],
-    ["업무 매뉴얼", stats.manuals ?? 0, "manuals", "mint"],
-  ] as const;
-  return (
-    <>
-      <div className="dashboard-actions">
-        <button className="primary" onClick={() => onGo("meetings")}>
-          <NotebookTabs /> 주간 회의록 보기
-        </button>
-        <button onClick={() => onGo("research-notes")}>연구노트 보기</button>
-      </div>
-      <div className="stat-grid">
-        {cards.map(([label, value, target, color]) => (
-          <button
-            className={`stat ${color}`}
-            key={label}
-            onClick={() => void onGo(target)}
-          >
-            <span>{label}</span>
-            <strong aria-label={statsLoading ? "불러오는 중" : undefined}>
-              {statsLoading ? "—" : String(value)}
-            </strong>
-            <small>바로가기 →</small>
-          </button>
-        ))}
-      </div>
-
-    </>
   );
 }
 

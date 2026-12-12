@@ -111,14 +111,28 @@ export default function OfficeFrame({ children }: { children: React.ReactNode })
   const currentItem = [...accountingNavigation, ...officeNavigation].find(item => item.href === pathname)
     ?? (section === "accounting" ? accountingNavigation.find(item => item.href !== "/accounting" && pathname.startsWith(item.href)) : officeNavigation.find(item => item.id === active));
 
+  async function logout() {
+    await api("/auth/logout", { method: "POST" });
+    router.replace("/login");
+  }
   if (isLogin) return children;
-  return <div data-accounting={section === "accounting" || undefined} {...(section === "accounting" && accountingPress)}
+  return <div data-internal={section !== "accounting" || undefined} data-accounting={section === "accounting" || undefined} {...(section === "accounting" && accountingPress)}
     className={`office-frame${collapsed ? " sidebar-collapsed" : ""}`}>
     <div className="office-product-bar"><Link className="office-product-name" href="/">PENTA <span>OFFICE</span></Link><nav aria-label="업무 영역"><Link href="/" aria-current={section !== "accounting" ? "page" : undefined}>사내 업무</Link>{(me?.role === "ADMIN" || me?.role === "ACCOUNTING") && <Link href="/accounting" aria-current={section === "accounting" ? "page" : undefined}>회계·자금관리</Link>}</nav><div className="office-preferences"><button onClick={toggleLargeText} aria-label="큰 글씨 모드" aria-pressed={largeText} title="큰 글씨 모드"><ALargeSmall size={18} /></button><button onClick={toggleDark} aria-label="다크 모드" aria-pressed={dark} title={dark ? "라이트 모드로 변경" : "다크 모드로 변경"}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button><span className="office-product-user">{me?.name}</span></div></div>
     <div className="office-location-bar"><span>{section === "accounting" ? "회계·자금관리" : "사내 업무"}</span><nav className="office-tabs" aria-label="열린 업무 탭">{openTabs.map(path => <div key={path} className={`office-tab${tabPath === path ? " active" : ""}`}>
       <Link href={tabPath === path ? pathname : tabRoutes[path] ?? path} onClick={event => keepActiveTab(event, tabPath === path ? pathname : tabRoutes[path] ?? path)} aria-current={tabPath === path ? "page" : undefined}>{menuItems.find(item => item.href === path)?.label}</Link>
       {openTabs.length > 1 && <button type="button" onClick={() => closeTab(path)} aria-label={`${menuItems.find(item => item.href === path)?.label} 탭 닫기`}><X size={13} /></button>}
     </div>)}{!isMenuPath(tabPath) && <div className="office-tab active"><span>{currentItem?.label ?? "상세 보기"}</span></div>}</nav></div>
+    {section !== "accounting" && <nav className="internal-mobile-menu" aria-label="사내 업무 메뉴">
+      <select aria-label="사내 업무 메뉴" value={section==="admin"?"/admin":officeNavigation.find(item=>item.id===active)?.href ?? "/"}
+        onChange={event=>router.push(event.target.value)}>
+        {officeNavigation.filter(item=>item.id!=="accounting").map(item=><option key={item.id} value={item.href}>{item.label}</option>)}
+        {me?.role==="ADMIN" && <option value="/admin">구성원·비상연락망</option>}
+      </select>
+      <Link href="/workshop-repairs/new">수리 작성</Link>
+      <Link href="/research-notes?new=1">노트 작성</Link>
+      {me && <button type="button" aria-label="로그아웃" onClick={logout}><LogOut size={18}/></button>}
+    </nav>}
     {section === "accounting" && (me?.role === "ADMIN" || me?.role === "ACCOUNTING") && <label className="accounting-mobile-navigation">
       <span>회계 메뉴</span>
       <select aria-label="회계 메뉴" value={accountingNavigation.some(item => item.href === tabPath) ? tabPath : "/accounting"} onChange={event => router.push(event.target.value)}>
@@ -142,7 +156,7 @@ export default function OfficeFrame({ children }: { children: React.ReactNode })
 
       </div>
       {me?.role === "ADMIN" && <div className="nav-bottom"><span>관리</span><button className={["admin", "emergency"].includes(section) ? "active" : ""} onClick={() => router.push("/admin")} aria-label="구성원·비상연락망" title={collapsed ? "구성원·비상연락망" : undefined}><Settings aria-hidden /><span>구성원·비상연락망</span></button></div>}
-      {me && <div className="profile"><div className="avatar">{me.name.slice(0,1)}</div><div><strong>{me.name}</strong><small>{me.role === "ADMIN" ? "관리자" : me.role === "ACCOUNTING" ? "회계 담당자" : "구성원"}</small></div><button onClick={async () => { await api("/auth/logout", { method: "POST" }); router.replace("/login"); }} aria-label="로그아웃"><LogOut aria-hidden /></button></div>}
+      {me && <div className="profile"><div className="avatar">{me.name.slice(0,1)}</div><div><strong>{me.name}</strong><small>{me.role === "ADMIN" ? "관리자" : me.role === "ACCOUNTING" ? "회계 담당자" : "구성원"}</small></div><button onClick={logout} aria-label="로그아웃"><LogOut aria-hidden /></button></div>}
     </aside>
     {openTabs.map(path => <div className="office-tab-panel" key={path} hidden={tabPath !== path}>
       <OfficeTabPath.Provider value={workshopRecordPage && path === tabPath ? path : path === tabPath ? pathname : tabRoutes[path] ?? path}><PortalPage /></OfficeTabPath.Provider>

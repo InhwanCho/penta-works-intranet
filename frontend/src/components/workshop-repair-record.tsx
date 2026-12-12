@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+
 import WorkshopRepairForm from "@/components/workshop-repair-form";
 import { api } from "@/lib/api";
 import { useApiQuery } from "@/lib/use-api-query";
@@ -18,18 +18,17 @@ export default function WorkshopRepairRecord({ id, edit }: { id?: string; edit?:
   const record = detail.data;
   const detailPath = `${listPath}/${id}`;
   const canManage = Boolean(record && auth.data && (auth.data.role === "ADMIN" || auth.data.id === Number(record.author_id)));
-  const title = !id ? "수리 기록 작성" : edit ? "수리 기록 수정" : record?.equipment_name ?? "수리 기록 상세";
+  const title = record?.equipment_name ?? "수리 기록 상세";
   const error = auth.error ?? (id ? detail.error : null);
   const loading = auth.isPending || Boolean(id && detail.isPending);
 
   return <div className="work-log-wrap workshop-page workshop-entry">
-    <header className="workshop-entry-heading">
-      <Link href={edit ? detailPath : listPath} className="workshop-entry-back"><ArrowLeft aria-hidden />{edit ? "상세로" : "수리 기록 목록"}</Link>
+    {id && !edit && <header className="workshop-entry-heading">
       <div className="workshop-heading">
         <h1>{title}</h1>
-        {!edit && canManage && <div className="cash-actions"><Link href={`${detailPath}/edit`}>수정·상태 변경</Link></div>}
+        {canManage && <div className="cash-actions"><Link href={`${detailPath}/edit`}>수정·상태 변경</Link></div>}
       </div>
-    </header>
+    </header>}
     {error ? <p className="error" role="alert">{error.message}</p>
       : loading ? <p role="status">불러오는 중…</p>
       : !id ? <WorkshopRepairForm key="new" />
@@ -43,6 +42,7 @@ function WorkshopRepairDetailView({ record, canManage }: { record: WorkshopRepai
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
+  const notes = useApiQuery<{id:number;project:string;researchDate:string}[]>("/research-notes?repairId="+record.id);
   const hasPhotos = record.workshop_photos.length > 0 || record.photos.length > 0;
 
   async function deleteRecord(button: HTMLButtonElement) {
@@ -107,6 +107,13 @@ function WorkshopRepairDetailView({ record, canManage }: { record: WorkshopRepai
       </section>}
     </article>
 
+    <section className="repair-research">
+      <h2>연결된 연구노트</h2>
+      {notes.isError && <p role="alert">연구노트를 불러오지 못했습니다.</p>}
+      {notes.data?.map(n=><Link key={n.id} href={`/research-notes?note=${n.id}`}>{n.researchDate} · {n.project} →</Link>)}
+      <Link className="internal-action" href={`/research-notes?new=1&repair=${record.id}`}>이 수리와 연결해 연구노트 작성</Link>
+      <p>기존 노트는 연구노트에서 ‘수정’을 누르고 이 수리 기록을 선택하세요.</p>
+    </section>
     {canManage && <div className="workshop-delete">
       {confirmDelete && <p role="status">이 수리 기록을 삭제할까요?</p>}
       {error && <p className="error" role="alert">{error}</p>}
