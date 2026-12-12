@@ -177,3 +177,12 @@ html[data-theme=dark] .office-frame .repeat-config .repeat-recipient-heading but
   .tax-workspace .repeat-config button {padding-inline:8px}
 }
 @media(max-width:570px){.tax-workspace .repeat .repeat-all {flex-basis:100%}}
+
+/* Keep scrolling inside the invoice tab when the mobile menu replaces the tab bar. */
+@media screen {
+  html[data-theme] .office-frame:has(> .office-tab-panel:not([hidden]) .repeat) {
+    display:flex;flex-direction:column;height:100dvh;min-height:0;box-sizing:border-box;overflow:clip;
+  }
+  .office-frame > .office-tab-panel:not([hidden]):has(.repeat) {position:relative;flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain}
+  .office-frame:has(> .office-tab-panel:not([hidden]) .repeat) > .accounting-mobile-navigation {flex:none}
+}
