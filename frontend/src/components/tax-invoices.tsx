@@ -122,7 +122,6 @@ export function TaxInvoices() {
     try { await action(); } catch (e) { setError(e instanceof Error ? e.message : "처리하지 못했습니다."); } finally { setBusy(false); }
   }
   function closeEditor() {
-    if (editorDirty && !window.confirm("작성 중인 내용을 닫을까요?")) return;
     if (isDetail) router.replace(base);
     setEditingId(null); setSelected(null); setEditorDirty(false);  setError(""); setMessage("");
   }
