@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 
 export function CashDialog({ title, onClose, children, wide = false, closeDisabled = false }: {
@@ -9,7 +9,8 @@ export function CashDialog({ title, onClose, children, wide = false, closeDisabl
   const ref = useRef<HTMLDialogElement>(null);
   const backdropDown = useRef(false);
   const titleId = useId();
-  useEffect(() => {
+  // Close before React removes the dialog so the browser restores focus to its opener.
+  useLayoutEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
     return () => dialog?.close();
