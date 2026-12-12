@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CalendarDays, ChevronDown, ArrowLeft, ArrowRight, Pencil } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApiQuery } from "@/lib/use-api-query";
 import { monthBounds, shiftMonth } from "@/lib/cash-planning";
@@ -39,12 +40,21 @@ function summary(b:Bill){
   </div>;
 }
 
+// The office header is fixed. Moving the document as well as the tab would hide the toolbar.
+function alignInTab(target:HTMLElement | null,offset:number){
+  const panel=target?.closest<HTMLElement>(".office-tab-panel");
+  if(!target || !panel)return;
+  window.scrollTo(0,0);
+  panel.scrollTop+=target.getBoundingClientRect().top-panel.getBoundingClientRect().top-offset;
+}
+
 export function RecurringInvoices(){
   const current=koreaToday().slice(0,7);
   const [stage,setStage]=useState<"list"|"select"|"edit"|"preview">("list");
   const [month,setMonth]=useState(shiftMonth(current,-1));
   const [start,setStart]=useState(current),[end,setEnd]=useState("");
   const [time,setTime]=useState("09:00"),[day,setDay]=useState(31);
+  const [changeSchedule,setChangeSchedule]=useState(false);
   const [search,setSearch]=useState("");
   const [onlyPicked,setOnlyPicked]=useState(false);
   const [picks,setPicks]=useState<Selection[]>([]);
@@ -55,8 +65,8 @@ export function RecurringInvoices(){
     setPicks(old=>old.map(item=>item===p?{...item,...change}:item));
   }
   function move(to:typeof stage){
-    setStage(to);setError("");setNotice("");
-    requestAnimationFrame(()=>document.getElementById("repeat-top")?.scrollIntoView({block:"start"}));
+    setChangeSchedule(false);setStage(to);setError("");setNotice("");
+    requestAnimationFrame(()=>alignInTab(document.getElementById("repeat-top"),8));
   }
   async function post(url:string,body:object){
     setBusy(true);setError("");setNotice("");
@@ -141,17 +151,25 @@ export function RecurringInvoices(){
   function issueDate(m:string){
     return m+"-"+String(Math.min(day,Number(monthBounds(m).to.slice(-2)))).padStart(2,"0");
   }
-  return <form className="repeat" id="repeat-top" onSubmit={e=>{
+  const editing=stage==="edit";
+  const repeated=(p:Selection)=>picks.some(q=>q!==p && q.source.document.customer.corpNum===p.source.document.customer.corpNum && q.source.total_amount===p.source.total_amount);
+  const scheduleLabel="매월 "+(day===31?"말일":day+"일")+" "+time;
+  return <form className={editing?"repeat repeat-config":"repeat"} id="repeat-top" onSubmit={e=>{
     e.preventDefault();
-    if(stage==="edit" && picks.length)move("preview");
+    if(editing && picks.length && scheduleValid)move("preview");
   }}>
-    <div className="repeat-actions">
+    {editing?<header className="rc-tools">
+      <button type="button" onClick={()=>move("select")}><ArrowLeft size={16}/>선택 변경</button>
+      <h2>2/3 발행 설정</h2>
+      <div className="rc-total">{picks.length}건 · 월 합계 <strong>{total}</strong></div>
+      <button type="submit" className="rc-next">등록 전 미리보기<ArrowRight size={16}/></button>
+    </header>:<div className="repeat-actions">
       <button type="button" disabled={busy} onClick={()=>{
         if(selecting)setPicks([]);
-        move(selecting?"list":preview?"edit":"select");
-      }}>{selecting?"목록으로":preview?"수정하기":"선택 변경"}</button>
-      <strong>{selecting?"1/3 발행 내역 선택":preview?"3/3 등록 전 미리보기":"2/3 발행 설정"}</strong>
-    </div>
+        move(selecting?"list":"edit");
+      }}>{selecting?"목록으로":"수정하기"}</button>
+      <strong>{selecting?"1/3 발행 내역 선택":"3/3 등록 전 미리보기"}</strong>
+    </div>}
     {selecting && <>
       <div className="repeat-filters">
         <label>발행월{picks.length>0?" (선택 해제 후 변경)":""}<input type="month" value={month} max={current} disabled={!!picks.length} onChange={e=>{setMonth(e.target.value);setSearch("");}}/></label>
@@ -168,11 +186,10 @@ export function RecurringInvoices(){
         <button type="button" disabled={!picks.length} onClick={()=>deselect(picks.map(p=>p.source))}>선택 해제</button>
       </div>
     </>}
-    <div className="repeat-bar" key={stage}>
+    {!editing && <div className="repeat-bar" key={stage}>
       <div aria-live="polite"><strong>{picks.length}건 선택</strong><span>월 합계 {total}</span></div>
       {selecting && <button type="button" className="tax-primary" disabled={!picks.length} onClick={()=>move("edit")}>발행 설정으로</button>}
-      {stage==="edit" && <button className="tax-primary" type="submit">등록 전 미리보기</button>}
-    </div>
+    </div>}
     {selecting ? <>
       {alerts}
       {results.length>available.length && <span>이미 등록된 {results.length-available.length}건은 선택에서 제외됩니다.</span>}
@@ -189,52 +206,63 @@ export function RecurringInvoices(){
         </label>;
       })}</div>
     </> : <>
-      <section className="repeat-card repeat-schedule">
-        <h3>매월 언제 발행할까요?</h3>
-        <span>선택한 {picks.length}건에 같은 일정을 적용합니다.</span>
-        {!preview && <div className="repeat-dates">
-          <label>첫 발행 월<input type="month" required min={current} value={start} onChange={e=>setStart(e.target.value)}/></label>
+      <div className={editing?"rc-layout":"rc-preview"}>
+      <section className="rc-schedule">
+        <div className="rc-title">
+          <CalendarDays size={18}/><h3>{preview?"발행 일정":"공통 발행 일정"}</h3>
+          {editing && <button type="button" aria-expanded={changeSchedule} onClick={()=>setChangeSchedule(!changeSchedule)}>
+            {changeSchedule?"접기":"일정 변경"}</button>}
+        </div>
+        <strong className="rc-rule">{scheduleLabel} · {end?end+"까지":"종료일 없음"}</strong>
+        {editing && <div className="rc-dates" data-open={changeSchedule || !scheduleValid} onInvalidCapture={()=>setChangeSchedule(true)}>
           <label>매월 발행일<select value={day} onChange={e=>setDay(Number(e.target.value))}>
             <option value={31}>매월 말일</option>
             {Array.from({length:30},(_,i)=><option key={i} value={i+1}>{i+1}일</option>)}
           </select></label>
           <label>발행 시간 (한국)<input required type="time" value={time} onChange={e=>setTime(e.target.value)}/></label>
-          <label>마지막 발행 월<input type="month" min={start} value={end} onChange={e=>setEnd(e.target.value)}/></label>
+          <label>첫 발행 월<input type="month" required min={current} value={start} onChange={e=>setStart(e.target.value)}/></label>
+          <label>종료 월 (선택)<input type="month" min={start} value={end} onChange={e=>setEnd(e.target.value)}/></label>
         </div>}
-        <span>{end?end.replace("-","년 ")+"월까지 발행합니다.":"마지막 발행 월을 비워 두면 중지할 때까지 계속 발행합니다."}</span>
         {scheduleValid ? <>
           <div className="repeat-timeline" aria-live="polite">
             {months.map((m,index)=><div key={m}>
-              <b>{index?"다음 달부터 자동발행":"첫 달은 승인 후 발행"}</b>
+              <b>{index?"자동발행 시작":"승인 후 첫 발행"}</b>
               <strong>{issueDate(m)} · {time}</strong>
-              <span>{index?"첫 발행이 성공하면 매월 "+(day===31?"말일":day+"일")+"에 발행합니다.":"등록한 뒤 첫 발행 월에 직접 승인해주세요."}</span>
             </div>)}
           </div>
           {issueDate(start)<koreaToday() && <strong role="alert">첫 예정일이 지났습니다. 승인하면 바로 발행됩니다.</strong>}
-          <span>작성일과 공급일은 발행 예정일로 맞춥니다.{day>=29 && day<31?" 해당 날짜가 없는 달은 말일에 발행합니다.":""}</span>
-        </>:<span role="alert">첫 발행 월은 이번 달 이후로, 마지막 발행 월은 첫 발행 월과 같거나 그 이후로 지정하고 시간을 확인해주세요.</span>}
+          <div className="rc-help" data-open={changeSchedule}>
+            첫 달은 등록 후 직접 승인해야 발행됩니다.{months.length>1 && " 첫 발행이 성공하면 다음 달부터 자동발행합니다."}
+            <br/>작성일과 공급일은 발행 예정일과 같습니다.{day>=29 && day<31?" 해당 날짜가 없는 달은 말일에 발행합니다.":""}
+          </div>
+        </>:<span role="alert">첫 발행 월과 종료 월의 순서, 발행 시간을 확인해주세요.</span>}
       </section>
+      <div className="rc-recipients">
       <div className="repeat-recipient-heading">
         <h3>거래처별 발행 내용</h3>
-        <span>금액은 원본과 같습니다. {preview?"발행 예정일과 품목명을 확인해주세요.":"첫 달 품목명을 확인하고, 필요한 경우에만 거래처를 펼쳐 수정하세요."}</span>
         {!!incomplete.length && <button type="button" onClick={()=>{
           const element=document.getElementById("recipient-"+incomplete[0].source.id) as HTMLDetailsElement;
           element.open=true;
-          element.scrollIntoView({block:"start"});
+          alignInTab(element,135);
           element.querySelector<HTMLInputElement>("input:invalid")?.focus({preventScroll:true});
-        }}>입력 필요 {incomplete.length}건 · 첫 번째로 이동</button>}
+        }}>입력 필요 {incomplete.length}건</button>}
       </div>
-      {picks.map(p=><article className="repeat-card repeat-recipient" key={p.source.id}>
+      {editing && <div className="rc-labels"><span>거래처 / 사업자번호</span><span>첫 달 품목 / 원본 발행일</span><span>월 발행액</span><span>수정</span></div>}
+      {picks.map(p=><article className={editing?"rc-row":"repeat-card repeat-recipient"} key={p.source.id}>
         {preview?<>{summary(p.source)}<span>{p.contact} · {p.email}</span></>:<details id={"recipient-"+p.source.id} className="repeat-edit"
-          open={!p.source.document.customer.contactName || !p.source.document.customer.email}
           onInvalidCapture={e=>{e.currentTarget.open=true;}}>
           <summary>
-            <strong>{p.source.document.customer.corpName}</strong>
-            <span>{start?p.names.map(name=>render(name,start)).join(", "):p.names.join(", ")}</span>
-            <strong>{invoiceMoney(p.source.total_amount)}</strong>
-            <b>{incomplete.includes(p)?"입력 필요":"확인 · 수정"}</b>
+            <div className="rc-customer"><strong>{p.source.document.customer.corpName}</strong>
+              <small>{p.source.document.customer.corpNum.replace(/^(...)(..)(.....)$/,"$1-$2-$3")}</small></div>
+            <div className="rc-items">{start?p.names.map(name=>render(name,start)).join(", "):p.names.join(", ")}
+              <small>원본 {p.source.issuedDate}</small></div>
+            <strong className="rc-price">{invoiceMoney(p.source.total_amount)}</strong>
+            <span className="rc-expand"><Pencil size={14}/><ChevronDown size={15}/><span className="sr-only">정보 수정</span></span>
+            {incomplete.includes(p) && <b className="rc-alert">입력 필요 · {(!p.contact.trim()?"받는 사람 ":"")+(!p.email.trim()?"이메일 ":"")+(p.names.some(n=>!n.trim())?"품목명":"")}</b>}
+            {repeated(p) && <b className="rc-alert">같은 사업자·금액의 내역이 있어 중복 발행 여부를 확인하세요.</b>}
           </summary>
-          {summary(p.source)}
+          <div className="rc-body">
+          <span>공급가 {invoiceMoney(p.source.supply_amount)} · 세액 {invoiceMoney(p.source.tax_amount)} · {p.source.document.purposeType===2?"청구":"영수"}</span>
           <div className="repeat-fields">
             <label>받는 사람<input required pattern=".*\S.*" value={p.contact} onChange={e=>update(p,{contact:e.target.value})}/></label>
             <label>수신 이메일<input required type="email" value={p.email} onChange={e=>update(p,{email:e.target.value})}/></label>
@@ -244,6 +272,7 @@ export function RecurringInvoices(){
           <span>{"{M}월은 발행 월로 바뀝니다. 예를 들어 12월 다음에는 1월로 표시됩니다."}</span>
           <details><summary>날짜 자동 변경 기호 더 보기</summary>{"{YYYY} 연도 · {MM} 두 자리 월 · {전월} 지난 연월 · {월초} 첫날 · {월말} 마지막 날"}</details>
           {itemDetails(p)}
+          </div>
         </details>}
         {preview && itemDetails(p)}
         {preview && months.map(m=><div key={m} className="repeat-summary">
@@ -252,8 +281,8 @@ export function RecurringInvoices(){
           {p.remark && <span>비고 {render(p.remark,m)}</span>}
         </div>)}
       </article>)}
+      </div></div>
       {alerts}
-      {!preview && <button className="tax-primary" type="submit">미리보기로 이동</button>}
       {preview && <><strong>등록 후 첫 달 승인 전까지 발행되지 않습니다. 승인 후 첫 발행이 성공하면 매월 자동발행됩니다.</strong>
         <button type="button" className="tax-primary" disabled={busy} onClick={()=>void post(path,{start:start+"-01",end:end?end+"-01":null,day,time,selections:picks.map(({source,...p})=>({...p,sourceId:source.id}))})}>정기발행 등록 ({picks.length}건)</button></>}
     </>}
