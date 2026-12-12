@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 
 import { useAccountingInputViewport } from "./use-accounting-input-viewport";
 import { usePreferences } from "./preferences-provider";
+import { OfficeDrawer } from "./office-drawer";
 import PortalPage from "./portal-page";
 import { OfficeTabPath } from "./office-tab-context";
 
@@ -119,12 +120,12 @@ export default function OfficeFrame({ children }: { children: React.ReactNode })
       {me?.role === "ADMIN" && <div className="nav-bottom"><span>관리</span><button className={["admin", "emergency"].includes(section) ? "active" : ""} onClick={() => router.push("/admin")} aria-label="구성원·비상연락망" title={collapsed ? "구성원·비상연락망" : undefined}><Settings aria-hidden /><span>구성원·비상연락망</span></button></div>}
       {me && <div className="profile"><div className="avatar">{me.name.slice(0,1)}</div><div><strong>{me.name}</strong><small>{me.role === "ADMIN" ? "관리자" : me.role === "ACCOUNTING" ? "회계 담당자" : "구성원"}</small></div><button onClick={async () => { await api("/auth/logout", { method: "POST" }); router.replace("/login"); }} aria-label="로그아웃"><LogOut aria-hidden /></button></div>}
     </aside>
-    {openTabs.map(path => <div className="office-tab-panel" key={path} hidden={tabPath !== path || workshopRecordPage}>
-      <OfficeTabPath.Provider value={path === tabPath ? pathname : tabRoutes[path] ?? path}><PortalPage /></OfficeTabPath.Provider>
+    {openTabs.map(path => <div className="office-tab-panel" key={path} hidden={tabPath !== path}>
+      <OfficeTabPath.Provider value={workshopRecordPage && path === tabPath ? path : path === tabPath ? pathname : tabRoutes[path] ?? path}><PortalPage /></OfficeTabPath.Provider>
     </div>)}
-    {workshopRecordPage && <div className="office-tab-panel" key={pathname}>
-      <div className="shell"><main className="workspace"><div className="content internal-office">{children}</div></main></div>
-    </div>}
+    {workshopRecordPage && <OfficeDrawer key={pathname} title={pathname.endsWith("/new") ? "수리 기록 작성" : pathname.endsWith("/edit") ? "수리 기록 수정" : "수리 기록 상세"} onClose={() => router.replace("/workshop-repairs")}>
+      <div className="internal-office">{children}</div>
+    </OfficeDrawer>}
     {!isMenuPath(tabPath) && children}
   </div>;
 }

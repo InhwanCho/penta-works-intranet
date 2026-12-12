@@ -52,3 +52,62 @@
   html[data-theme] .office-frame .internal-office :is(.stat,.meeting-card,.list-row.clickable):hover { background:var(--accent-soft); }
   .office-frame .internal-office :is(button,a,[role="link"]):focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 }
+
+/* Match the cash planning controls across office lists, records and authoring pages. */
+html[data-theme]:not(.large-text) .office-frame :is(.internal-office,.record-main) {
+  --office-field-height:32px;
+  font-size:13px;
+}
+html[data-theme]:not(.large-text) .office-frame :is(.internal-office,.record-main) :is(input:not([type=radio],[type=checkbox],[type=range],[type=hidden],[type=color],[type=image]),select) {
+  box-sizing:border-box; min-width:0; max-width:100%; height:var(--office-field-height); min-height:var(--office-field-height);
+  padding:4px 9px; font-size:13px; line-height:1.4;
+}
+html[data-theme]:not(.large-text) .office-frame :is(.internal-office,.record-main) textarea {
+  min-height:4.5em; padding:6px 9px; font-size:13px; line-height:1.5;
+}
+html[data-theme]:not(.large-text) .office-frame :is(.internal-office,.record-main) :is(.page-actions,.dashboard-actions,.rn-tools,.rn-actions,.write-actions,.cash-actions) :is(button,a),
+html[data-theme]:not(.large-text) .office-frame .internal-office .research-notes article > button {
+  min-height:32px; padding:5px 10px; font-size:13px; line-height:1.4;
+}
+html[data-theme]:not(.large-text) .office-frame :is(.internal-office,.record-main) :is(.detail-heading h1,.write-title h1,.page-head h1,.workshop-heading h1) {
+  font-size:21px; line-height:1.4;
+}
+html[data-theme]:not(.large-text) .office-frame :is(.internal-office,.record-main) :is(.detail-wrap,.write-wrap,.repair-panel) {
+  padding:clamp(12px,2vw,20px);
+}
+.office-frame dialog.office-drawer {
+  position:fixed; inset:0; margin:auto; box-sizing:border-box; width:min(790px,calc(100vw - 32px));
+  max-width:100%; max-height:min(90dvh,var(--drawer-height,90dvh)); padding:0;
+  border:1px solid var(--line); border-radius:10px; color:var(--ink); background:var(--panel);
+}
+.office-frame .office-drawer[open] { display:flex; flex-direction:column; overflow:hidden; }
+.office-drawer > header { display:flex; flex:none; align-items:center; justify-content:space-between; gap:8px; padding:8px 16px; border-bottom:1px solid var(--line); }
+.office-drawer > header h2 { margin:0; font-size:1.1em; overflow-wrap:anywhere; }
+.office-drawer > header button { display:grid; place-items:center; min-width:40px; min-height:40px; }
+.office-drawer-body { overflow:auto; overscroll-behavior:contain; padding:16px; min-height:0; }
+.office-drawer-body .workshop-entry { width:100%; min-width:0; margin:0; }
+.office-drawer-grip { display:none; }
+@media(max-width:1024px) {
+  .office-frame dialog.office-drawer { inset:auto 0 var(--drawer-bottom,0px); margin:0; width:100%;
+    max-height:calc(var(--drawer-height,100dvh) * .88); border-radius:18px 18px 0 0; border-bottom:0; }
+  .office-drawer-grip { display:grid; place-items:center; flex:none; height:24px; touch-action:none; cursor:grab; }
+  .office-drawer-grip::after { content:""; width:44px; height:4px; background:var(--muted); border-radius:4px; }
+  .office-drawer > header { padding:0 12px 6px; }
+  .office-drawer-body { padding:12px 12px calc(12px + env(safe-area-inset-bottom)); }
+}
+html[data-theme]:not(.large-text) .office-frame :is(.internal-office,.record-main) .clearable-search input {
+  padding-inline-end:32px;
+}
+html[data-theme]:not(.large-text) .office-frame .internal-office :is(.list-row,.meeting-card) {
+  min-height:0; padding:10px 12px!important;
+}
+html[data-theme]:not(.large-text) .office-frame .internal-office :is(.list-main h3,.meeting-card h2,.research-notes h3) {
+  margin:0; font-size:14px; line-height:1.45;
+}
+html[data-theme]:not(.large-text) .office-frame .internal-office :is(.meeting-preview,.research-notes article p) { margin:6px 0; }
+html[data-theme]:not(.large-text) .office-frame .internal-office .meeting-detail-dialog {
+  width:min(790px,100%); padding:16px;
+}
+html[data-theme]:not(.large-text) .office-frame .record-main .write-wrap {
+  box-sizing:border-box; width:min(790px,100%); margin-inline:auto;
+}
