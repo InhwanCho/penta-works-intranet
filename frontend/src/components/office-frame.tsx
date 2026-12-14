@@ -138,7 +138,7 @@ export default function OfficeFrame({ children }: { children: React.ReactNode })
     </nav>}
     {section === "accounting" && (me?.role === "ADMIN" || me?.role === "ACCOUNTING") && <label className="accounting-mobile-navigation">
       <span>회계 메뉴</span>
-      <select aria-label="회계 메뉴" value={accountingNavigation.some(item => item.href === tabPath) ? tabPath : "/accounting"} onChange={event => router.push(event.target.value)}>
+      <select aria-label="회계 메뉴" value={currentItem?.href ?? "/accounting"} onChange={event => router.push(event.target.value)}>
         {accountingNavigation.map(item => <option key={item.href} value={item.href}>{item.label}</option>)}
       </select>
     </label>}

@@ -115,6 +115,13 @@ html[data-theme="dark"] .office-frame :is(.accounting-management,.finance-source
 html[data-theme="dark"] .office-frame :is(.finance-description,.finance-subtext,.meeting-period) { color:var(--muted); }
 html.large-text .office-frame .content { font-size:16px; }
 html.large-text .office-frame .profile .avatar { font-size:18px; line-height:1; }
+@media screen and (min-width:901px) {
+  html.large-text .office-frame:not(.sidebar-collapsed) :is(.sidebar-group-title,.nav-bottom>span,.office-location-bar>span),
+  html.large-text .office-frame .office-product-user { font-size:15px; letter-spacing:0; }
+}
+@media screen and (max-width:1024px) {
+  html.large-text .office-frame .accounting-mobile-navigation>span { font-size:16px; }
+}
 html.large-text .office-frame :is(.office-tab>a,.office-tab>span,.sidebar nav a,button,input,select,textarea,td,th,.list-main h3,.list-main p,.cash-table td,.cash-table th) { font-size:16px!important; }
 html.large-text .office-frame :is(.page-head h1,.cash-page-heading h1,.accounting-section-head h2,.write-title h1) { font-size:26px; }
 html.large-text .office-frame :is(.cash-metrics strong,.stat strong) { font-size:30px; }
