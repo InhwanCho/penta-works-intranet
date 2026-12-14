@@ -83,12 +83,14 @@ public class AccountingController {
         return parser.parse(file.getBytes(),name,issuer);
     }
     @org.springframework.transaction.annotation.Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    @PostMapping("/card-import/commit") public Object commit(@RequestParam("file") List<MultipartFile> files,@RequestParam String issuer,@RequestParam String fileHash,Authentication auth) throws java.io.IOException {
+    @PostMapping("/card-import/commit") public Object commit(@RequestParam("file") List<MultipartFile> files,@RequestParam String issuer,@RequestParam String fileHash,@RequestParam(required=false) List<String> newCards,Authentication auth) throws java.io.IOException {
         var parsed=parseCardFiles(files,issuer);
         if(!parsed.fileHash().equals(fileHash))throw new IllegalArgumentException("검증한 파일과 다릅니다. 다시 검증해주세요.");
         String name=Objects.requireNonNullElse(files.get(0).getOriginalFilename(),"card.xlsx").replace('\\','/');name=name.substring(name.lastIndexOf('/')+1);
         if(name.length()>255)throw new IllegalArgumentException("파일명이 너무 깁니다.");
         long user=service.user(auth.getName());
+        if(!service.newCardNumbers(parsed).equals(newCards==null?List.of():newCards))
+            throw new IllegalArgumentException("신규 카드 목록이 변경되었습니다. 파일을 다시 선택하고 등록할 카드를 확인해주세요.");
         service.validateBcBatch(parsed,true);
         var result=service.importCards(parsed,name,user);
         if(parsed.bill()!=null) {

@@ -83,8 +83,9 @@ final class HanaStatement {
                 new CardExcelParser.Bill(due,KoreanBusinessCalendar.onOrAfter(due),total,account));
     }
     private static BigDecimal money(String value){return CardExcelParser.money(value,false);}
-    private static String resolve(List<String> cards,String suffix){
+    static String resolve(List<String> cards,String suffix){
         var matches=cards.stream().filter(c->c.endsWith(suffix)).toList();
+        if(matches.isEmpty()) return "************"+suffix;
         if(matches.size()!=1) throw invalid("끝번호 "+suffix+"에 해당하는 하나카드 한 장을 등록해주세요.");
         return matches.get(0);
     }

@@ -98,6 +98,19 @@ public class AccountingService {
         if(previous.stream().anyMatch(hash->!parsed.fileHash().equals(hash)))
             throw new IllegalArgumentException("이 결제월에 다른 BC PDF 묶음이 이미 등록되어 있습니다.");
     }
+    List<String> newCardNumbers(CardExcelParser.Parsed parsed) {
+        var numbers=new TreeSet<String>();
+        var checked=new HashSet<String>();
+        for(var row:parsed.rows()) {
+            if(!checked.add(row.cardNumber()))continue;
+            var matches=cardMatches(row);
+            if(matches.isEmpty()) numbers.add(row.cardNumber());
+            else if(matches.size()!=1 || !Boolean.TRUE.equals(jdbc.queryForObject(
+                    "SELECT active FROM accounting_cards WHERE id=?",Boolean.class,matches.get(0).get("id"))))
+                throw new IllegalArgumentException("중복 또는 비활성 카드입니다. 등록된 카드를 확인해주세요.");
+        }
+        return List.copyOf(numbers);
+    }
     public Map<String,Object> cardPreview(CardExcelParser.Parsed parsed) {
         requireSchema(); validateBcBatch(parsed,false); int added=0,updated=0,unchanged=0; BigDecimal total=BigDecimal.ZERO; List<Map<String,Object>> preview=new ArrayList<>();
         for(var row:parsed.rows()) {
@@ -111,7 +124,7 @@ public class AccountingService {
             total=total.add(row.net());
             if(preview.size()<100){var item=new LinkedHashMap<String,Object>();item.put("row",row.row());item.put("cardNumber",row.cardNumber());item.put("date",row.fields().get("approval_date"));item.put("approvalNo",row.fields().get("approval_no"));item.put("merchant",row.fields().get("merchant_name"));item.put("amount",row.net());item.put("status",status);item.put("approvalStatus",row.fields().get("approval_status"));preview.add(item);}
         }
-        var result=new LinkedHashMap<String,Object>();result.put("issuer",parsed.issuer());result.put("fileHash",parsed.fileHash());result.put("total",parsed.rows().size());result.put("inserted",added);result.put("updated",updated);result.put("unchanged",unchanged);result.put("netAmount",total);result.put("rows",preview);if(parsed.bill()!=null){statementAccount(parsed);result.put("bill",parsed.bill());}
+        var result=new LinkedHashMap<String,Object>();result.put("issuer",parsed.issuer());result.put("fileHash",parsed.fileHash());result.put("total",parsed.rows().size());result.put("inserted",added);result.put("updated",updated);result.put("unchanged",unchanged);result.put("netAmount",total);result.put("rows",preview);result.put("newCards",newCardNumbers(parsed));if(parsed.bill()!=null){statementAccount(parsed);result.put("bill",parsed.bill());}
         if(parsed.bill()!=null && "BC".equals(parsed.issuer())) {
             var departments=new TreeMap<String,BigDecimal>();
             for(var row:parsed.rows()) departments.merge(row.sheet(),row.net(),BigDecimal::add);

@@ -25,7 +25,7 @@ type Source = BankCollectionAccount & { id: number; issuer?: string; bank_code?:
 type Row = Record<string, string | number | null>;
 type Transactions = { rows: Row[]; total: number; summary: Record<string, string | number> };
 type Result = { total: number; inserted: number; updated: number; unchanged: number };
-type Preview = Result & { departments?: Record<string, number>; bill?: {statementDate:string;plannedDate:string;amount:number}; fileHash: string; netAmount: string | number; rows: { row: number; cardNumber: string; date: string; merchant: string; amount: number | string; status: string; approvalStatus: string }[] };
+type Preview = Result & { newCards?: string[]; departments?: Record<string, number>; bill?: {statementDate:string;plannedDate:string;amount:number}; fileHash: string; netAmount: string | number; rows: { row: number; cardNumber: string; date: string; merchant: string; amount: number | string; status: string; approvalStatus: string }[] };
 type UploadRecord = { legacy_baseline: boolean | number; id: number; filename: string; issuer: string; row_count: number; inserted_count: number; updated_count: number; status: string; created_at: string };
 const money = (v: unknown) => v === null || v === undefined ? "—" : `${Number(v).toLocaleString("ko-KR", { maximumFractionDigits: 2 })}원`;
 
@@ -259,8 +259,10 @@ function CardCashEditor({ row, accounts, onClose, onSaved }: { row: Row; account
 
 function CardUpload({ enabled }: { enabled: boolean }) {
   const [issuer, setIssuer] = useState("BC"); const [files, setFiles] = useState<File[]>([]); const [preview, setPreview] = useState<Preview | null>(null); const [saved, setSaved] = useState<(Result & { bill?: Preview["bill"] }) | null>(null); const [busy, setBusy] = useState(false); const [error, setError] = useState("");
-  const reset = () => { setPreview(null); setSaved(null); setError(""); };
-  async function process(commit: boolean) { setBusy(true); setError(""); try { if (!files.length) throw new Error("파일을 선택해주세요."); if (files.some(file => file.size > 5 * 1024 * 1024)) throw new Error("파일은 최대 5MB입니다."); const body = new FormData(); for (const file of files) body.append("file", file); body.append("issuer", issuer); if (commit) { if (!preview) throw new Error("파일을 먼저 확인해주세요."); body.append("fileHash", preview.fileHash); const result = await api<Result>("/accounting/card-import/commit", { method: "POST", body }); setSaved({ ...result, bill: preview.bill }); setPreview(null); } else { setPreview(null); setPreview(await api<Preview>("/accounting/card-import/preview", { method: "POST", body })); } } catch (e) { setError(e instanceof Error ? e.message : "업로드에 실패했습니다."); } finally { setBusy(false); } }
+  const [register,setRegister]=useState(false);
+  const newCards=preview?.newCards??[];
+  const reset = () => { setRegister(false); setPreview(null); setSaved(null); setError(""); };
+  async function process(commit: boolean) { setBusy(true); setError(""); try { if (!files.length) throw new Error("파일을 선택해주세요."); if (files.some(file => file.size > 5 * 1024 * 1024)) throw new Error("파일은 최대 5MB입니다."); const body = new FormData(); for (const file of files) body.append("file", file); body.append("issuer", issuer); if (commit) { if (!preview) throw new Error("파일을 먼저 확인해주세요."); body.append("fileHash", preview.fileHash); if(register) for(const number of newCards) body.append("newCards",number); const result = await api<Result>("/accounting/card-import/commit", { method: "POST", body }); setSaved({ ...result, bill: preview.bill }); setPreview(null); } else { setPreview(null); setPreview(await api<Preview>("/accounting/card-import/preview", { method: "POST", body })); } } catch (e) { setError(e instanceof Error ? e.message : "업로드에 실패했습니다."); } finally { setBusy(false); } }
   return <><Link className="accounting-back" href="/accounting/cards"><ArrowLeft />카드내역으로</Link><header className="accounting-section-head"><div><h2><Upload />카드내역 업로드</h2></div></header>
     {saved ? <div className="finance-upload-success"><Check /><h3>저장했습니다.</h3><p>{formatResult(saved)}</p>
       {saved.bill && <p>출금 계획 1건 반영 · {saved.bill.plannedDate} · {issuer === "BC" ? "BC카드" : "하나카드"} <strong>{money(saved.bill.amount)}</strong> · <Link href="/accounting/plans">입출금 계획 보기</Link></p>}<Link className="accounting-primary-link" href="/accounting/cards">카드내역 보기</Link><button onClick={() => { reset(); setFiles([]); }}>다른 파일 올리기</button></div> : <>
@@ -294,12 +296,21 @@ function CardUpload({ enabled }: { enabled: boolean }) {
           aria-label={file.name + " 선택 해제"} onClick={() => { setFiles(files.filter((_, i) => i !== index)); reset(); }}>선택 해제</button></li>)}</ul>
       </section>}
       {error && <p className="error" role="alert">{error}</p>}{busy && <LoadingIndicator compact label="파일을 처리하는 중" />}
+      {newCards.length>0 && <section className="finance-upload-fields" aria-label="미등록 카드">
+        <strong>처음 보는 {issuer==="HANA"?"하나카드":"BC카드"} {newCards.length}장</strong>
+        <div>{newCards.map(number=><div key={number}>{number}</div>)}</div>
+        <span>카드번호를 확인하세요. 기존 카드와 합치지 않고 명세서를 저장할 때 함께 등록합니다.</span>
+        <button type="button" aria-pressed={register} disabled={busy} onClick={()=>setRegister(!register)}>
+          {register?"등록 선택 취소":"신규카드 등록"}
+        </button>
+        <span role="status">{register?"등록 선택 완료 · 아래에서 내역을 저장하세요.":"신규카드 등록을 선택해야 저장할 수 있습니다."}</span>
+      </section>}
       {preview?.bill && <p className="cash-guidance">명세서 원결제일 {preview.bill.statementDate} · 입출금 계획에는 {preview.bill.plannedDate} {issuer === "BC" ? "BC카드" : "하나카드"} 결제예정 {money(preview.bill.amount)}으로 반영됩니다.</p>}
       {preview?.departments && <ul>{Object.entries(preview.departments).map(([department, amount]) =>
         <li key={department}>부서 {department} · {money(amount)}</li>
       )}</ul>}
       {preview && <><div className="accounting-totals"><strong>전체 {preview.total}건</strong><span>{formatResult(preview)}</span><strong>{money(preview.netAmount)}</strong></div><p>처음 {preview.rows.length}건 미리보기입니다. 저장은 파일 전체에 적용됩니다.</p><div className="accounting-table-scroll"><AccountingRecordTable primary={[1,2,3]}><thead><tr><th>카드</th><th>사용일</th><th>가맹점</th><th>금액</th><th>반영</th></tr></thead><tbody>{preview.rows.map((r, i) => <tr key={i}><td>{r.cardNumber}</td><td>{r.date}</td><td>{r.merchant}</td><td className="number">{money(r.amount)}</td><td>{({ NEW: "신규", UPDATE: "갱신", UNCHANGED: "중복" } as Record<string, string>)[r.status]}</td></tr>)}</tbody></AccountingRecordTable></div></>}
-      <div className="finance-upload-actions"><button className="primary" disabled={!enabled || !files.length || busy} onClick={() => void process(!!preview)}>{preview ? <Check /> : <FileSpreadsheet />}{preview ? "확인한 내역 저장" : "파일 내용 확인"}</button></div>
+      <div className="finance-upload-actions"><button className="primary" disabled={!enabled || !files.length || busy || (newCards.length>0 && !register)} onClick={() => void process(!!preview)}>{preview ? <Check /> : <FileSpreadsheet />}{preview ? register ? "신규카드와 내역 저장" : "확인한 내역 저장" : "파일 내용 확인"}</button></div>
     </>}
   </>;
 }
