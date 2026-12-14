@@ -49,7 +49,9 @@ export function BalanceChart({days,series,children}:{days:string[];series:Line[]
   }
   const unit=step>=1e8?1e8:step>=10000?10000:1;
   const unitLabel=unit===1e8?"억원":unit===10000?"만원":"원";
-  const ticks=Math.min(last,Math.max(1,Math.floor((right-left)/85)));
+  // Space whole days apart before rounding tick positions, keeping both end dates.
+  const daysPerTick = Math.max(1, Math.ceil(76 * last / (right - left)));
+  const ticks = Math.floor(last / daysPerTick);
   function inspectDate(event: PointerEvent<SVGSVGElement>) {
     const rect=event.currentTarget.getBoundingClientRect();
     const x=event.clientX-rect.left, y=event.clientY-rect.top;

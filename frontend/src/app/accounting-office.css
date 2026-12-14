@@ -1378,7 +1378,7 @@ html.large-text .office-frame .accounting-office .bank-source-field select { wid
   html[data-theme] .office-frame:has(.accounting-mobile-navigation) { padding-top:44px; }
 }
 
-@media screen and (max-width:1024px) {
+@media screen {
   .account-record-list, .mobile-cash-calendar { min-width:0; color:var(--ink); }
   .account-record-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr)); align-items:start; gap:10px; }
   .office-frame .account-record {
@@ -1400,6 +1400,8 @@ html.large-text .office-frame .accounting-office .bank-source-field select { wid
   }
   .office-frame .account-record .allocation-edit input { width:100%; }
   .account-record-filters>div { display:flex; flex-wrap:wrap; gap:8px; padding-bottom:8px; }
+}
+@media screen and (max-width:1024px) {
   .mobile-date-picker { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); text-align:center; gap:2px; margin-bottom:10px; }
   .accounting-office .mobile-date-picker > span { padding:7px 0; border-bottom:1px solid var(--cash-heading-rule); }
   html[data-theme] .office-frame .mobile-date-picker button {
@@ -1518,4 +1520,127 @@ html.large-text .office-frame .accounting-office .bank-source-field select { wid
     border:0; border-radius:8px; min-height:44px;
     --control-hover:#253342; --control-down:#304257;
   }
+}
+
+/* Large-text work screens. Leave the calendar and printed forms on their own scales. */
+@media screen {
+  html.large-text .office-frame .accounting-office:not([data-dashboard]) {
+    & :is(.accounting-filter-bar label,.accounting-month-field>span,.accounting-totals,
+      .accounting-pagination,.accounting-back,.accounting-primary-link,.review-batch-toolbar,
+      .review-help summary,.cash-dialog-body,.cash-form,.cash-match,.cash-match-summary,
+      .cash-allocation,.cash-guidance,.cash-guidance :is(a,p,strong),.cash-notice,.cash-empty,.finance-empty,.finance-upload-fields,
+      .accounting-management,.accounting-management>p,.upload-history-row strong,.finance-upload-fields label,
+      .ledger-overview,.ledger-overview dt,.ledger-summary-detail,.ledger-invoice-counts,
+      .tax-section,.tax-section label,.tax-labeled>span,.tax-issuer-actions>span,.tax-pagination,
+      .tax-back,.tax-notice,.tax-success,.tax-empty,.tax-modal-picked,.invoice-actions a,
+      .invoice-paper,.purchase-payment-summary,.invoice-lookup-help,.invoice-correction-form label) {
+      font-size:16px;
+      line-height:1.5;
+    }
+    & :is(.accounting-filter-bar small,.review-batch-toolbar small,.cash-muted,.cash-memo,
+      .cash-table small,.account-record-field small,.bank-plan-hint,.finance-subtext,.finance-table-source small,
+      .upload-history-row small,.plan-detail-sheet>dl dt,.suggestion-label,.tax-list td small,
+      .finance-status,.ledger-entry-kind,.plan-status-chip,.bank-flow-badge,.cash-plan-direction,.tax-badge,
+      .tax-item-note,.tax-required-note,.tax-issuer-edit-note,.tax-transmission-help,.tax-required) {
+      font-size:15px;
+      line-height:1.5;
+    }
+    & :is(.cash-panel-heading h2,.cash-match h3,.plan-detail-sheet h3,.accounting-totals strong) {
+      font-size:18px;
+    }
+    & .plan-detail-sheet>dl { grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); }
+    & .plan-detail-sheet>dl dd { font-size:18px; overflow-wrap:anywhere; }
+    & .invoice-correction-item { grid-template-columns:repeat(auto-fit,minmax(min(100%,186px),1fr)); gap:12px; }
+    & .review-batch-dialog { font-size:16px; }
+    & .review-batch-table td.batch-comparison { white-space:normal; overflow-wrap:anywhere; }
+    & .batch-comparison strong { display:block; }
+    & .batch-comparison span[aria-hidden] { display:none; }
+    & .ledger-toolbar label:first-child select { width:252px; max-width:100%; }
+    & .ledger-toolbar .cash-month select { min-width:min(186px,100%); }
+    & .tax-party { container:invoice-fields / inline-size; }
+    & .tax-party-label { display:flex; flex-direction:row; gap:3px; }
+    & .invoice-parties { container:invoice-parties / inline-size; }
+    & .tax-list tbody td:nth-child(2), & .purchase-invoice-list tbody td:nth-child(6),
+    & .review-plan-list .cash-table:not(.review-compact-table) td:nth-child(4) {
+      white-space:normal; overflow-wrap:anywhere;
+    }
+  }
+}
+@media screen and (min-width:1025px) {
+  html.large-text .office-frame .accounting-office:not([data-dashboard]) {
+    & .tax-list :is(th,td), & .cash-panel .cash-table :is(th,td) { padding-inline:8px; }
+    & .cash-panel .cash-table td:has(.cash-memo) { white-space:normal; overflow-wrap:anywhere; }
+    & .cash-dialog-wide:has(.review-batch-dialog) { width:min(980px,calc(100vw - 32px)); }
+    & .review-compact-table :is(th,td), & .bank-dense-table :is(th,td) { padding:9px 6px; }
+    & .review-compact-table td.review-plan-info { min-width:9em; white-space:normal; }
+    & .review-compact-table tbody .review-plan-title { max-width:100%; overflow-wrap:anywhere; }
+    & .review-compact-table tbody .review-actual .review-transaction-line {
+      display:grid;
+      grid-template-columns:auto 1fr;
+      align-items:baseline;
+      gap:4px 8px;
+      min-width:12em;
+    }
+    & .review-transaction-line .suggestion-description {
+      grid-column:2;
+      grid-row:2;
+      max-width:22em;
+      white-space:normal;
+      overflow-wrap:anywhere;
+      border:0;
+      padding:0;
+    }
+    & .review-transaction-line time { grid-column:1; grid-row:2; color:var(--muted); }
+    & .review-transaction-line .suggestion-label { grid-column:1; grid-row:1; }
+    & .review-transaction-line strong { grid-column:2; grid-row:1; }
+    & .review-actual small { display:block; margin:3px 0 0; white-space:normal; }
+    & .bank-dense-table td:first-child { width:7em; white-space:normal; word-break:keep-all; }
+    & .bank-description-layout { grid-template-columns:minmax(0,1fr); gap:6px; justify-items:start; }
+    & .bank-dense-table .finance-description { min-width:11em; }
+    & .bank-dense-table .bank-links { min-width:9em; white-space:normal; }
+    & .bank-dense-table .bank-plan-hint {
+      display:block; width:fit-content; margin:3px 0; height:auto; white-space:normal;
+      overflow-wrap:anywhere; text-align:left;
+    }
+
+    /* Keep all columns and actions directly visible on a laptop. */
+    & .account-record-grid { grid-template-columns:1fr; }
+    & .account-record-filters summary { font-size:16px; padding-inline:12px; }
+    & .account-record-filters>div { padding-inline:12px; }
+    & .account-record { font-size:16px; line-height:1.5; }
+    & .account-record dl { grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:14px; }
+    & .account-record-field { grid-template-columns:minmax(0,1fr); align-content:start; gap:4px; }
+    & .account-record-field dt { font-size:15px; }
+    & .account-record-field dd.number { text-align:start; font-weight:600; font-variant-numeric:tabular-nums; }
+    & .account-record-field:has(.finance-description,.review-plan-info,.review-actual) { grid-column:span 2; }
+    & .account-record .bank-plan-hint { display:block; height:auto; margin-bottom:4px; text-align:left; }
+    & .account-record .review-transaction-line { white-space:normal; }
+    & .account-record .review-transaction-line .suggestion-description { flex-basis:100%; }
+    & .tax-items .account-record-field:has(input[aria-label$="품목명"]) { grid-column:span 2; }
+    & .tax-items .account-record-field input { width:100%; }
+    & .tax-items .account-record-grid[data-totals] .tax-total { border:0; padding:0; }
+  }
+}
+
+/* The same party fields can appear in the page, a split section, or a dialog. */
+@container invoice-fields (max-width:680px) {
+  html.large-text .office-frame .accounting-office .tax-party-row {
+    display:grid; grid-template-columns:108px minmax(0,1fr);
+  }
+}
+@container invoice-fields (max-width:390px) {
+  html.large-text .office-frame .accounting-office .tax-party-row { grid-template-columns:minmax(0,1fr); }
+  html.large-text .office-frame .accounting-office .tax-party-label {
+    width:auto; min-height:32px; padding:4px 8px; justify-content:flex-start;
+  }
+}
+@container invoice-parties (max-width:920px) {
+  .invoice-parties .party-wide { display:none; }
+  .invoice-parties .party-narrow { display:table; }
+  .invoice-parties .party-key { width:17%; }
+}
+@container invoice-parties (max-width:490px) {
+  .invoice-parties .party-narrow, .invoice-parties .party-narrow :is(thead,tbody,thead tr,thead th) { display:block; }
+  .invoice-parties .party-narrow colgroup { display:none; }
+  .invoice-parties .party-narrow tbody tr { display:grid; grid-template-columns:6em minmax(0,1fr); }
 }

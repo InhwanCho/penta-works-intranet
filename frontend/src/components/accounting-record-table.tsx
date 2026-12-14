@@ -1,18 +1,23 @@
 "use client";
 
-import { Children, Fragment, isValidElement, useSyncExternalStore, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { Children, Fragment, isValidElement, useCallback, useSyncExternalStore, type ComponentProps, type MouseEventHandler, type ReactElement, type ReactNode } from "react";
+import { usePreferences } from "./preferences-provider";
 
-const mobileQuery = "screen and (max-width: 1024px)";
-function subscribe(listener: () => void) {
-  const query = window.matchMedia(mobileQuery);
-  query.addEventListener("change", listener);
-  return () => query.removeEventListener("change", listener);
+function useScreenWidth(maxWidth: number) {
+  const media = `screen and (max-width: ${maxWidth}px)`;
+  const subscribe = useCallback((listener: () => void) => {
+    if (!maxWidth) return () => {};
+    const query = window.matchMedia(media);
+    query.addEventListener("change", listener);
+    return () => query.removeEventListener("change", listener);
+  }, [maxWidth, media]);
+  return useSyncExternalStore(subscribe, () => maxWidth > 0 && window.matchMedia(media).matches, () => false);
 }
 export function useAccountingCards() {
-  return useSyncExternalStore(subscribe, () => window.matchMedia(mobileQuery).matches, () => false);
+  return useScreenWidth(1024);
 }
 
-type Part = ReactElement<{children?: ReactNode; className?: string; label?: string; colSpan?: number; "aria-label"?: string}>;
+type Part = ReactElement<{children?: ReactNode; className?: string; label?: string; colSpan?: number; onDoubleClick?: MouseEventHandler<HTMLElement>; "aria-label"?: string}>;
 function elements(children: ReactNode): Part[] {
   return Children.toArray(children).flatMap(child => {
     if (!isValidElement<Part["props"]>(child)) return [];
@@ -27,9 +32,17 @@ function heading(content: ReactNode): string {
 }
 
 // Both layouts share the same cells, filters and action handlers.
-export function AccountingRecordTable({primary, children, ...props}: ComponentProps<"table"> & {primary: number[]}) {
+type RecordTableProps = ComponentProps<"table"> & {
+  primary: number[];
+  /** Wide tables can reuse the field labels on laptops without hiding desktop actions. */
+  largeTextCardsUntil?: number;
+};
+
+export function AccountingRecordTable({primary, largeTextCardsUntil = 0, children, ...props}: RecordTableProps) {
+  const { largeText } = usePreferences();
   const mobile = useAccountingCards();
-  if (!mobile) return <table {...props}>{children}</table>;
+  const laptop = useScreenWidth(largeText ? largeTextCardsUntil : 0);
+  if (!mobile && !laptop) return <table {...props}>{children}</table>;
   const sections = elements(children);
   const header = sections.find(section => section.type === "thead");
   const headerRow = elements(header?.props.children).at(-1);
@@ -52,9 +65,9 @@ export function AccountingRecordTable({primary, children, ...props}: ComponentPr
           const field = <div key={start} className="account-record-field">
             <dt hidden={!label}>{label || "내용"}</dt><dd className={cell.props.className}>{cell.props.children}</dd>
           </div>;
-          (primary.includes(start) || section.type === "tfoot" || cell.props.colSpan ? main : extra).push(field);
+          (!mobile || primary.includes(start) || section.type === "tfoot" || cell.props.colSpan ? main : extra).push(field);
         }
-        return <article className="account-record" key={row.key}>
+        return <article className="account-record" key={row.key} onDoubleClick={mobile ? undefined : row.props.onDoubleClick}>
           <dl>{main}</dl>
           {extra.length > 0 && <details><summary>상세</summary><dl>{extra}</dl></details>}
         </article>;

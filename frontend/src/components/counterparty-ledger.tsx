@@ -136,7 +136,7 @@ export function CounterpartyLedger() {
   const entries=ledger.byParty.get(name)??[],opening=ledger.opening.get(name);
   let balance=Number(mode==="sales"?opening?.receivable??0:opening?.payable??0),debits=0,credits=0;
   if(!entries.length && !balance) return null;
-  return <section className="cash-panel" key={name}><div className="cash-panel-heading"><h2>{name}</h2></div><div className="cash-table-scroll"><AccountingRecordTable primary={[0,1,4]} className={`cash-table ledger-table ledger-${mode} ${plans?"":"ledger-manual"}`}>
+  return <section className="cash-panel" key={name}><div className="cash-panel-heading"><h2>{name}</h2></div><div className="cash-table-scroll"><AccountingRecordTable largeTextCardsUntil={plans ? 1239 : 1599} primary={[0,1,4]} className={`cash-table ledger-table ledger-${mode} ${plans?"":"ledger-manual"}`}>
     <colgroup><col className="ledger-date"/><col/><col span={3} className="ledger-amount"/>
       <col className="ledger-invoice"/>
       {!plans&&<><col span={2} className="ledger-amount"/><col className="ledger-action"/></>}

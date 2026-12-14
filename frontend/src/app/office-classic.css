@@ -114,6 +114,7 @@ html[data-theme="dark"] .office-frame :is(.primary,.cash-create,.tax-primary,.ta
 html[data-theme="dark"] .office-frame :is(.accounting-management,.finance-sources>button,.tax-list-search,.cash-toolbar,.cash-list-filters,.accounting-filters) { background:var(--bg); color:var(--ink); }
 html[data-theme="dark"] .office-frame :is(.finance-description,.finance-subtext,.meeting-period) { color:var(--muted); }
 html.large-text .office-frame .content { font-size:16px; }
+html.large-text .office-frame .profile .avatar { font-size:18px; line-height:1; }
 html.large-text .office-frame :is(.office-tab>a,.office-tab>span,.sidebar nav a,button,input,select,textarea,td,th,.list-main h3,.list-main p,.cash-table td,.cash-table th) { font-size:16px!important; }
 html.large-text .office-frame :is(.page-head h1,.cash-page-heading h1,.accounting-section-head h2,.write-title h1) { font-size:26px; }
 html.large-text .office-frame :is(.cash-metrics strong,.stat strong) { font-size:30px; }

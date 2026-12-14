@@ -221,3 +221,22 @@ html[data-theme] .office-frame[data-internal] :is(.record-main,.internal-office)
 .office-frame[data-internal] .write-form .notion-toolbar>span {display:none}
 .office-frame[data-internal] .write-form .notion-toolbar button {min-height:40px;min-width:40px}
 .office-frame[data-internal] .rn-link-box:focus-visible {outline:2px solid var(--internal-active)}
+
+@media screen {
+  html.large-text .office-frame[data-internal] :is(.create-panel,.managed-dialog) label {
+    font-size:16px; line-height:1.5;
+  }
+  html.large-text .office-frame[data-internal] :is(.create-panel,.managed-dialog) h2 {
+    font-size:24px; line-height:1.35;
+  }
+  html.large-text .office-frame[data-internal] .workshop-form-basics {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  html.large-text .office-frame[data-internal] :is(
+    .list-row .pill,.list-row .download,.record-main .detail-download span,.record-main .detail-download small,
+    .detail-history-heading strong,.workshop-result-count,.workshop-table-equipment small,.workshop-group-heading small
+  ) { font-size:16px; line-height:1.5; }
+}
+@media screen and (max-width:600px) {
+  html.large-text .office-frame[data-internal] .workshop-form-basics { grid-template-columns:minmax(0,1fr); }
+}

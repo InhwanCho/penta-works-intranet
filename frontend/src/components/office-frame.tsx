@@ -124,10 +124,13 @@ export default function OfficeFrame({ children }: { children: React.ReactNode })
       {openTabs.length > 1 && <button type="button" onClick={() => closeTab(path)} aria-label={`${menuItems.find(item => item.href === path)?.label} 탭 닫기`}><X size={13} /></button>}
     </div>)}{!isMenuPath(tabPath) && <div className="office-tab active"><span>{currentItem?.label ?? "상세 보기"}</span></div>}</nav></div>
     {section !== "accounting" && <nav className="internal-mobile-menu" aria-label="사내 업무 메뉴">
-      <select aria-label="사내 업무 메뉴" value={section==="admin"?"/admin":officeNavigation.find(item=>item.id===active)?.href ?? "/"}
+      <select aria-label="사내 업무 메뉴" value={["admin", "emergency"].includes(section) ? `/${section}` : officeNavigation.find(item=>item.id===active)?.href ?? "/"}
         onChange={event=>router.push(event.target.value)}>
         {officeNavigation.filter(item=>item.id!=="accounting").map(item=><option key={item.id} value={item.href}>{item.label}</option>)}
-        {me?.role==="ADMIN" && <option value="/admin">구성원·비상연락망</option>}
+        {me?.role==="ADMIN" && <>
+          <option value="/admin">구성원 관리</option>
+          <option value="/emergency">비상연락망</option>
+        </>}
       </select>
       <Link href="/workshop-repairs/new">수리 작성</Link>
       <Link href="/research-notes?new=1">노트 작성</Link>
