@@ -40,7 +40,8 @@ public record InvoiceCorrection(int version, int code, LocalDate date, boolean d
                 var item=original.items().get(i);
                 var qty=code==4?item.quantity():quantities.get(i);
                 if(qty==null || qty.signum()<0 || qty.compareTo(item.quantity())>0) throw new IllegalArgumentException("대상 수량이 원본 수량을 초과합니다.");
-                if(qty.signum()>0) lines.add(new TaxInvoiceDocument.Item(code==5?item.date():date,item.name(),item.specification(),qty,item.unitPrice(),item.note(),item.grossUnitPrice()));
+                if(qty.signum()>0) lines.add(new TaxInvoiceDocument.Item(code==5?item.date():date,item.name(),item.specification(),qty,item.unitPrice(),item.note(),item.grossUnitPrice(),
+                    item.supplyAmount()==null ? null : item.supplyAmount().multiply(qty).divide(item.quantity(),0,java.math.RoundingMode.DOWN)));
             }
         } else throw new IllegalArgumentException("수정 사유를 확인해주세요.");
         var doc=new TaxInvoiceDocument(writeDate,original.taxType(),original.purposeType(),original.customer(),remark,lines);

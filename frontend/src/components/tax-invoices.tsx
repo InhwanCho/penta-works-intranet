@@ -570,7 +570,7 @@ function CorrectionForm({invoice, close, done}: {invoice: Invoice; close: () => 
       <label>비고<input value={replacement.remark||""} onChange={e=>setReplacement({...replacement,remark:e.target.value})}/></label>
       <label>과세 유형<select value={replacement.taxType} onChange={e=>setReplacement({...replacement,taxType:Number(e.target.value)})}>{(invoice.document.taxType===3?[3]:[1,2]).map(t=><option key={t} value={t}>{["","과세","영세율","면세"][t]}</option>)}</select></label>
       {replacement.items.map((item,i)=><div className="invoice-correction-item" key={i}>
-        {(["date","name","specification","quantity",item.grossUnitPrice!=null?"grossUnitPrice":"unitPrice","note"] as const).map(k=><label key={k}>{{date:"공급일자",name:"품목",specification:"규격",quantity:"수량",grossUnitPrice:"세금 포함 단가",unitPrice:"단가",note:"비고"}[k]}<input type={k==="date"?"date":"text"} value={item[k]??""} onChange={e=>setReplacement({...replacement,items:replacement.items.map((v,j)=>i===j?{...v,[k]:e.target.value}:v)})}/></label>)}
+        {(["date","name","specification","quantity",item.supplyAmount!=null?"supplyAmount":item.grossUnitPrice!=null?"grossUnitPrice":"unitPrice","note"] as const).map(k=><label key={k}>{{date:"공급일자",name:"품목",specification:"규격",quantity:"수량",grossUnitPrice:"세금 포함 단가",supplyAmount:"공급가액",unitPrice:"단가",note:"비고"}[k]}<input type={k==="date"?"date":"text"} value={item[k]??""} onChange={e=>setReplacement({...replacement,items:replacement.items.map((v,j)=>i===j?{...v,[k]:e.target.value}:v)})}/></label>)}
         {replacement.items.length>1 && <button onClick={()=>setReplacement({...replacement,items:replacement.items.filter((_,j)=>i!==j)})}>품목 삭제</button>}
       </div>)}<button onClick={()=>setReplacement({...replacement,items:[...replacement.items,emptyItem(replacement.writeDate)]})}>품목 추가</button>
     </>}</fieldset>}
@@ -684,9 +684,9 @@ function InvoiceEditor({ invoice, settings, busy, act, onSaved, onIssued, onIssu
     else if (settings.issueReady) setReview(true);
   }
   function addProducts() {
-    const rows = pickedProducts.map(i => products.data?.[i]).filter((row): row is InvoiceItem => !!row).map(row => ({ ...row, date: document.writeDate, quantity: "1", grossUnitPrice: grossPriceText(row, document.taxType), unitPrice: "", note: "" }));
+    const rows = pickedProducts.map(i => products.data?.[i]).filter((row): row is InvoiceItem => !!row).map(row => ({ ...row, date: document.writeDate, quantity: "1", supplyAmount:null, grossUnitPrice: grossPriceText(row, document.taxType), unitPrice: "", note: "" }));
     const items = [...document.items];
-    if (rows.length && items.length === 1 && !items[0].name && !items[0].unitPrice && !items[0].grossUnitPrice) items.splice(0, 1);
+    if (rows.length && items.length === 1 && !items[0].name && !items[0].unitPrice && !items[0].grossUnitPrice && !items[0].supplyAmount) items.splice(0, 1);
     update({ ...document, items: [...items, ...rows].slice(0, 99) }); setProductPicker(false); setPickedProducts([]);
   }
   return <form ref={formRef} onSubmit={submit} className="tax-editor">
@@ -714,13 +714,33 @@ function InvoiceEditor({ invoice, settings, busy, act, onSaved, onIssued, onIssu
       <section className="tax-section"><SectionHead title="공급자 / 공급받는자" action={editable && <div className="tax-actions tax-issuer-actions"><span>공급자</span>{issuerEditing ? <><button className="accounting-cancel" type="button" onClick={() => setIssuerEditing(false)}>취소</button><button type="button" onClick={() => { setIssuer(issuerDraft); setIssuerEditing(false); setDirty(true); setReview(false); }}><Check size={14} />적용</button></> : <button type="button" aria-label="공급자 수정" onClick={() => { setIssuerDraft({ ...issuer }); setIssuerEditing(true); setReview(false); }}><Pencil size={14} />수정</button>}</div>} />{issuerEditing && <p className="tax-issuer-edit-note">수정한 공급자 정보는 이 세금계산서에만 적용됩니다. 수정 후 ‘적용’을 눌러주세요.</p>}<div className="tax-parties"><PartyCard title="공급자" tone="supplier" value={issuerEditing ? issuerDraft : issuer} onChange={setIssuerDraft} locked={!editable || !issuerEditing} /><PartyCard issues={issues} title="공급받는자" tone="customer" value={document.customer} onChange={customer => update({ ...document, customer })} locked={!editable} /></div></section>
       <section className="tax-section tax-items">
         <SectionHead title="품목" action={editable && <div className="tax-actions"><button type="button" onClick={() => { setProductPicker(true); setPickedProducts([]); }}><Search size={16} />제품 선택</button><button type="button" disabled={document.items.length >= 99} onClick={() => update({ ...document, items: [...document.items, emptyItem(document.writeDate)] })}><Plus size={16} />품목 추가</button></div>} />
-        <p className="tax-item-note">※ 공급일자는 작성일자와 동일한 월({document.writeDate.slice(0, 7)})의 날짜만 선택할 수 있습니다.</p>
-        <div className="tax-items-scroll"><AccountingRecordTable largeTextCardsUntil={1639} primary={[1,2,4,5]}><thead><tr>{["순번", "공급일자", "품목명", "규격", "수량", "세금 포함 단가", "공급가액", "세액", "비고", ""].map((h, i) => <th key={i}>{h}{["공급일자", "품목명", "수량", "세금 포함 단가"].includes(h) && <RequiredMark />}</th>)}</tr></thead><tbody>{document.items.map((item, i) => {
+        <p className="tax-item-note">품목마다 입력할 금액을 선택하세요. 공급가액은 수량 전체의 세전 금액입니다.<br/>※ 공급일자는 작성일자와 동일한 월({document.writeDate.slice(0, 7)})의 날짜만 선택할 수 있습니다.</p>
+        <div className="tax-items-scroll"><AccountingRecordTable largeTextCardsUntil={1639} primary={[1,2,4,5,6,7]}><thead><tr>{["순번", "공급일자", "품목명", "규격", "수량", "세금 포함 단가", "공급가액", "세액", "비고", ""].map((h, i) => <th key={i}>{h}{["공급일자", "품목명", "수량"].includes(h) && <RequiredMark />}</th>)}</tr></thead><tbody>{document.items.map((item, i) => {
           const amount = amounts[i];
-          return <tr key={i}><td className="tax-line-number">{i + 1}</td><td><input aria-label={`${i + 1}번 공급일자`} type="date" required min={monthStart} max={monthEnd} value={item.date} onChange={e => setItem(i, "date", e.target.value)} /></td><td><input aria-label={`${i + 1}번 품목명`} required maxLength={100} value={item.name} onChange={e => setItem(i, "name", e.target.value)} placeholder="품목명" /></td><td><input aria-label={`${i + 1}번 규격`} maxLength={100} value={item.specification} onChange={e => setItem(i, "specification", e.target.value)} placeholder="EA" /></td><td><input aria-label={`${i + 1}번 수량`} type="number" min={Number(item.quantity) % 1 || 1} step="1" onKeyDown={e => { if (["-", "+", "e", "E"].includes(e.key)) e.preventDefault(); }} required value={item.quantity} onChange={e => { if (/^\d*(?:\.\d{0,4})?$/.test(e.target.value)) setItem(i, "quantity", e.target.value); }} /></td><td><input aria-label={`${i + 1}번 세금 포함 단가`} type="text" inputMode="numeric" required value={grossPriceText(item, document.taxType).replace(/\B(?=(\d{3})+(?!\d))/g, ",")} onKeyDown={e => { if (e.key === ",") e.preventDefault(); }} onPaste={e => { if (!/^\d+$/.test(e.clipboardData.getData("text"))) e.preventDefault(); }} onChange={e => {
-            const digits = e.target.value.replaceAll(",", "");
-            if (/^\d{0,14}$/.test(digits)) setItem(i, "grossUnitPrice", digits);
-          }} placeholder="0" /></td><td className="number">{invoiceMoney(amount.supply)}</td><td className="number">{invoiceMoney(amount.tax)}</td><td><input aria-label={`${i + 1}번 비고`} maxLength={100} value={item.note} onChange={e => setItem(i, "note", e.target.value)} placeholder="비고" /></td><td>{editable && document.items.length > 1 && <button className="tax-remove" type="button" aria-label={`${i + 1}번 품목 삭제`} onClick={() => update({ ...document, items: document.items.filter((_, j) => j !== i) })}><Trash2 size={16} /></button>}</td></tr>;
+          const direct = item.supplyAmount != null;
+          const gross = grossPriceText(item,document.taxType);
+          const supply = String(item.supplyAmount ?? (gross ? amount.supply : ""));
+          function changePrice(bySupply:boolean,value:string) {
+            const next={...item,unitPrice:"",grossUnitPrice:bySupply?null:value,supplyAmount:bySupply?value:null};
+            update({...document,items:document.items.map((row,j)=>i===j?next:row)});
+          }
+          function priceCell(bySupply:boolean){
+            const selected=bySupply===direct;
+            const title=bySupply?"공급가액":"세금 포함 단가";
+            const value=bySupply?supply:gross;
+            const label=(i+1)+"번 "+title;
+            const converted=lineAmounts({...item,supplyAmount:bySupply?value:null,grossUnitPrice:bySupply?null:value},document.taxType);
+            const difference=converted.supply+converted.tax-amount.supply-amount.tax;
+            return <div className="tax-price-choice">
+              <button type="button" aria-label={label+" 입력 선택"} aria-pressed={selected}
+                onClick={()=>{if(!selected)changePrice(bySupply,value);}}>{selected?"●":"○"} {title}</button>
+              {selected?<input aria-label={label} inputMode="numeric" required value={value.replace(/\B(?=(\d{3})+(?!\d))/g,",")}
+                onChange={e=>{const digits=e.target.value.replaceAll(",","");if(/^\d{0,14}$/.test(digits))changePrice(bySupply,digits);}} placeholder="0"/>:
+                <span>{value?invoiceMoney(value):"—"}</span>}
+              {!selected && difference!==BigInt(0) && <small>전환 시 합계 {difference>0?"+":""}{invoiceMoney(difference)}</small>}
+            </div>;
+          }
+          return <tr key={i}><td className="tax-line-number">{i + 1}</td><td><input aria-label={`${i + 1}번 공급일자`} type="date" required min={monthStart} max={monthEnd} value={item.date} onChange={e => setItem(i, "date", e.target.value)} /></td><td><input aria-label={`${i + 1}번 품목명`} required maxLength={100} value={item.name} onChange={e => setItem(i, "name", e.target.value)} placeholder="품목명" /></td><td><input aria-label={`${i + 1}번 규격`} maxLength={100} value={item.specification} onChange={e => setItem(i, "specification", e.target.value)} placeholder="EA" /></td><td><input aria-label={`${i + 1}번 수량`} type="number" min={Number(item.quantity) % 1 || 1} step="1" onKeyDown={e => { if (["-", "+", "e", "E"].includes(e.key)) e.preventDefault(); }} required value={item.quantity} onChange={e => { if (/^\d*(?:\.\d{0,4})?$/.test(e.target.value)) setItem(i, "quantity", e.target.value); }} /></td><td>{priceCell(false)}</td><td>{priceCell(true)}</td><td className="number">{invoiceMoney(amount.tax)}</td><td><input aria-label={`${i + 1}번 비고`} maxLength={100} value={item.note} onChange={e => setItem(i, "note", e.target.value)} placeholder="비고" /></td><td>{editable && document.items.length > 1 && <button className="tax-remove" type="button" aria-label={`${i + 1}번 품목 삭제`} onClick={() => update({ ...document, items: document.items.filter((_, j) => j !== i) })}><Trash2 size={16} /></button>}</td></tr>;
         })}</tbody><tfoot><tr><td colSpan={6} className="number">합계</td><td className="number">{invoiceMoney(totals.supply)}</td><td className="number">{invoiceMoney(totals.tax)}</td><td colSpan={2} className="number tax-total">총액 {invoiceMoney(totals.total)}</td></tr></tfoot></AccountingRecordTable></div>
       </section>
     </fieldset>

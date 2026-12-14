@@ -241,3 +241,11 @@ html.large-text .office-frame .tax-workspace :is(.invoice-required-info,.rc-manu
 .rc-compare section button {margin-top:auto;min-height:44px}
 .rc-body input[aria-invalid=true] {outline:1px solid #cf802f}
 .rc-body input[readonly] {background:var(--line)}
+.tax-price-choice {display:grid;gap:5px;min-width:0;text-align:right;overflow-wrap:anywhere}
+.tax-workspace .tax-price-choice button {width:100%;min-height:34px;height:auto;padding:5px;white-space:normal;font-size:inherit;line-height:1.4}
+.tax-workspace .tax-price-choice button[aria-pressed=true] {background:#e8f1ff;color:#174f98;border:1px solid #729cd4}
+html[data-theme=dark] .tax-workspace .tax-price-choice button[aria-pressed=true] {background:#19385c;color:#cce5ff;border-color:#719dd7}
+.tax-workspace .tax-items .tax-price-choice input {text-align:right;border:1px solid var(--tax-border);background:var(--panel)}
+.tax-price-choice span {padding:4px 8px;font-variant-numeric:tabular-nums}
+.tax-price-choice small {white-space:normal;line-height:1.4}
+@media(pointer:coarse){.tax-workspace .tax-price-choice button {min-height:44px}}

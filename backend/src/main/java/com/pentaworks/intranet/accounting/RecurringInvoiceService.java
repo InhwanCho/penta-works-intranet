@@ -47,7 +47,7 @@ public class RecurringInvoiceService {
     static TaxInvoiceDocument materialize(TaxInvoiceDocument template, LocalDate date) {
         var items = template.items().stream().map(i -> new TaxInvoiceDocument.Item(
             date,render(i.name(),date),render(i.specification(),date),i.quantity(),i.unitPrice(),
-            render(i.note(),date),i.grossUnitPrice())).toList();
+            render(i.note(),date),i.grossUnitPrice(),i.supplyAmount())).toList();
         return new TaxInvoiceDocument(date,template.taxType(),template.purposeType(),template.customer(),
             render(template.remark(),date),items);
     }
@@ -101,11 +101,11 @@ public class RecurringInvoiceService {
         var items = new ArrayList<TaxInvoiceDocument.Item>();
         for (int n=0;n<doc.items().size();n++) {
             var item = doc.items().get(n);
-            boolean missing = item.quantity()==null || item.unitPrice()==null && item.grossUnitPrice()==null;
+            boolean missing = item.quantity()==null || item.unitPrice()==null && item.grossUnitPrice()==null && item.supplyAmount()==null;
             if (missing && doc.items().size()!=1) throw new IllegalArgumentException("여러 품목의 수량·단가가 누락된 내역입니다.");
             items.add(new TaxInvoiceDocument.Item(doc.writeDate(),pick.names().get(n),item.specification(),
                 missing ? BigDecimal.ONE : item.quantity(),missing ? (BigDecimal)source.get("supply_amount") : item.unitPrice(),
-                item.note(),missing ? null : item.grossUnitPrice()));
+                item.note(),missing ? null : item.grossUnitPrice(),missing ? null : item.supplyAmount()));
         }
         var template = new TaxInvoiceDocument(doc.writeDate(),doc.taxType(),doc.purposeType(),customer,pick.remark(),items);
         var totals = materialize(template,doc.writeDate()).validate(true);

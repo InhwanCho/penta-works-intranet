@@ -1,5 +1,5 @@
 export type Party = { corpNum: string; corpName: string; ceoName: string; addr: string; bizType: string; bizClass: string; contactName: string; email: string; tel: string; hp: string; taxRegId: string };
-export type InvoiceItem = { date: string; name: string; specification: string; quantity: string; unitPrice: string; grossUnitPrice?: string | null; note: string };
+export type InvoiceItem = { date: string; name: string; specification: string; quantity: string; unitPrice: string; grossUnitPrice?: string | null; supplyAmount?: string | null; note: string };
 export type InvoiceDocument = { writeDate: string; taxType: number; purposeType: number; customer: Party; remark: string; items: InvoiceItem[] };
 export type InvoiceReceipt = {
   id: number;
@@ -62,7 +62,7 @@ export function lineAmounts(item: InvoiceItem, taxType: number) {
     const supply = taxType === 1 ? (gross * BigInt(10) + BigInt(5)) / BigInt(11) : gross;
     return { supply, tax: gross - supply };
   }
-  const supply = scaled(item.quantity) * scaled(item.unitPrice) / BigInt(100000000);
+  const supply = item.supplyAmount != null ? scaled(item.supplyAmount) / BigInt(10000) : scaled(item.quantity) * scaled(item.unitPrice) / BigInt(100000000);
   return { supply, tax: taxType === 1 ? supply / BigInt(10) : BigInt(0) };
 }
 export function invoiceTotals(doc: InvoiceDocument) {
@@ -75,6 +75,11 @@ export const invoiceMoney = (n: bigint | string | number) => `${BigInt(n).toLoca
 
 export function grossPriceText(item: InvoiceItem, taxType: number) {
   if (item.grossUnitPrice != null) return String(item.grossUnitPrice);
+  if(item.supplyAmount!=null){
+    const {supply,tax}=lineAmounts(item,taxType);
+    const q=scaled(item.quantity);
+    return q && item.supplyAmount!=="" ? String(((supply+tax)*BigInt(10000)+q/BigInt(2))/q) : "";
+  }
   const amount = lineAmounts({ ...item, quantity: "1" }, taxType);
   return String(amount.supply + amount.tax);
 }
@@ -84,7 +89,7 @@ export function netUnitPriceText(item: InvoiceItem, supply: bigint) {
   const quantity = scaled(item.quantity);
   if (quantity <= BigInt(0)) return "—";
   const scale = BigInt(10000);
-  const price = item.grossUnitPrice == null ? scaled(item.unitPrice)
+  const price = item.grossUnitPrice == null && item.supplyAmount == null ? scaled(item.unitPrice)
     : (supply * scale * scale + quantity / BigInt(2)) / quantity;
   const fraction = String(price % scale).padStart(4, "0").replace(/0+$/, "");
   return (price / scale).toLocaleString("ko-KR") + (fraction ? "." + fraction : "");

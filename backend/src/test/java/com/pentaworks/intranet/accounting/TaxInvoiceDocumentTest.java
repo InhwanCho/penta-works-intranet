@@ -9,6 +9,14 @@ import static org.junit.jupiter.api.Assertions.*;
 class TaxInvoiceDocumentTest {
     static TaxInvoiceDocument.Party party(){return new TaxInvoiceDocument.Party("675-87-00483","주식회사 펜타웍스","대표자","인천광역시 남동구 호구포로74번길 78","제조업","전기장비","담당자","test@example.com","032-000-0000","");}
     static TaxInvoiceDocument doc(int type,String quantity,String price){return new TaxInvoiceDocument(LocalDate.of(2026,1,20),type,2,new TaxInvoiceDocument.Party("1234567891","테스트 거래처","대표자","서울특별시 테스트로 100","서비스업","서비스","담당자","test@example.com","",""),"",List.of(new TaxInvoiceDocument.Item(LocalDate.of(2026,1,19),"유지보수","EA",new BigDecimal(quantity),new BigDecimal(price),"")));}
+    @Test void explicitSupplyKeepsWonRemainder(){
+        var d=doc(1,"3","1");
+        var line=new TaxInvoiceDocument.Item(d.writeDate(),"테스트","EA",new BigDecimal("3"),null,"",null,new BigDecimal("100000"));
+        var totals=new TaxInvoiceDocument(d.writeDate(),1,2,d.customer(),"",List.of(line)).validate(true);
+        assertEquals(new BigDecimal("110000"),totals.total());
+        assertEquals(new BigDecimal("33333.3333"),line.netUnitPrice(1));
+        assertEquals(BigDecimal.ZERO,line.tax(3));
+    }
     @Test void sixCorrectionReasonsHaveExpectedDatesCountsAndSignedSupply() {
         var original=doc(1,"2","100");
         var event=original.writeDate().plusDays(7);

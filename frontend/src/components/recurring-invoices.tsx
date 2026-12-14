@@ -28,7 +28,7 @@ function render(value:string,month:string){
     .replaceAll("{월초}",bounds.from).replaceAll("{월말}",bounds.to);
 }
 function itemDetails(p:Selection){
-  return p.source.document.items.map((i,n)=><span key={n}>{i.quantity==null || (i.unitPrice==null && i.grossUnitPrice==null) ?
+  return p.source.document.items.map((i,n)=><span key={n}>{i.supplyAmount!=null ? "수량 "+i.quantity+" · 공급가액 "+invoiceMoney(i.supplyAmount) : i.quantity==null || (i.unitPrice==null && i.grossUnitPrice==null) ?
           p.names.length===1?"수량·단가 누락으로 수량 1, 단가 "+invoiceMoney(p.source.supply_amount)+" 적용":"수량·단가 누락으로 개별 발급 필요":
           "수량 "+i.quantity+" × "+(i.grossUnitPrice??i.unitPrice)+"원"+(i.grossUnitPrice!=null?" (세금 포함)":"")} {i.specification} {i.note}</span>);
 }
