@@ -5,9 +5,12 @@ import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import { Bold, Code2, Heading1, Heading2, Heading3, Heading4, ImagePlus, Italic, Link2, List, ListOrdered, Pilcrow, Quote, Redo2, Undo2 } from "lucide-react";
 import { ChangeEvent, useEffect, useRef } from "react";
+import { acceptsFile } from "./file-picker";
 import { documentHtml } from "@/lib/document-html";
 import { upload } from "@/lib/api";
 import { ResizableImage } from "@/components/resizable-image";
+
+const imageTypes = "image/jpeg,image/png,image/gif,image/webp";
 
 export default function RichTextEditor({ value = "", onChange, onUploaded }: { value?: string; onChange: (value: string) => void; onUploaded?: (id: number) => void }) {
   const fileInput = useRef<HTMLInputElement>(null);
@@ -20,9 +23,13 @@ export default function RichTextEditor({ value = "", onChange, onUploaded }: { v
       attributes: { class: "notion-content", "aria-label": "문서 내용" },
       handleDrop(view, event, _slice, moved) {
         if (moved) return false;
-        const files = Array.from(event.dataTransfer?.files ?? []).filter((file) => file.type.startsWith("image/"));
+        const files = Array.from(event.dataTransfer?.files ?? []);
         if (!files.length) return false;
         event.preventDefault();
+        if (files.some(file => !acceptsFile(file, imageTypes))) {
+          window.alert("JPG, PNG, GIF, WebP 이미지만 첨부할 수 있습니다.");
+          return true;
+        }
         const position = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? view.state.selection.from;
         void (async () => {
           const images = [];
@@ -64,9 +71,15 @@ export default function RichTextEditor({ value = "", onChange, onUploaded }: { v
   async function addImage(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
-    const result = await upload(file); onUploaded?.(result.id);
-    editor?.chain().focus().setImage({ src: result.url, alt: result.name }).run();
     event.target.value = "";
+    if (!acceptsFile(file, imageTypes)) return window.alert("JPG, PNG, GIF, WebP 이미지만 첨부할 수 있습니다.");
+    try {
+      const result = await upload(file);
+      onUploaded?.(result.id);
+      editor?.chain().focus().setImage({ src: result.url, alt: result.name }).run();
+    } catch (reason) {
+      window.alert(reason instanceof Error ? reason.message : "이미지를 업로드하지 못했습니다.");
+    }
   }
   function addLink() {
     if (!editor) return;
@@ -95,6 +108,6 @@ export default function RichTextEditor({ value = "", onChange, onUploaded }: { v
     <span></span>
     {tool("실행 취소", false, () => editor.chain().focus().undo().run(), <Undo2 />)}
     {tool("다시 실행", false, () => editor.chain().focus().redo().run(), <Redo2 />)}
-    <input ref={fileInput} className="sr-only" type="file" accept="image/jpeg,image/png,image/gif,image/webp" onChange={(event) => void addImage(event)} />
+    <input ref={fileInput} hidden type="file" accept={imageTypes} aria-label="본문 이미지" onChange={(event) => void addImage(event)} />
   </div><EditorContent editor={editor} /></div>;
 }

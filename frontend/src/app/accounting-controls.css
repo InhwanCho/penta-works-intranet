@@ -19,15 +19,15 @@ html[data-theme=dark] .office-frame[data-accounting] {
 
 @media screen {
   .office-frame[data-accounting] :is(.accounting-office,.sidebar,.office-tabs,.accounting-mobile-navigation)
-  :is(button,a,summary,.accounting-mobile-navigation select,.finance-file-picker,.repeat-choice,.repeat-all,.excel-filter-values label) {
+  :is(button,a,summary,.accounting-mobile-navigation select,.repeat-choice,.repeat-all,.excel-filter-values label) {
     transition:none;
   }
   /* Labels inside calendar tiles, filter buttons and invoice rows use their
      own muted colors. Keep them readable even on the darker pressed surface. */
-  html[data-theme=light] .office-frame[data-accounting] .accounting-office :is(button,a,summary,.repeat-choice,.finance-file-picker) {
+  html[data-theme=light] .office-frame[data-accounting] .accounting-office :is(button,a,summary,.repeat-choice) {
     --accent:#28548e; --muted:#435369; --tax-muted:var(--muted);
   }
-  html[data-theme=dark] .office-frame[data-accounting] .accounting-office :is(button,a,summary,.repeat-choice,.finance-file-picker) {
+  html[data-theme=dark] .office-frame[data-accounting] .accounting-office :is(button,a,summary,.repeat-choice) {
     --muted:#c8d5e7; --tax-muted:var(--muted);
   }
   html[data-theme=light] .office-frame[data-accounting] .sidebar :is(.nav-bottom,.profile) button { color:#435369; }
@@ -93,13 +93,13 @@ html[data-theme=dark] .office-frame[data-accounting] {
 
   /* Override older per-page !important colors without changing button geometry. */
   html[data-theme] .office-frame[data-accounting] :is(.accounting-office,.sidebar,.office-tabs,.accounting-mobile-navigation)
-  :is(button,a[href],summary,.accounting-mobile-navigation select,.finance-file-picker,.repeat-choice,.repeat-all,.excel-filter-values label):not(:disabled,[aria-disabled=true],:has(:disabled)):hover {
+  :is(button,a[href],summary,.accounting-mobile-navigation select,.repeat-choice,.repeat-all,.excel-filter-values label):not(:disabled,[aria-disabled=true],:has(:disabled)):hover {
     background-color:var(--control-hover,var(--acct-hover))!important;
     color:var(--control-text,var(--acct-text))!important;
     border-color:var(--control-border,var(--line))!important;
   }
   html[data-theme] .office-frame[data-accounting] :is(.accounting-office,.sidebar,.office-tabs,.accounting-mobile-navigation)
-  :is(button,a[href],summary,.accounting-mobile-navigation select,.finance-file-picker,.repeat-choice,.repeat-all,.excel-filter-values label):not(:disabled,[aria-disabled=true],:has(:disabled)):is(:active,[data-touch-pressed]) {
+  :is(button,a[href],summary,.accounting-mobile-navigation select,.repeat-choice,.repeat-all,.excel-filter-values label):not(:disabled,[aria-disabled=true],:has(:disabled)):is(:active,[data-touch-pressed]) {
     background-color:var(--control-down,var(--acct-down))!important;
     color:var(--control-text,var(--acct-text))!important;
     border-color:var(--control-border,var(--line))!important;

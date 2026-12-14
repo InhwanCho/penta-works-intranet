@@ -1,6 +1,7 @@
 "use client";
+import { FilePicker, photoPdf } from "@/components/file-picker";
 
-import { useId, useState, type ChangeEvent, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { useApiQuery } from "@/lib/use-api-query";
@@ -42,9 +43,7 @@ export default function WorkshopRepairForm({ record }: { record?: WorkshopRepair
     if (patch.status === "TEST_FAILED") setStatus(patch.status);
   }
 
-  async function attachFile(event: ChangeEvent<HTMLInputElement>) {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
+  async function attachFile([file]: File[]) {
     if (!file || busy) return;
     setBusy("upload");
     setError("");
@@ -54,7 +53,6 @@ export default function WorkshopRepairForm({ record }: { record?: WorkshopRepair
     } catch (error) {
       setError(error instanceof Error ? error.message : "업로드 실패");
     } finally {
-      input.value = "";
       setBusy(null);
     }
   }
@@ -125,7 +123,7 @@ export default function WorkshopRepairForm({ record }: { record?: WorkshopRepair
         ))}
       </section>
 
-      <label>사진·PDF 첨부<input type="file" className="workshop-file-input" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf" onChange={attachFile} /></label>
+      <FilePicker title="사진·PDF 첨부" accept={photoPdf} names={attachments.map(file => file.name)} disabled={Boolean(busy)} onFiles={attachFile} />
       {attachments.length > 0 && <ul className="workshop-form-attachments">{attachments.map(file => <li key={file.id}>{file.name}</li>)}</ul>}
     </fieldset>
     {busy === "upload" && <p role="status">첨부파일을 업로드하는 중…</p>}

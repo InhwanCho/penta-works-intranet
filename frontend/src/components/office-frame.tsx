@@ -20,7 +20,7 @@ import { OfficeTabPath } from "./office-tab-context";
 function showAccountingPress(event: PointerEvent<HTMLDivElement>) {
   if (!event.isPrimary || event.pointerType === "mouse") return;
   const control = (event.target as Element).closest<HTMLElement>(
-    'button, a[href], summary, .accounting-mobile-navigation select, .finance-file-picker, .repeat-choice, .repeat-all, .excel-filter-values label',
+    'button, a[href], summary, .accounting-mobile-navigation select, .file-controls label, .repeat-choice, .repeat-all, .excel-filter-values label',
   );
   if (!control?.closest('.accounting-office, .sidebar, .office-tabs, .accounting-mobile-navigation')) return;
   if (control.matches(':disabled, [aria-disabled="true"]') || control.querySelector(":disabled")) return;

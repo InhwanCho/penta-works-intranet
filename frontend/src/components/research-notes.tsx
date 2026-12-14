@@ -1,4 +1,5 @@
 "use client";
+import { FilePicker, photoPdf } from "@/components/file-picker";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -126,8 +127,8 @@ function NoteForm({me,initial,latest,projects,project,repairId,close,saved,refre
     setConflicts(conflicts.filter(k=>k!==key));
     input.focus();
   }
-  function add(selection:FileList|null){
-    const next=Array.from(selection??[]);
+  function add(next:File[]){
+    if(next.some(file=>file.size>50*1024*1024)){setError("파일당 50MB까지 첨부할 수 있습니다.");return}
     if(next.length+files.length+(base?.files.length??0)>20){setError("자료는 총 20개까지 첨부할 수 있습니다.");return}
     for(const f of next) if(f.type.startsWith("image/"))previews.current.set(f,URL.createObjectURL(f));
     setFiles([...files,...next]);setError("");
@@ -192,8 +193,9 @@ function NoteForm({me,initial,latest,projects,project,repairId,close,saved,refre
         <label className="rn-wide">연구 결과와 관찰<textarea name="result" defaultValue={initial?.result} rows={3} placeholder="어떤 결과가 나왔나요? 측정값과 실패한 내용도 남겨 주세요." maxLength={12000} required/></label>
         <label className="rn-wide">다음 연구 계획 (선택)<textarea name="nextStep" defaultValue={initial?.nextStep??""} rows={2} maxLength={12000}/></label>
         {base && <div className="rn-wide"><Attachments note={base}/></div>}
-        <label className="rn-wide">사진·자료 추가<input type="file" onChange={e=>{add(e.target.files);e.target.value=""}} multiple accept="image/jpeg,image/png,image/gif,image/webp,application/pdf"/>
-          <small>이미지 또는 PDF · 파일당 50MB까지, 총 20개</small></label>
+        <FilePicker className="rn-wide" title="사진·자료 추가" accept={photoPdf} names={files.map(file=>file.name)} multiple disabled={busy} onFiles={add}>
+          이미지 또는 PDF · 파일당 50MB까지, 총 20개
+        </FilePicker>
         {!!files.length && <div className="rn-wide">
           <ResearchPhotos photos={files.filter(f=>previews.current.has(f)).map(f=>({name:f.name,src:previews.current.get(f)!}))}/>
           {files.map((file,i)=><p key={i}>{file.name} <button type="button" onClick={()=>remove(file)}>첨부 취소</button></p>)}

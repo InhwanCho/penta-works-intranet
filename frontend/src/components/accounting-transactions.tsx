@@ -1,4 +1,5 @@
 "use client";
+import { FilePicker } from "@/components/file-picker";
 import { AccountingRecordTable } from "./accounting-record-table";
 import { CashPlanDetail } from "./cash-plan-detail";
 import type { CashPlan } from "@/lib/cash-planning";
@@ -267,12 +268,8 @@ function CardUpload({ enabled }: { enabled: boolean }) {
         <label>카드사<select disabled={busy} value={issuer} onChange={e => { setIssuer(e.target.value); reset(); setFiles([]); }}>
           <option value="BC">BC카드</option><option value="HANA">하나카드</option>
         </select></label>
-        <label className="finance-file-picker"><FileSpreadsheet /><strong>{files.length ? files.every(file => /\.pdf$/i.test(file.name)) ? "BC 명세서 PDF 추가 선택" : files[0].name : "카드내역 파일 선택"}</strong>
-          <span>BC 명세서 PDF는 함께 또는 하나씩 추가 선택 · 하나카드 보안메일 HTML · 엑셀 · 파일당 5MB</span>
-          <input aria-label="카드내역 파일" type="file" accept=".pdf,.html,.htm,.xls,.xlsx" multiple disabled={busy} onChange={e => {
-            const selected = Array.from(e.target.files ?? []);
-            e.target.value = "";
-            if (!selected.length) return;
+        <FilePicker title="카드내역 파일" accept=".pdf,.html,.htm,.xls,.xlsx" multiple disabled={busy}
+          names={files.map(file => file.name)} onFiles={selected => {
             const pdfBatch = selected.every(file => /\.pdf$/i.test(file.name));
             if (!pdfBatch && selected.length > 1) {
               setError("BC 명세서 PDF만 여러 개 선택할 수 있습니다.");
@@ -287,8 +284,9 @@ function CardUpload({ enabled }: { enabled: boolean }) {
             if (/\.html?$/i.test(selected[0].name)) setIssuer("HANA");
             setFiles(next);
             reset();
-          }} />
-        </label>
+          }}>
+          BC 명세서 PDF는 함께 또는 하나씩 추가 선택 · 하나카드 보안메일 HTML · 엑셀 · 파일당 5MB
+        </FilePicker>
       </div>
       {files.length > 0 && files.every(file => /\.pdf$/i.test(file.name)) && <section aria-label="선택한 명세서">
         <strong>선택한 명세서 {files.length}개</strong>

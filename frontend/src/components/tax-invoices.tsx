@@ -1,4 +1,5 @@
 "use client";
+import { FilePicker } from "@/components/file-picker";
 import { AccountingRecordTable } from "./accounting-record-table";
 import { OfficeToast, useOfficeToast } from "./office-toast";
 import { RecurringInvoices } from "./recurring-invoices";
@@ -454,7 +455,7 @@ function HistoricalSalesImport({ close, saved }: { close: () => void; saved: (re
     <button type="button" className="tax-primary" disabled={!file || busy} onClick={() => void save()}>{busy ? "등록 중…" : "기존 매출 등록"}</button>
   }>
     <p>홈택스 매출 XLS에서 인터넷발급 내역을 가져옵니다. 승인번호가 같은 건은 건너뜁니다.</p>
-    <label>홈택스 매출 XLS<input type="file" accept=".xls" disabled={busy} onChange={event => setFile(event.target.files?.[0])} /></label>
+    <FilePicker title="홈택스 매출 XLS" accept=".xls" disabled={busy} names={file ? [file.name] : []} onFiles={([selected]) => setFile(selected)} />
     <label className="cash-check"><input type="checkbox" disabled={busy} checked={linkPlans} onChange={event => setLinkPlans(event.target.checked)} />거래처·월·금액이 일치하는 입금 계획 연결</label>
     {error && <p role="alert" className="error">{error}</p>}
   </Modal>;
