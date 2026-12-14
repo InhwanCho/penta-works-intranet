@@ -510,8 +510,6 @@ const CashCalendar = memo(function CashCalendar({ showSummary, accounts, start, 
               })}
               {(!compact || quiet) && balanceTotal(date, compact)}
             </button>
-            {quiet && !summary?.shortage && <button type="button" className="calendar-add" aria-label={date+" 계획 등록"}
-              title="계획 등록" onClick={()=>onCreate(date)}>＋<span> 계획 등록</span></button>}
           </div>;
         })}
       </div>

@@ -122,7 +122,6 @@ html[data-theme] .office-frame .accounting-office[data-dashboard] .cash-date-cel
 .calendar-flow { display:grid; gap:2px; min-width:0; }
 .calendar-flow :is(.flow-in,.flow-out) > span { display:inline-block; max-width:100%; }
 @container (max-width:155px) {
-  .calendar-add span { display:none; }
   html.large-text .cash-date .cash-calendar-balance strong,
   html.large-text .cash-date .calendar-balance-total strong { font-size:clamp(14px,11cqi,17px); }
 }
@@ -136,14 +135,6 @@ html[data-theme] .office-frame .accounting-office[data-dashboard] .cash-date-cel
 .calendar-plan-count { font-weight:500; text-align:right; color:var(--muted); font-size:12px; }
 html.large-text :is(.calendar-balance-total,.calendar-plan-count) { font-size:16px; }
 .mobile-cash-calendar .calendar-balance-total { margin-block:6px 12px; font-size:inherit; }
-html[data-theme] .office-frame .accounting-office .cash-date-cell > .calendar-add {
-  position:absolute; top:4px; right:5px; min-width:26px; min-height:26px; padding:2px 5px;
-  font-size:12px; opacity:0; pointer-events:none; color:var(--accent); background:var(--panel);
-}
-html.large-text[data-theme] .office-frame .accounting-office .cash-date-cell > .calendar-add { font-size:15px; }
-html[data-theme] .office-frame .accounting-office .cash-date-cell:is(:hover,:focus-within) > .calendar-add {
-  opacity:1; pointer-events:auto;
-}
 .office-frame .accounting-office .cash-date-cell > .cash-date.outside { opacity:1; }
 html[data-theme] .office-frame .accounting-office :is(.cash-date-cell,.mobile-date-picker) > button:is(.outside,[data-outside=true]):not([aria-pressed=true]) {
   background:var(--outside-bg); color:var(--outside-ink);
