@@ -49,8 +49,8 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
   const [notice, setNotice] = useState("");
   const plansOnly = view === "plans" || view === "bills";
   const calendarView = view === "overview" || view === "calendar";
-  const { dark, largeText } = usePreferences();
-  const simpleDashboard = view === "overview" && dark && largeText;
+  const { largeText } = usePreferences();
+  const simpleDashboard = view === "overview" && largeText;
   const bounds = monthBounds(month);
   const gridStart = shiftDate(bounds.from, -(new Date(`${bounds.from}T12:00:00Z`).getUTCDay() + 6) % 7);
   const gridEnd = shiftDate(gridStart, 41);
@@ -268,12 +268,23 @@ function fitCalendarAmount(cell: HTMLSpanElement | null) {
   const options = Array.from(cell.children);
   const observer = new ResizeObserver(() => {
     const width = cell.getBoundingClientRect().width;
-    const visible = options.find(option => option.getBoundingClientRect().width <= width);
+    const visible = options.find(option => option.getBoundingClientRect().width <= width) ?? options.at(-1);
     for (const option of options) option.toggleAttribute("data-visible", option === visible);
   });
   observer.observe(cell);
   for (const option of options) observer.observe(option);
   return () => observer.disconnect();
+}
+
+function AmountOptions({ value, sign = "" }: { value: number; sign?: string }) {
+  const man = Math.round(value / 10000);
+  const eok = Math.round(value / 1000000) / 100;
+  return <>
+    <span>{sign}{value.toLocaleString("ko-KR")}</span>
+    {value % 10000 === 0 && value !== 0 && <span>{sign}{(value / 10000).toLocaleString("ko-KR")}만</span>}
+    {Math.abs(value) >= 10000 && value % 10000 !== 0 && <span>약 {sign}{man.toLocaleString("ko-KR")}만</span>}
+    {Math.abs(value) >= 100000000 && <span>{value % 1000000 !== 0 && "약 "}{sign}{eok}억</span>}
+  </>;
 }
 
 function CalendarAmount({ value, outgoing = false }: { value: number; outgoing?: boolean }) {
@@ -282,23 +293,24 @@ function CalendarAmount({ value, outgoing = false }: { value: number; outgoing?:
   const label = outgoing ? "출금" : "입금";
   return <span key={value} ref={fitCalendarAmount} className="calendar-amount" data-flow={outgoing ? "out" : "in"}
     title={label + " " + money(value)}>
-    <span>{sign}{value.toLocaleString("ko-KR")}</span>
-    {value % 10000 === 0 && <span>{sign}{(value / 10000).toLocaleString("ko-KR")}만</span>}
+    <AmountOptions value={value} sign={sign} />
     <span>{sign} {label}</span>
   </span>;
 }
 
-function CalendarFlows({ summary: s }: { summary: DaySummary }) {
+function CalendarFlows({ summary: s, plans }: { summary: DaySummary; plans: number }) {
   const actual = s.income > 0 || s.expense > 0;
   const planned = s.plannedIn > 0 || s.plannedOut > 0 || s.unknown > 0;
   return <>
     {actual && s.shortage && <span className="calendar-period">실제</span>}
     <CalendarAmount value={s.income} />
     <CalendarAmount value={s.expense} outgoing />
-    {planned && (actual || s.shortage) && <span className="calendar-period">예정</span>}
-    <CalendarAmount value={s.plannedIn} />
-    <CalendarAmount value={s.plannedOut} outgoing />
-    {s.unknown > 0 && <span className="calendar-unknown">미정 {s.unknown}건</span>}
+    {planned && actual ? <span className="calendar-period">예정 {plans}건{s.unknown > 0 && <span>금액 미정 {s.unknown}건</span>}</span> : <>
+      {planned && s.shortage && <span className="calendar-period">예정</span>}
+      <CalendarAmount value={s.plannedIn} />
+      <CalendarAmount value={s.plannedOut} outgoing />
+      {s.unknown > 0 && <span className="calendar-unknown">미정 {s.unknown}건</span>}
+    </>}
   </>;
 }
 
@@ -398,8 +410,13 @@ const CashCalendar = memo(function CashCalendar({ showSummary, accounts, start, 
       const amount = dayBalance(bank, date, today);
       return sum == null || amount == null ? null : sum + amount;
     }, linked.length ? 0 : null);
+    if (simple) return <span key={total ?? "unknown"} className="calendar-amount calendar-rest" ref={fitCalendarAmount}
+      data-negative={total != null && total < 0 || undefined} title={money(total)}>
+      {total != null && <AmountOptions value={total} />}
+      <span>{total == null ? "미확인" : "잔액 보기"}</span>
+    </span>;
     return <span className="calendar-balance-total" data-negative={total != null && total < 0 || undefined}>
-      <span>{date > today ? (simple ? "예상 잔액" : "예상 합계") : simple ? "잔액" : "합계"}</span>
+      <span>{date > today ? "예상 합계" : "합계"}</span>
       <strong>{total == null ? "미확인" : mobile ? money(total) : total.toLocaleString("ko-KR")}</strong>
     </span>;
   }
@@ -476,10 +493,12 @@ const CashCalendar = memo(function CashCalendar({ showSummary, accounts, start, 
               aria-haspopup="dialog" disabled={!ready} onClick={() => onOpenDate(date)}>
               <span className="cash-day-number">
                 <time dateTime={date}>{date.slice(0, 7) !== month && `${Number(date.slice(5, 7))}/`}{Number(date.slice(8))}</time>
-                {summary && <CalendarDayLabel summary={summary} />}
+                {summary && (quiet && !summary.shortage
+                  ? <span className="calendar-period">{date > today ? "예상 잔액" : "잔액"}</span>
+                  : <CalendarDayLabel summary={summary} />)}
                 {hidden > 0 && <span className="calendar-plan-count">외 {hidden}개</span>}
               </span>
-              {summary && <CalendarFlows summary={summary} />}
+              {summary && <CalendarFlows summary={summary} plans={banks.reduce((n, bank) => n + (bank.pending.get(date)?.length ?? 0), 0)} />}
               {tracks.map(({ bank, pending, flows }) => {
                 const visible = dense && flows.length ? [flows.reduce((a, b) => b.amount > a.amount ? b : a)] : flows;
                 const balance = dayBalance(bank, date, today);

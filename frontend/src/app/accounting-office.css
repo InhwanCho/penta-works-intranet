@@ -1451,8 +1451,14 @@ html.large-text .office-frame .accounting-office .bank-source-field select { wid
   html:not(.large-text) .office-frame[data-accounting] .party-narrow col:nth-child(2) { width:7.5em; }
 }
 
-/* Large, dark dashboard: the month shows movements, the date dialog keeps bank detail. */
+/* Large text keeps the same summary layout in both themes. */
 @media screen {
+  html.large-text[data-theme=light] .office-frame [data-dashboard] {
+    --calendar-in:#126052;
+    --calendar-out:#994520;
+    --calendar-note:#52647a;
+    --calendar-alert:#af302a;
+  }
   html.large-text[data-theme=dark] .office-frame [data-dashboard] {
     --calendar-in:#8dd8c5;
     --calendar-out:#f1bd98;
@@ -1471,11 +1477,11 @@ html.large-text .office-frame .accounting-office .bank-source-field select { wid
   .cash-calendar[data-compact] .cash-weekdays span { padding-block:9px; }
   html[data-theme] .office-frame .accounting-office .cash-calendar[data-compact] .cash-date-cell > .cash-date {
     display:flex; flex-direction:column; align-items:stretch; justify-content:flex-start; grid-row:auto;
-    min-height:106px; padding:9px clamp(6px, .7vw, 14px); gap:3px; line-height:1.35;
+    min-height:108px; padding:10px clamp(7px, .8vw, 14px); gap:5px; line-height:1.4;
   }
   .cash-calendar[data-compact] .cash-day-number { padding-bottom:4px; }
   .office-frame .cash-calendar[data-compact] button[aria-current=date] .cash-day-number time {
-    color:#a8d4ff; text-underline-offset:4px;
+    color:var(--date-ring); text-underline-offset:4px;
   }
   .calendar-period, .calendar-shortage, .calendar-unknown {
     color:var(--calendar-note); font-size:16px; font-weight:500; text-align:right;
@@ -1486,6 +1492,9 @@ html.large-text .office-frame .accounting-office .bank-source-field select { wid
     font-size:16px; font-weight:550; font-variant-numeric:tabular-nums; white-space:nowrap;
   }
   .calendar-amount > span { grid-area:1/1; width:max-content; visibility:hidden; }
+  .calendar-period > span { display:block; }
+  .calendar-amount.calendar-rest { color:var(--calendar-note); font-weight:500; }
+  .calendar-amount.calendar-rest[data-negative] { color:var(--calendar-alert); }
   .calendar-amount > span[data-visible] { visibility:visible; }
   .cash-day-number ~ .calendar-period { border-top:1px solid var(--calendar-line); padding-top:3px; margin-top:2px; }
   html[data-theme=dark] :is(.day-bank-summary,.calendar-balance-total) { --calendar-alert:#ffafa7; }
