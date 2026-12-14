@@ -137,6 +137,10 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
     changeMonth(date.slice(0, 7));
     setSelected(date);
   }, [changeMonth]);
+  const createForDay = useCallback((date: string) => {
+    setSelected(date);
+    setEditor("new");
+  }, []);
   const openDate = useCallback((date: string) => {
     setSelected(date);
     setDetailDate(date);
@@ -158,7 +162,7 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
       </div>
 
       {(view === "calendar" || view === "overview") && <section className="cash-panel cash-calendar-panel">{view === "calendar" && <h2>자금 일정</h2>}<CashCalendar showSummary={view === "overview"} accounts={accounts} start={gridStart} month={month} selected={selected} setSelected={selectWeekDate}
-        onOpenDate={openDate} onMoveMonth={move} monthDirection={monthDirection} ready={ready} loading={data.isPending} mode={mode}
+        onCreate={createForDay} onOpenDate={openDate} onMoveMonth={move} monthDirection={monthDirection} ready={ready} loading={data.isPending} mode={mode}
         banks={banks} account={account} simpleDashboard={simpleDashboard} />
       </section>}
       {view === "overview" && ready && <>
@@ -182,7 +186,7 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
           <button aria-label="다음 날" disabled={detailDate >= gridEnd} onClick={() => openDate(shiftDate(detailDate,1))}><ChevronRight /></button>
           <button className="cash-create" onClick={() => setEditor("new")}><Plus />계획 등록</button>
         </div>
-        {simpleDashboard && ready && <DayBankSummary banks={banks} date={detailDate} today={today} />}
+        {view === "overview" && ready && <DayBankSummary banks={banks} date={detailDate} today={today} />}
         <h3>입출금 계획 · {detailPlans.length}건</h3>
         {data.isError ? <p role="alert">{data.error.message}</p> : data.isPending ? <AccountingLoader centered /> :
           detailPlans.length ? <div className="day-plan-scroll">
@@ -325,9 +329,9 @@ function DayBankSummary({ banks, date, today }: { banks: CalendarBank[]; date: s
   </div>;
 }
 
-const CashCalendar = memo(function CashCalendar({ showSummary, accounts, start, month, selected, setSelected, onOpenDate, onMoveMonth, monthDirection, ready, loading, mode, banks, account, simpleDashboard }: {
+const CashCalendar = memo(function CashCalendar({ showSummary, accounts, start, month, selected, setSelected, onCreate, onOpenDate, onMoveMonth, monthDirection, ready, loading, mode, banks, account, simpleDashboard }: {
   showSummary: boolean; accounts: CashAccount[]; start: string; month: string; selected: string; setSelected: (d: string) => void;
-  onOpenDate: (d: string) => void; onMoveMonth: (direction: number) => void; monthDirection: number;
+  onCreate: (d: string) => void; onOpenDate: (d: string) => void; onMoveMonth: (direction: number) => void; monthDirection: number;
   ready: boolean; loading: boolean; mode: "month" | "week";
   banks: CalendarBank[]; account: string; simpleDashboard: boolean;
 }) {
@@ -383,6 +387,22 @@ const CashCalendar = memo(function CashCalendar({ showSummary, accounts, start, 
   const focusDay = dates.includes(selected) ? selected : month+"-01";
   const canSummarize = simpleDashboard && !mobile;
   const compact = canSummarize && !expanded;
+  const linked = banks.filter(bank => bank.hasAccount);
+  function isQuiet(date: string) {
+    return !banks.some(bank => bank.pending.get(date)?.length ||
+      bank.actual.get(date)?.some(day => Number(day.income) || Number(day.expense) || Number(day.transfer)));
+  }
+  function balanceTotal(date: string, simple = false) {
+    if (!showSummary || !ready || (!simple && linked.length < 2)) return null;
+    const total = linked.reduce<number | null>((sum, bank) => {
+      const amount = dayBalance(bank, date, today);
+      return sum == null || amount == null ? null : sum + amount;
+    }, linked.length ? 0 : null);
+    return <span className="calendar-balance-total" data-negative={total != null && total < 0 || undefined}>
+      <span>{date > today ? (simple ? "예상 잔액" : "예상 합계") : simple ? "잔액" : "합계"}</span>
+      <strong>{total == null ? "미확인" : mobile ? money(total) : total.toLocaleString("ko-KR")}</strong>
+    </span>;
+  }
   return <>
     {(mode === "week" || canSummarize) && <div className="cash-calendar-legend">
       {compact && <span className="calendar-flow-key"><span>＋ 입금</span><span>− 출금</span> (원)</span>}
@@ -409,7 +429,11 @@ const CashCalendar = memo(function CashCalendar({ showSummary, accounts, start, 
         const balance = dayBalance(bank, focusDay, today);
         return <p key={bank.id}>{bank.label} {focusDay>today?"예상 잔액":"잔액"} <strong>{balance==null?"미확인":money(balance)}</strong></p>;
       })}
-      <button type="button" disabled={!ready} onClick={()=>onOpenDate(focusDay)}>날짜 상세</button>
+      {balanceTotal(focusDay)}
+      <div className="cash-actions">
+        <button type="button" disabled={!ready} onClick={()=>onOpenDate(focusDay)}>날짜 상세</button>
+        {showSummary && ready && isQuiet(focusDay) && <button type="button" aria-label={focusDay+" 계획 등록"} onClick={()=>onCreate(focusDay)}>＋ 계획 등록</button>}
+      </div>
     </article>
   </section> : <div className={`cash-calendar-scroll ${mode === "month" ? "cash-calendar-swipe" : ""}`} aria-busy={loading}>
     <div className="cash-calendar-drag"
@@ -429,43 +453,66 @@ const CashCalendar = memo(function CashCalendar({ showSummary, accounts, start, 
       <div className="cash-date-grid" data-single-bank={banks.length === 1 ? true : undefined}>
         {dates.map(date => {
           const summary = compact && ready ? calendarSummary(banks, date, today) : null;
-          return <button key={date} aria-label={`${date} 상세`} title={summary ? describeDay(summary) : undefined} aria-current={date === today ? "date" : undefined}
-            aria-pressed={selected === date} className={`${selected === date ? "selected" : ""} ${date.slice(0, 7) !== month ? "outside" : ""}`}
-            aria-haspopup="dialog" disabled={!ready} onClick={() => onOpenDate(date)}>
-            <span className="cash-day-number">
-              <time dateTime={date}>{date.slice(0, 7) !== month && `${Number(date.slice(5, 7))}/`}{Number(date.slice(8))}</time>
-              {summary && <CalendarDayLabel summary={summary} />}
-            </span>
-            {summary && <CalendarFlows summary={summary} />}
-            {ready && !compact && banks.map(bank => {
-              const pending = bank.pending.get(date) ?? [];
-              const { income, expense, plannedIn, plannedOut, cardOut } = cashTotals(bank.actual.get(date) ?? [], pending);
-              const balance = dayBalance(bank, date, today);
-              const unknownAmounts = pending.filter(hasPendingAmount).length;
-              const preview = (direction: "IN" | "OUT") => {
-                const items = pending.filter(p => p.direction === direction && (Number(p.remaining) > 0 || hasPendingAmount(p)));
-                if (!items.length) return null;
-                const largest = items.reduce((a,b) => Number(b.remaining) > Number(a.remaining) ? b : a);
-                return <span className="cash-calendar-plan-preview" title={items.map(p => p.title).join(", ")}>
-                  <span>{largest.title}{largest.card_issuer && largest.certainty === "ESTIMATED" && " (예상)"}</span>
-                  {items.length > 1 && <small>외 {items.length - 1}건</small>}
+          const quiet = showSummary && ready && isQuiet(date);
+          const tracks = !ready || compact ? [] : banks.map(bank => {
+            const pending = bank.pending.get(date) ?? [];
+            const { income, expense, plannedIn, plannedOut, cardOut } = cashTotals(bank.actual.get(date) ?? [], pending);
+            const flows = [
+              { label: "입금", amount: income, direction: "IN", planned: false },
+              { label: "출금", amount: expense, direction: "OUT", planned: false },
+              { label: "입금 예정", amount: plannedIn, direction: "IN", planned: true },
+              { label: "출금 예정", amount: plannedOut + cardOut, direction: "OUT", planned: true },
+            ].filter(flow => flow.amount > 0);
+            return { bank, pending, flows };
+          });
+          const flowCount = tracks.reduce((count, t) => count + t.flows.length, 0);
+          // Count flow categories, not transactions. Keep each bank's largest movement
+          // and every unknown amount visible, with the full breakdown in the date dialog.
+          const dense = showSummary && flowCount > 3;
+          const hidden = dense ? flowCount - tracks.filter(t => t.flows.length).length : 0;
+          return <div key={date} className="cash-date-cell" data-quiet={quiet || undefined}>
+            <button className={`cash-date ${selected === date ? "selected" : ""} ${date.slice(0, 7) !== month ? "outside" : ""}`} aria-label={`${date} 상세`} title={summary ? describeDay(summary) : undefined} aria-current={date === today ? "date" : undefined}
+              aria-pressed={selected === date}
+              aria-haspopup="dialog" disabled={!ready} onClick={() => onOpenDate(date)}>
+              <span className="cash-day-number">
+                <time dateTime={date}>{date.slice(0, 7) !== month && `${Number(date.slice(5, 7))}/`}{Number(date.slice(8))}</time>
+                {summary && <CalendarDayLabel summary={summary} />}
+                {hidden > 0 && <span className="calendar-plan-count">외 {hidden}개</span>}
+              </span>
+              {summary && <CalendarFlows summary={summary} />}
+              {tracks.map(({ bank, pending, flows }) => {
+                const visible = dense && flows.length ? [flows.reduce((a, b) => b.amount > a.amount ? b : a)] : flows;
+                const balance = dayBalance(bank, date, today);
+                const unknown = pending.filter(hasPendingAmount);
+                const preview = (direction: string) => {
+                  const items = pending.filter(p => p.direction === direction && (Number(p.remaining) > 0 || hasPendingAmount(p)));
+                  if (!items.length) return null;
+                  const largest = items.reduce((a,b) => Number(b.remaining) > Number(a.remaining) ? b : a);
+                  return <span className="cash-calendar-plan-preview" title={items.map(p => p.title).join(", ")}>
+                    <span>{largest.title}{largest.card_issuer && largest.certainty === "ESTIMATED" && " (예상)"}</span>
+                    {items.length > 1 && <small>외 {items.length - 1}건</small>}
+                  </span>;
+                };
+                return <span className="cash-calendar-track" key={bank.id} data-bank={bank.id}>
+                  <span className="cash-calendar-balance" title={date === today ? "최근 수집된 계좌 잔액" : date > today ? "예상 잔액" : "확인 잔액"} data-negative={balance !== null && balance < 0 ? true : undefined}>
+                    <b>{bank.label}</b>
+                    <strong>{balance == null ? "미확인" : balance.toLocaleString("ko-KR")}</strong>
+                  </span>
+                  {visible.map(flow => <span key={flow.label} className="calendar-flow">
+                    {flow.planned && !dense && preview(flow.direction)}
+                    <span className={flow.direction === "IN" ? "flow-in" : "flow-out"}>
+                      {flow.label} <span>{money(flow.amount)}</span>
+                    </span>
+                  </span>)}
+                  {!dense && !flows.some(flow => flow.planned) && unknown.length > 0 && preview(unknown[0].direction)}
+                  {unknown.length > 0 && <span>금액 미정 {unknown.length}건</span>}
                 </span>;
-              };
-              return <span className="cash-calendar-track" key={bank.id} data-bank={bank.id}>
-                <span className="cash-calendar-balance" title={date === today ? "최근 수집된 계좌 잔액" : date > today ? "예상 잔액" : "확인 잔액"} data-negative={balance !== null && balance < 0 ? true : undefined}>
-                  <b>{bank.label}</b>
-                  <strong>{balance == null ? "미확인" : balance.toLocaleString("ko-KR")}</strong>
-                </span>
-                {income > 0 && <span className="flow-in">입금 {money(income)}</span>}
-                {expense > 0 && <span className="flow-out">출금 {money(expense)}</span>}
-                {preview("IN")}
-                {plannedIn > 0 && <span className="flow-in">입금 예정 {money(plannedIn)}</span>}
-                {preview("OUT")}
-                {plannedOut + cardOut > 0 && <span className="flow-out">출금 예정 {money(plannedOut + cardOut)}</span>}
-                {unknownAmounts > 0 && <span>금액 미정 {unknownAmounts}건</span>}
-              </span>;
-            })}
-          </button>;
+              })}
+              {(!compact || quiet) && balanceTotal(date, compact)}
+            </button>
+            {quiet && !summary?.shortage && <button type="button" className="calendar-add" aria-label={date+" 계획 등록"}
+              title="계획 등록" onClick={()=>onCreate(date)}>＋<span> 계획 등록</span></button>}
+          </div>;
         })}
       </div>
     </div></div></div>}

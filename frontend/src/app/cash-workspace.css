@@ -90,7 +90,7 @@ html[data-theme] .cash-workspace .cash-segment button { border-color:transparent
   transition:transform 150ms ease-out;
 }
 .cash-calendar-drag[data-dragging] { transition:none; cursor:grabbing; }
-.cash-calendar-drag[data-dragging] .cash-date-grid > button { cursor:grabbing; }
+.cash-calendar-drag[data-dragging] .cash-date-cell > .cash-date { cursor:grabbing; }
 .cash-calendar-enter { --month-offset:18%; animation:cash-month-enter 200ms ease-out; }
 .cash-calendar-enter[data-direction="previous"] { --month-offset:-18%; }
 @keyframes cash-month-enter {
@@ -103,8 +103,8 @@ html[data-theme] .cash-workspace .cash-segment button { border-color:transparent
 }
 .cash-weekdays,.cash-date-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); }
 .cash-weekdays span { text-align:center; padding:12px; background:var(--cash-soft); color:var(--muted); font-size:12px; border-top:1px solid var(--line); }
-html[data-theme] .cash-workspace .cash-date-grid>button { position:relative; border:0; border-top:1px solid var(--line); border-right:1px solid var(--line); border-radius:0; display:flex; flex-direction:column; align-items:stretch; justify-content:flex-start; text-align:left; min-height:145px; padding:10px; gap:6px; font-size:11px; font-variant-numeric:tabular-nums; }
-html[data-theme] .cash-workspace .cash-date-grid>button:nth-child(7n) { border-right:0; }
+html[data-theme] .cash-workspace .cash-date-cell>.cash-date { position:relative; border:0; border-top:1px solid var(--line); border-right:1px solid var(--line); border-radius:0; display:flex; flex-direction:column; align-items:stretch; justify-content:flex-start; text-align:left; min-height:145px; padding:10px; gap:6px; font-size:11px; font-variant-numeric:tabular-nums; }
+html[data-theme] .cash-workspace .cash-date-cell:nth-child(7n) > .cash-date { border-right:0; }
 .cash-date-grid .outside { opacity:.55; }
 .cash-day-number { display:flex; justify-content:space-between; font-size:13px; font-weight:600; margin:2px 0 8px; }
 .cash-day-number small { color:var(--muted); font-weight:600; }

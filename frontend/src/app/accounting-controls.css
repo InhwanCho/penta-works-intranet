@@ -76,7 +76,7 @@ html[data-theme=dark] .office-frame[data-accounting] {
     --control-border:var(--calendar-line);
     --acct-hover:color-mix(in srgb,var(--panel) 96%,var(--ink));
   }
-  .office-frame[data-accounting] .cash-calendar-panel :is(.cash-date-grid,.mobile-date-picker)
+  .office-frame[data-accounting] .cash-calendar-panel :is(.cash-date-cell,.mobile-date-picker)
     > button:is(.outside,[data-outside=true]):not([aria-pressed=true]) {
     --control-hover:color-mix(in srgb,var(--outside-bg) 93%,var(--ink));
     --control-down:color-mix(in srgb,var(--outside-bg) 87%,var(--ink));
@@ -117,7 +117,7 @@ html[data-theme=dark] .office-frame[data-accounting] {
     outline:2px solid var(--acct-ring);
     outline-offset:2px;
   }
-  html[data-theme] .office-frame[data-accounting] .accounting-office .cash-date-grid > button:focus-visible {
+  html[data-theme] .office-frame[data-accounting] .accounting-office .cash-date-cell > .cash-date:focus-visible {
     outline-offset:-3px;
   }
   @media (pointer:coarse), (max-width:1024px) {
