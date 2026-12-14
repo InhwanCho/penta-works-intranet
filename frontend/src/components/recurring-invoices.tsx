@@ -1,5 +1,5 @@
 "use client";
-import { customerIssues, manualSelections } from "@/lib/invoice-checks";
+import { customerIssues, manualSelections, duplicateGroups, validNumber } from "@/lib/invoice-checks";
 
 import { useState } from "react";
 import { CalendarDays, ChevronDown, ArrowLeft, ArrowRight, Pencil } from "lucide-react";
@@ -12,7 +12,7 @@ import { koreaToday, invoiceMoney, type InvoiceDocument, type Party } from "@/li
 const path="/accounting/tax-invoices/recurring";
 type Bill={id:number;document:InvoiceDocument;total_amount:number;supply_amount:number;tax_amount:number};
 type Source=Bill & {issuedDate:string;registered:boolean};
-type Selection={source:Source;contact:string;email:string;names:string[];remark:string};
+type Selection={source:Source;customer:Party;contact:string;email:string;names:string[];remark:string};
 const states={REVIEW:"확인 대기",APPROVED:"승인 완료",ACTIVE:"자동발행 중",PROCESSING:"발행 중",PAUSED:"일시정지",HOLD:"확인 필요",ENDED:"종료"};
 type Series=Bill & {state:keyof typeof states;version:number;next_date:string;issue_time:string;issue_day:number;end_month?:string;message?:string;issuer:Party;last_status?:string};
 
@@ -126,7 +126,10 @@ export function RecurringInvoices(){
   const results=(sources.data??[]).filter(({id,document:d})=>
     (!onlyPicked || chosen.has(id)) &&
     [d.customer.corpName,d.customer.corpNum,...d.items.map(i=>i.name)].some(text=>text.toLowerCase().includes(query)));
-  const manual=manualSelections(sources.data??[]);
+  const groups=duplicateGroups(sources.data??[]);
+  const manual=manualSelections(sources.data??[],groups);
+  const visibleIds=new Set(results.map(r=>r.id));
+  const comparisons=groups.filter(group=>group.some(r=>visibleIds.has(r.id)));
   const unregistered=results.filter(s=>!s.registered);
   const available=unregistered.filter(s=>!manual.has(s.id));
   const manualCount=unregistered.length-available.length;
@@ -140,7 +143,7 @@ export function RecurringInvoices(){
     setError("");
     setPicks([...picks,...rows.map(source=>{
       const d=source.document;
-      return {source,contact:d.customer.contactName||"",email:d.customer.email||"",
+      return {source,customer:{...d.customer},contact:d.customer.contactName||"",email:d.customer.email||"",
         names:d.items.map(i=>suggest(i.name,d.writeDate)),remark:suggest(d.remark,d.writeDate)};
     })]);
   }
@@ -151,15 +154,16 @@ export function RecurringInvoices(){
     if(!next.length)setOnlyPicked(false);
     setError("");
   }
-  const incomplete=picks.filter(p=>!p.contact.trim() || !p.email.trim() || p.names.some(n=>!n.trim()));
-  const problems = picks.map(p=>Object.values(customerIssues({...p.source.document.customer,contactName:p.contact,email:p.email})));
-  const invalid=problems.some(fields=>fields.length>0);
+  const issues=picks.map(p=>customerIssues({...p.customer,contactName:p.contact,email:p.email}));
+  const problems=issues.map(fields=>Object.values(fields));
+  const incomplete=picks.filter((p,i)=>problems[i].length || p.names.some(n=>!n.trim()));
+  const invalid=incomplete.length>0;
   const scheduleValid=start && start>=current && (!end || end>=start) && time;
   function issueDate(m:string){
     return m+"-"+String(Math.min(day,Number(monthBounds(m).to.slice(-2)))).padStart(2,"0");
   }
   const editing=stage==="edit";
-  const repeated=(p:Selection)=>picks.some(q=>q!==p && q.source.document.customer.corpNum===p.source.document.customer.corpNum && q.source.total_amount===p.source.total_amount);
+  const repeated=(p:Selection)=>picks.some(q=>q!==p && q.customer.corpNum===p.customer.corpNum && q.source.total_amount===p.source.total_amount);
   const scheduleLabel="매월 "+(day===31?"말일":day+"일")+" "+time;
   return <form className="repeat repeat-config" id="repeat-top" onSubmit={e=>{
     e.preventDefault();
@@ -184,6 +188,26 @@ export function RecurringInvoices(){
           <button type="button" disabled={!picks.length} onClick={()=>deselect(picks.map(p=>p.source))}>선택 해제</button>
         </div>
       </div>
+      {comparisons.map(group=><details className="rc-compare" key={group.map(r=>r.id).join(",")}>
+        <summary>중복 의심 · {group[0].document.customer.corpName} · {invoiceMoney(group[0].total_amount)} · {group.length}건 비교하기</summary>
+        <p>금액과 상호 또는 사업자번호가 같습니다. 사업자번호와 품목의 청구월을 확인하고 매월 반복할 내역을 선택하세요.</p>
+        {group.filter(r=>chosen.has(r.id)||r.registered).length>1 && <strong className="rc-manual">여러 건이 선택 또는 등록되어 있습니다. 중복 발행에 주의하세요.</strong>}
+        <div>{group.map(r=>{
+          const d=r.document,c=d.customer,selected=chosen.has(r.id),missing=Object.values(customerIssues(c));
+          return <section key={r.id}>
+            <strong>{r.issuedDate} 발행 · {d.purposeType===2?"청구":"영수"}</strong>
+            <span>작성일 {d.writeDate}</span>
+            <b>{d.items.map(i=>i.name).join(", ")}</b>
+            <span>{c.corpName} · {c.corpNum||"번호 없음"}</span>
+            <span>{c.contactName} {c.email}</span>
+            {d.remark && <span>비고 {d.remark}</span>}
+            {missing.length>0 && <span className="rc-manual">입력 필요 · {missing.join(", ")}</span>}
+            <button type="button" aria-pressed={selected} disabled={r.registered} onClick={()=>selected?deselect([r]):select([r])}>
+              {r.registered?"등록됨":selected?"선택됨 · 해제":"이 내역 선택"}
+            </button>
+          </section>;
+        })}</div>
+      </details>)}
       <div className="rc-source-list">
       <div className="rc-source-actions">
         <label className="repeat-all">
@@ -256,30 +280,37 @@ export function RecurringInvoices(){
           const element=document.getElementById("recipient-"+incomplete[0].source.id) as HTMLDetailsElement;
           element.open=true;
           alignInTab(element,135);
-          element.querySelector<HTMLInputElement>("input:invalid")?.focus({preventScroll:true});
+          element.querySelector<HTMLInputElement>("input:invalid,input[aria-invalid=true]")?.focus({preventScroll:true});
         }}>입력 필요 {incomplete.length}건</button>}
       </div>
       {editing && <div className="rc-labels"><span>거래처 / 사업자번호</span><span>첫 달 품목 / 원본 발행일</span><span>월 발행액</span><span>수정</span></div>}
       {picks.map((p,index)=><article className={editing?"rc-row":"repeat-card repeat-recipient"} key={p.source.id}>
         {manual.has(p.source.id) && <strong className="rc-manual">{manual.get(p.source.id)} · 직접 선택한 내역입니다.</strong>}
-        {problems[index].length>0 && <div className="invoice-required-info">거래처 확인 필요 · {problems[index].join(" · ")}{problems[index].some(x=>!["담당자","이메일","이메일 형식"].includes(x)) && " · 원본 정보가 부족하면 이 건을 제외하고 개별 발급해 주세요."}</div>}
-        {preview?<>{summary(p.source)}<span>{p.contact} · {p.email}</span></>:<details id={"recipient-"+p.source.id} className="repeat-edit"
+        {problems[index].length>0 && <div className="invoice-required-info">거래처 확인 필요 · {problems[index].join(" · ")} · 아래 정보 수정에서 입력하세요.</div>}
+        {preview?<>{summary({...p.source,document:{...p.source.document,customer:p.customer}})}<span>{p.customer.ceoName} · {p.customer.addr} · {p.customer.bizType} / {p.customer.bizClass} {p.customer.taxRegId}</span><span>{p.contact} · {p.email}</span></>:<details id={"recipient-"+p.source.id} className="repeat-edit"
           onInvalidCapture={e=>{e.currentTarget.open=true;}}>
           <summary>
-            <div className="rc-customer"><strong>{p.source.document.customer.corpName}</strong>
-              <small>{p.source.document.customer.corpNum.replace(/^(...)(..)(.....)$/,"$1-$2-$3")}</small></div>
+            <div className="rc-customer"><strong>{p.customer.corpName}</strong>
+              <small>{p.customer.corpNum.replace(/^(...)(..)(.....)$/,"$1-$2-$3")}</small></div>
             <div className="rc-items">{start?p.names.map(name=>render(name,start)).join(", "):p.names.join(", ")}
               <small>원본 {p.source.issuedDate}</small></div>
             <strong className="rc-price">{invoiceMoney(p.source.total_amount)}</strong>
             <span className="rc-expand"><Pencil size={14}/><ChevronDown size={15}/><span className="sr-only">정보 수정</span></span>
-            {incomplete.includes(p) && <b className="rc-alert">입력 필요 · {(!p.contact.trim()?"받는 사람 ":"")+(!p.email.trim()?"이메일 ":"")+(p.names.some(n=>!n.trim())?"품목명":"")}</b>}
+            {p.names.some(n=>!n.trim()) && <b className="rc-alert">입력 필요 · 품목명</b>}
             {repeated(p) && <b className="rc-alert">같은 사업자·금액의 내역이 있어 중복 발행 여부를 확인하세요.</b>}
           </summary>
           <div className="rc-body">
           <span>공급가 {invoiceMoney(p.source.supply_amount)} · 세액 {invoiceMoney(p.source.tax_amount)} · {p.source.document.purposeType===2?"청구":"영수"}</span>
           <div className="repeat-fields">
-            <label>받는 사람<input required pattern=".*\S.*" value={p.contact} onChange={e=>update(p,{contact:e.target.value})}/></label>
-            <label>수신 이메일<input required type="email" value={p.email} onChange={e=>update(p,{email:e.target.value})}/></label>
+            <label>받는 사람<input required pattern=".*\S.*" aria-invalid={!!issues[index].contactName} value={p.contact} onChange={e=>update(p,{contact:e.target.value})}/></label>
+            <label>수신 이메일<input required type="email" aria-invalid={!!issues[index].email} value={p.email} onChange={e=>update(p,{email:e.target.value})}/></label>
+          </div>
+          <strong>거래처 정보 · 이번 정기발행에만 적용됩니다.</strong>
+          <div className="repeat-fields">
+            {([["corpName","상호"],["ceoName","대표자"],["corpNum","사업자번호"],["taxRegId","종사업장 번호 (선택)"],["bizType","업태"],["bizClass","종목"],["addr","주소"]] as const).map(([key,title])=>
+              <label key={key}>{title}<input required={key!=="taxRegId"} readOnly={key==="corpNum" && validNumber(p.source.document.customer.corpNum)}
+                aria-invalid={!!issues[index][key]} value={p.customer[key]??""}
+                onChange={e=>update(p,{customer:{...p.customer,[key]:key==="corpNum"?e.target.value.replace(/\D/g,""):e.target.value}})}/></label>)}
           </div>
           {p.names.map((name,n)=><label key={n}>품목명 {n+1}<input required pattern=".*\S.*" maxLength={100} value={name} onChange={e=>update(p,{names:p.names.map((v,i)=>n===i?e.target.value:v)})}/></label>)}
           <label>비고<input value={p.remark} maxLength={150} onChange={e=>update(p,{remark:e.target.value})}/></label>

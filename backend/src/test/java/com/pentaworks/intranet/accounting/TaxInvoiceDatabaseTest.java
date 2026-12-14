@@ -262,7 +262,7 @@ class TaxInvoiceDatabaseTest {
         long source=((Number)save().get("id")).longValue();
         jdbc.update("UPDATE accounting_tax_invoices SET status='ISSUED',issued_at='2026-01-20',environment='test' WHERE id=?",source);
         assertEquals(1,((List<?>)series.candidates(LocalDate.parse("2026-01-01"))).size());
-        var pick=new RecurringInvoiceService.Selection(source,"담당자","test@example.com",List.of("{M}월 관리"),"{월말}");
+        var pick=new RecurringInvoiceService.Selection(source,"담당자","test@example.com",List.of("{M}월 관리"),"{월말}",null);
         var plan=new RecurringInvoiceService.Plan(LocalDate.parse("2026-02-01"),LocalDate.parse("2026-03-01"),31,"09:00",List.of(pick));
         series.register(plan,1,plan.start());
         assertEquals(1,((List<?>)series.list()).size());
@@ -286,7 +286,7 @@ class TaxInvoiceDatabaseTest {
         var series=new RecurringInvoiceService(jdbc,service,remote,new ObjectMapper().findAndRegisterModules(),new DataSourceTransactionManager(jdbc.getDataSource()));
         long source=((Number)save().get("id")).longValue();
         jdbc.update("UPDATE accounting_tax_invoices SET status='ISSUED',issued_at='2026-01-20',environment='test' WHERE id=?",source);
-        var pick=new RecurringInvoiceService.Selection(source,"담당자","test@example.com",List.of("관리"),"");
+        var pick=new RecurringInvoiceService.Selection(source,"담당자","test@example.com",List.of("관리"),"",null);
         var plan=new RecurringInvoiceService.Plan(LocalDate.parse("2026-02-01"),null,1,"09:00",List.of(pick));
         series.register(plan,1,plan.start());
         assertThrows(RuntimeException.class,()->series.register(plan,1,plan.start()));

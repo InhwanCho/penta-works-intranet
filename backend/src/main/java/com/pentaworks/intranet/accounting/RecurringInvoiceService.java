@@ -28,7 +28,8 @@ public class RecurringInvoiceService {
         this.tx = new TransactionTemplate(manager);
     }
 
-    public record Selection(long sourceId, String contact, String email, List<String> names, String remark) {}
+    public record Selection(long sourceId, String contact, String email, List<String> names, String remark,
+                            TaxInvoiceDocument.Party customer) {}
     public record Plan(LocalDate start, LocalDate end, int day, String time, List<Selection> selections) {}
     public record Action(int version, String action) {}
 
@@ -91,7 +92,9 @@ public class RecurringInvoiceService {
     private TaxInvoiceDocument template(Selection pick) {
         var source = invoices.detail(pick.sourceId());
         var doc = (TaxInvoiceDocument)source.get("document");
-        var c = doc.customer();
+        var c = pick.customer()==null ? doc.customer() : pick.customer();
+        if (TaxInvoiceDocument.validBusinessNo(doc.customer().corpNum()) && !doc.customer().corpNum().equals(c.corpNum()))
+            throw new IllegalArgumentException("원본 거래처의 사업자번호는 변경할 수 없습니다.");
         var customer = new TaxInvoiceDocument.Party(c.corpNum(),c.corpName(),c.ceoName(),c.addr(),c.bizType(),
             c.bizClass(),pick.contact(),pick.email(),c.tel(),c.taxRegId(),c.hp());
         if (pick.names()==null || pick.names().size()!=doc.items().size()) throw new IllegalArgumentException("품목을 확인해주세요.");

@@ -233,3 +233,11 @@ html.large-text[data-theme] .office-frame .accounting-office .repeat button:not(
 .tax-workspace .rc-manual {display:block;color:#904609;font-size:14px;line-height:1.5;font-weight:600;white-space:normal}
 html[data-theme=dark] .tax-workspace .rc-manual {color:#ffcb8c}
 html.large-text .office-frame .tax-workspace :is(.invoice-required-info,.rc-manual) {font-size:16px}
+.rc-compare {min-width:0;overflow-wrap:anywhere;background:var(--panel);border:1px solid var(--line);padding:12px;line-height:1.55}
+.rc-compare summary {cursor:pointer;font-weight:700;padding:6px}
+.rc-compare>div {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;margin-top:10px}
+.rc-compare section {display:flex;flex-direction:column;gap:6px;min-width:0;border:1px solid var(--line);padding:12px}
+.rc-compare section:has([aria-pressed=true]) {box-shadow:inset 0 0 0 2px currentColor}
+.rc-compare section button {margin-top:auto;min-height:44px}
+.rc-body input[aria-invalid=true] {outline:1px solid #cf802f}
+.rc-body input[readonly] {background:var(--line)}
