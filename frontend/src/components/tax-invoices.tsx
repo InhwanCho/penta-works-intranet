@@ -1,4 +1,5 @@
 "use client";
+import { customerIssues } from "@/lib/invoice-checks";
 import { FilePicker } from "@/components/file-picker";
 import { AccountingRecordTable } from "./accounting-record-table";
 import { OfficeToast, useOfficeToast } from "./office-toast";
@@ -426,11 +427,16 @@ function formatBusinessNo(value: string) {
   return [digits.slice(0, 3), digits.slice(3, 5), digits.slice(5)].filter(Boolean).join("-");
 }
 
-function PartyCard({ value, onChange, title, tone, locked = false }: { value: Party; onChange?: (value: Party) => void; title: string; tone: string; locked?: boolean }) {
+function CustomerNotice({issues}: {issues:ReturnType<typeof customerIssues>}) {
+  const messages=Object.values(issues);
+  return messages.length ? <p className="invoice-required-info" role="status">발급 전에 거래처 정보를 확인해 주세요. {messages.join(" · ")}</p> : null;
+}
+
+function PartyCard({ issues, value, onChange, title, tone, locked = false }: { issues?:ReturnType<typeof customerIssues>; value: Party; onChange?: (value: Party) => void; title: string; tone: string; locked?: boolean }) {
   const fieldId = useId();
   return <section className={`tax-party ${tone}`} aria-label={title}>
     <div className="tax-party-vertical" aria-hidden="true">{[...title].map((character, i) => <span key={i}>{character}</span>)}</div>
-    <div className="tax-party-body">{partyRows.map((row, ri) => <div className="tax-party-row" key={ri}>{row.map(field => <Fragment key={field.key}><label className="tax-party-label" htmlFor={`${fieldId}-${field.key}`}>{field.label}{requiredPartyFields.has(field.key) && <RequiredMark />}</label><div className="tax-party-value"><input aria-required={requiredPartyFields.has(field.key)} id={`${fieldId}-${field.key}`} aria-label={`${title} ${field.label}`} readOnly={locked} type={field.type || "text"} inputMode={field.key === "corpNum" ? "numeric" : undefined} maxLength={field.key === "corpNum" ? undefined : 200}
+    <div className="tax-party-body">{partyRows.map((row, ri) => <div className="tax-party-row" key={ri}>{row.map(field => <Fragment key={field.key}><label className="tax-party-label" htmlFor={`${fieldId}-${field.key}`}>{field.label}{requiredPartyFields.has(field.key) && <RequiredMark />}</label><div className="tax-party-value"><input aria-invalid={issues?.[field.key] ? true : undefined} aria-required={requiredPartyFields.has(field.key)} id={`${fieldId}-${field.key}`} aria-label={`${title} ${field.label}`} readOnly={locked} type={field.type || "text"} inputMode={field.key === "corpNum" ? "numeric" : undefined} maxLength={field.key === "corpNum" ? undefined : 200}
       value={field.key === "corpNum" ? formatBusinessNo(value.corpNum) : value[field.key] || ""}
       onKeyDown={e => { if (field.key === "corpNum" && e.key === "-") e.preventDefault(); }}
       onChange={e => onChange?.({ ...value, [field.key]: field.key === "corpNum" ? e.target.value.replace(/[^0-9]/g, "").slice(0, 10) : e.target.value })} placeholder={locked ? undefined : field.placeholder} /></div></Fragment>)}</div>)}</div>
@@ -502,6 +508,7 @@ function CorrectionForm({invoice, close, done}: {invoice: Invoice; close: () => 
   const [gross,setGross] = useState("");
   const [quantities,setQuantities] = useState(invoice.document.items.map(() => "0"));
   const [replacement,setReplacement] = useState(invoice.document);
+  const correctionIssues = code===1 ? customerIssues(replacement.customer,invoice.issuer?.corpNum) : {};
   const [requestKey] = useState(() => crypto.randomUUID());
   const [preview,setPreview] = useState<PreviewPart[] | null>(null);
   const [error,setError] = useState("");
@@ -529,7 +536,7 @@ function CorrectionForm({invoice, close, done}: {invoice: Invoice; close: () => 
   }
   return <Modal title="수정세금계산서 발급" close={() => {if(!busy) close();}} actions={<>
     {preview && <button disabled={busy} onClick={() => setPreview(null)}>내용 수정</button>}
-    <button className="tax-primary" disabled={busy || code===0 || (code===2 && (difference===BigInt(0) || adjustedTotal<BigInt(0)))} onClick={() => void submit()}>{busy?"처리 중…":preview?`수정세금계산서 ${preview.length}장 발급`:"발급 내용 확인"}</button></>}>
+    <button className="tax-primary" disabled={busy || Object.keys(correctionIssues).length>0 || code===0 || (code===2 && (difference===BigInt(0) || adjustedTotal<BigInt(0)))} onClick={() => void submit()}>{busy?"처리 중…":preview?`수정세금계산서 ${preview.length}장 발급`:"발급 내용 확인"}</button></>}>
     <p>{invoice.customer_name} · 원본 승인번호 {invoice.nts_key} · {invoiceMoney(invoice.total_amount)}</p>
     {preview ? <><h4>{correctionLabels[code]}</h4>{code===2 && adjustmentSummary}{preview.map((p,i)=><p key={i}>{i+1}번 · {p.document.writeDate} · {p.document.customer.corpName} · 공급가액 {invoiceMoney(p.supply)} · 세액 {invoiceMoney(p.tax)} · 합계 {invoiceMoney(BigInt(p.supply)+BigInt(p.tax))}</p>)}</> :
     <fieldset disabled={busy} className="invoice-correction-form"><label>수정 사유<select data-initial-focus value={[3,5,6].includes(code)?0:code} onChange={e=>{setCode(Number(e.target.value)); setError("");}}>
@@ -559,7 +566,7 @@ function CorrectionForm({invoice, close, done}: {invoice: Invoice; close: () => 
     {(code===3 || code===5) && invoice.document.items.map((item,i)=><label key={i}>{item.name} · 대상 수량 (원본 {item.quantity})<input type="number" min="0" step="any" max={item.quantity} value={quantities[i]} onChange={e=>setQuantities(quantities.map((v,j)=>i===j?e.target.value:v))}/></label>)}
     {code===6 && <p>중복 발급된 이 원본을 음수 1장으로 상쇄합니다.</p>}
     {code===1 && <>
-      <PartyCard title="공급받는자" tone="customer" value={replacement.customer} onChange={customer=>setReplacement({...replacement,customer})}/>
+      <CustomerNotice issues={correctionIssues}/><PartyCard issues={correctionIssues} title="공급받는자" tone="customer" value={replacement.customer} onChange={customer=>setReplacement({...replacement,customer})}/>
       <label>비고<input value={replacement.remark||""} onChange={e=>setReplacement({...replacement,remark:e.target.value})}/></label>
       <label>과세 유형<select value={replacement.taxType} onChange={e=>setReplacement({...replacement,taxType:Number(e.target.value)})}>{(invoice.document.taxType===3?[3]:[1,2]).map(t=><option key={t} value={t}>{["","과세","영세율","면세"][t]}</option>)}</select></label>
       {replacement.items.map((item,i)=><div className="invoice-correction-item" key={i}>
@@ -646,7 +653,10 @@ function InvoiceEditor({ invoice, settings, busy, act, onSaved, onIssued, onIssu
     pendingInvoice.current = saved;
     return saved;
   }
+  const issues=customerIssues(document.customer,issuer.corpNum);
+  const invalidCustomer=Object.keys(issues).length>0;
   function submitReviewedInvoice() {
+    if(invalidCustomer) return;
     const confirmed = immediate && confirmTransmission(document.customer.corpName, invoiceMoney(totals.total), true);
     if (immediate && !confirmed) return;
     void act(async () => {
@@ -669,7 +679,7 @@ function InvoiceEditor({ invoice, settings, busy, act, onSaved, onIssued, onIssu
   }
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (busy || issuerEditing || !editable || !formRef.current?.reportValidity()) return;
+    if (invalidCustomer || busy || issuerEditing || !editable || !formRef.current?.reportValidity()) return;
     if (invoice?.status === "SCHEDULED") void act(async () => onSaved(await persist()));
     else if (settings.issueReady) setReview(true);
   }
@@ -701,7 +711,7 @@ function InvoiceEditor({ invoice, settings, busy, act, onSaved, onIssued, onIssu
         </div>
         <label className="tax-memo">메모<textarea value={document.remark} maxLength={150} rows={2} onChange={e => update({ ...document, remark: e.target.value })} placeholder="상단 비고 (선택)" /></label>
       </section>
-      <section className="tax-section"><SectionHead title="공급자 / 공급받는자" action={editable && <div className="tax-actions tax-issuer-actions"><span>공급자</span>{issuerEditing ? <><button className="accounting-cancel" type="button" onClick={() => setIssuerEditing(false)}>취소</button><button type="button" onClick={() => { setIssuer(issuerDraft); setIssuerEditing(false); setDirty(true); setReview(false); }}><Check size={14} />적용</button></> : <button type="button" aria-label="공급자 수정" onClick={() => { setIssuerDraft({ ...issuer }); setIssuerEditing(true); setReview(false); }}><Pencil size={14} />수정</button>}</div>} />{issuerEditing && <p className="tax-issuer-edit-note">수정한 공급자 정보는 이 세금계산서에만 적용됩니다. 수정 후 ‘적용’을 눌러주세요.</p>}<div className="tax-parties"><PartyCard title="공급자" tone="supplier" value={issuerEditing ? issuerDraft : issuer} onChange={setIssuerDraft} locked={!editable || !issuerEditing} /><PartyCard title="공급받는자" tone="customer" value={document.customer} onChange={customer => update({ ...document, customer })} locked={!editable} /></div></section>
+      <section className="tax-section"><SectionHead title="공급자 / 공급받는자" action={editable && <div className="tax-actions tax-issuer-actions"><span>공급자</span>{issuerEditing ? <><button className="accounting-cancel" type="button" onClick={() => setIssuerEditing(false)}>취소</button><button type="button" onClick={() => { setIssuer(issuerDraft); setIssuerEditing(false); setDirty(true); setReview(false); }}><Check size={14} />적용</button></> : <button type="button" aria-label="공급자 수정" onClick={() => { setIssuerDraft({ ...issuer }); setIssuerEditing(true); setReview(false); }}><Pencil size={14} />수정</button>}</div>} />{issuerEditing && <p className="tax-issuer-edit-note">수정한 공급자 정보는 이 세금계산서에만 적용됩니다. 수정 후 ‘적용’을 눌러주세요.</p>}<div className="tax-parties"><PartyCard title="공급자" tone="supplier" value={issuerEditing ? issuerDraft : issuer} onChange={setIssuerDraft} locked={!editable || !issuerEditing} /><PartyCard issues={issues} title="공급받는자" tone="customer" value={document.customer} onChange={customer => update({ ...document, customer })} locked={!editable} /></div></section>
       <section className="tax-section tax-items">
         <SectionHead title="품목" action={editable && <div className="tax-actions"><button type="button" onClick={() => { setProductPicker(true); setPickedProducts([]); }}><Search size={16} />제품 선택</button><button type="button" disabled={document.items.length >= 99} onClick={() => update({ ...document, items: [...document.items, emptyItem(document.writeDate)] })}><Plus size={16} />품목 추가</button></div>} />
         <p className="tax-item-note">※ 공급일자는 작성일자와 동일한 월({document.writeDate.slice(0, 7)})의 날짜만 선택할 수 있습니다.</p>
@@ -714,7 +724,8 @@ function InvoiceEditor({ invoice, settings, busy, act, onSaved, onIssued, onIssu
         })}</tbody><tfoot><tr><td colSpan={6} className="number">합계</td><td className="number">{invoiceMoney(totals.supply)}</td><td className="number">{invoiceMoney(totals.tax)}</td><td colSpan={2} className="number tax-total">총액 {invoiceMoney(totals.total)}</td></tr></tfoot></AccountingRecordTable></div>
       </section>
     </fieldset>
-    <footer className="tax-editor-footer"><button className="accounting-cancel" type="button" onClick={close} disabled={busy}>취소</button><button type="submit" className="tax-primary" disabled={busy || issuerEditing || (invoice?.status !== "SCHEDULED" && !settings.issueReady)}>{invoice?.status === "SCHEDULED" ? "예약 내용 저장" : "발행 / 예약"}</button></footer>
+    <CustomerNotice issues={issues}/>
+    <footer className="tax-editor-footer"><button className="accounting-cancel" type="button" onClick={close} disabled={busy}>취소</button><button type="submit" className="tax-primary" disabled={invalidCustomer || busy || issuerEditing || (invoice?.status !== "SCHEDULED" && !settings.issueReady)}>{invoice?.status === "SCHEDULED" ? "예약 내용 저장" : "발행 / 예약"}</button></footer>
     {picker && <CustomerBook close={() => setPicker(false)} initialSearch={document.customer.corpNum} onSelect={customer => { update({ ...document, customer }); setPicker(false); }} />}
     {productPicker && <Modal title="제품 선택" close={() => setProductPicker(false)} actions={<><span className="tax-modal-picked">{pickedProducts.length}개 선택</span><button className="accounting-cancel" type="button" onClick={() => setProductPicker(false)}>취소</button><button type="button" className="tax-primary" disabled={!pickedProducts.length} onClick={addProducts}>선택</button></>}>
       <SearchField wrapperClassName="tax-picker-search" leading={<Search size={16} aria-hidden />} aria-label="제품 검색" placeholder="품목명 검색" value={productSearch} onValueChange={value => { setProductSearch(value); setPickedProducts([]); }} /><p className="tax-picker-hint">이전에 작성한 세금계산서의 품목을 선택할 수 있습니다.</p>
@@ -723,7 +734,7 @@ function InvoiceEditor({ invoice, settings, busy, act, onSaved, onIssued, onIssu
     {review && <Modal title="발급 전 확인" close={() => { if (!busy) setReview(false); }} actions={<>
       <button className="accounting-cancel" type="button" disabled={busy} onClick={() => setReview(false)}>취소</button>
       <button type="button" className="tax-primary" onClick={submitReviewedInvoice}
-        disabled={busy || delivery.isFetching || !delivery.data?.nextDay || delivery.isError || (scheduleMode && (!scheduleTime || scheduleDate < earliestInvoiceScheduleDate()))}>
+        disabled={invalidCustomer || busy || delivery.isFetching || !delivery.data?.nextDay || delivery.isError || (scheduleMode && (!scheduleTime || scheduleDate < earliestInvoiceScheduleDate()))}>
         <Check size={16} />{scheduleMode ? "예약 확정" : immediate ? "발급 및 국세청 즉시 전송" : settings.environment === "test" ? "테스트 발급" : "바로빌 발급"}
       </button>
     </>}>

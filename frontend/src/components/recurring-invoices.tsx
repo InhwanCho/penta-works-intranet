@@ -1,4 +1,5 @@
 "use client";
+import { customerIssues, manualSelections } from "@/lib/invoice-checks";
 
 import { useState } from "react";
 import { CalendarDays, ChevronDown, ArrowLeft, ArrowRight, Pencil } from "lucide-react";
@@ -125,7 +126,10 @@ export function RecurringInvoices(){
   const results=(sources.data??[]).filter(({id,document:d})=>
     (!onlyPicked || chosen.has(id)) &&
     [d.customer.corpName,d.customer.corpNum,...d.items.map(i=>i.name)].some(text=>text.toLowerCase().includes(query)));
-  const available=results.filter(s=>!s.registered);
+  const manual=manualSelections(sources.data??[]);
+  const unregistered=results.filter(s=>!s.registered);
+  const available=unregistered.filter(s=>!manual.has(s.id));
+  const manualCount=unregistered.length-available.length;
   const remaining=available.filter(s=>!chosen.has(s.id));
   const allSelected=available.length>0 && remaining.length===0;
   function select(rows:Source[]){
@@ -148,6 +152,8 @@ export function RecurringInvoices(){
     setError("");
   }
   const incomplete=picks.filter(p=>!p.contact.trim() || !p.email.trim() || p.names.some(n=>!n.trim()));
+  const problems = picks.map(p=>Object.values(customerIssues({...p.source.document.customer,contactName:p.contact,email:p.email})));
+  const invalid=problems.some(fields=>fields.length>0);
   const scheduleValid=start && start>=current && (!end || end>=start) && time;
   function issueDate(m:string){
     return m+"-"+String(Math.min(day,Number(monthBounds(m).to.slice(-2)))).padStart(2,"0");
@@ -157,7 +163,7 @@ export function RecurringInvoices(){
   const scheduleLabel="매월 "+(day===31?"말일":day+"일")+" "+time;
   return <form className="repeat repeat-config" id="repeat-top" onSubmit={e=>{
     e.preventDefault();
-    if(editing && picks.length && scheduleValid)move("preview");
+    if(editing && !invalid && picks.length && scheduleValid)move("preview");
   }}>
     <header className="rc-tools">
       <button type="button" disabled={busy} onClick={()=>{
@@ -167,7 +173,7 @@ export function RecurringInvoices(){
       <h2>{selecting?"1/3 발행 내역 선택":editing?"2/3 발행 설정":"3/3 등록 전 미리보기"}</h2>
       <div className="rc-total" aria-live="polite">{picks.length}건 선택 · 월 합계 <strong>{total}</strong></div>
       {selecting && <button key="configure" type="button" className="rc-next" disabled={!picks.length} onClick={()=>move("edit")}>발행 설정으로<ArrowRight size={16}/></button>}
-      {editing && <button key="preview" type="submit" className="rc-next">등록 전 미리보기<ArrowRight size={16}/></button>}
+      {editing && <button key="preview" disabled={invalid} type="submit" className="rc-next">등록 전 미리보기<ArrowRight size={16}/></button>}
     </header>
     {selecting ? <>
       <div className="accounting-filter-bar cash-plan-filter-card rc-filter">
@@ -186,7 +192,8 @@ export function RecurringInvoices(){
             onChange={()=>allSelected?deselect(available):select(remaining)}/>
           {query?"검색 결과 전체 선택":"전체 선택"} ({available.length}건)
         </label>
-        {results.length>available.length && <span>등록된 {results.length-available.length}건 제외</span>}
+        {results.length>unregistered.length && <span>등록된 {results.length-unregistered.length}건 제외</span>}
+        {manualCount>0 && <span>전체 선택에서 {manualCount}건 제외 · 아래에서 직접 선택할 수 있습니다.</span>}
       </div>
       {alerts}
       {!month || sources.isLoading || sources.error || !results.length ?
@@ -199,7 +206,9 @@ export function RecurringInvoices(){
             const d=source.document;
             return <label key={source.id} className="repeat-choice">
               <input type="checkbox" checked={chosen.has(source.id)} disabled={!!source.registered} onChange={()=>chosen.has(source.id)?deselect([source]):select([source])}/>
-              <strong className="rc-source-name">{d.customer.corpName}</strong>
+              <strong className="rc-source-name">{d.customer.corpName}
+                {!source.registered && manual.has(source.id) && <span className="rc-manual">{manual.get(source.id)} · 개별 선택</span>}
+              </strong>
               <span className="rc-source-item">{d.items.map(i=>i.name).join(", ")}</span>
               <span className="rc-source-date">{source.issuedDate}</span>
               <span className="rc-source-type">{source.registered?"등록됨":d.purposeType===2?"청구":"영수"}</span>
@@ -251,7 +260,9 @@ export function RecurringInvoices(){
         }}>입력 필요 {incomplete.length}건</button>}
       </div>
       {editing && <div className="rc-labels"><span>거래처 / 사업자번호</span><span>첫 달 품목 / 원본 발행일</span><span>월 발행액</span><span>수정</span></div>}
-      {picks.map(p=><article className={editing?"rc-row":"repeat-card repeat-recipient"} key={p.source.id}>
+      {picks.map((p,index)=><article className={editing?"rc-row":"repeat-card repeat-recipient"} key={p.source.id}>
+        {manual.has(p.source.id) && <strong className="rc-manual">{manual.get(p.source.id)} · 직접 선택한 내역입니다.</strong>}
+        {problems[index].length>0 && <div className="invoice-required-info">거래처 확인 필요 · {problems[index].join(" · ")}{problems[index].some(x=>!["담당자","이메일","이메일 형식"].includes(x)) && " · 원본 정보가 부족하면 이 건을 제외하고 개별 발급해 주세요."}</div>}
         {preview?<>{summary(p.source)}<span>{p.contact} · {p.email}</span></>:<details id={"recipient-"+p.source.id} className="repeat-edit"
           onInvalidCapture={e=>{e.currentTarget.open=true;}}>
           <summary>

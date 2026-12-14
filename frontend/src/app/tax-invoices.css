@@ -224,3 +224,12 @@ html[data-theme] .office-frame .accounting-office .repeat button.rc-next {min-he
   html[data-theme] .office-frame .accounting-office .repeat button:not(.search-clear-button) {min-height:44px}
 }
 html.large-text[data-theme] .office-frame .accounting-office .repeat button:not(.search-clear-button) {min-height:48px;font-size:18px!important}
+
+.tax-workspace .invoice-required-info {
+  color:var(--ink); background:var(--bg); border-inline-start:3px solid #c98a27;
+  padding:10px 12px; font-size:14px; line-height:1.6; overflow-wrap:anywhere;
+}
+.tax-workspace .tax-party-value input[aria-invalid=true] { border-color:#bc842a; }
+.tax-workspace .rc-manual {display:block;color:#904609;font-size:14px;line-height:1.5;font-weight:600;white-space:normal}
+html[data-theme=dark] .tax-workspace .rc-manual {color:#ffcb8c}
+html.large-text .office-frame .tax-workspace :is(.invoice-required-info,.rc-manual) {font-size:16px}
