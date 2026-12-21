@@ -642,7 +642,7 @@ html[data-theme] .office-frame .accounting-office :is(.cash-month,.accounting-mo
 
 .bank-description-layout {
   display:grid;
-  grid-template-columns:minmax(0, 1fr) auto;
+  grid-template-columns:minmax(0, 1fr);
   align-items:start;
   gap:12px;
 }
@@ -650,7 +650,11 @@ html[data-theme] .office-frame .accounting-office :is(.cash-month,.accounting-mo
   margin-top:8px;
   padding-block:2px;
 }
-.bank-description-layout .bank-memo-action { white-space:nowrap; }
+.office-frame .bank-dense-table .bank-memo-cell {width:1%;text-align:center}
+.office-frame .accounting-office .bank-memo-action {white-space:nowrap;min-width:6em;height:auto;line-height:1.4;padding:5px 9px}
+.office-frame .accounting-office .account-record-field:has(.bank-memo-action) {display:flex;justify-content:flex-end}
+.office-frame .accounting-office .account-record-field:has(.bank-memo-action) dt {display:none}
+.office-frame .accounting-office .account-record-field .bank-memo-action {min-height:44px}
 
 .office-frame .review-compact-table .review-amount {
   text-align:right;
@@ -1368,7 +1372,7 @@ html.large-text .office-frame .accounting-office .bank-source-field select { wid
   .office-frame .accounting-office .review-compact-table { min-width:1100px; }
   .office-frame .review-compact-table tbody .review-plan-title { max-width:260px; white-space:normal; }
   .office-frame .accounting-office .bank-description-layout { grid-template-columns:minmax(0,1fr); }
-  .office-frame .accounting-office .bank-description-layout .bank-memo-action { justify-self:start; }
+
 }
 @media screen and (min-width:761px) and (max-width:1024px) {
   html[data-theme] .office-frame:has(.accounting-mobile-navigation) { padding-top:50px; }

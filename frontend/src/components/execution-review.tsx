@@ -25,11 +25,12 @@ type ReviewPlan = CashPlan & { recommendations: Candidate[] };
 type BatchItem = { plan: ReviewPlan; transaction?: Candidate };
 type BankTransaction = Candidate & { bank_account_id: number; deposit_amount: number; withdraw_amount: number; review_note?: string; reviewed_at?: string };
 type ReviewData = { plans: ReviewPlan[]; unlinked: BankTransaction[]; reviewedTransactions?: BankTransaction[]; accounts: BankCollectionAccount[] };
-const statusLabels: Record<string,string> = {
+const statusLabels: Record<ReturnType<typeof planStatus> | "반환 확인",string> = {
+  "예정":"예정",
   "거래 미확인":"미확인", "집행 연결 · 확정 대기":"확정 대기",
   "입금 대기":"입금 대기", "재확인 필요":"재확인", "반환 확인":"반환 확인", "완료":"완료", "취소":"취소",
 };
-const shortStatus = (status:string) => statusLabels[status] ?? status;
+const shortStatus = (status:keyof typeof statusLabels) => statusLabels[status];
 const reviewStatus = (p: ReviewPlan) => p.status !== "VOID" && Number(p.settled) > 0 && p.recommendations.some(c => c.reversal) ? "반환 확인" : planStatus(p);
 const needsReview = (p: ReviewPlan) => p.status !== "VOID" && (!p.execution_confirmed || (Number(p.settled) > 0 && p.recommendations.some(c => c.reversal)));
 const readyToConfirm = (p: ReviewPlan) => p.status !== "VOID" && !p.execution_confirmed
