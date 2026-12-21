@@ -31,6 +31,9 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     await client.cancelQueries(); client.clear();
     if (path === "/auth/login" && result) client.setQueryData(apiKey("/auth/me"), result);
   } else if (path !== "/files") {
+    if (method === "PUT" && path.endsWith("/match-rule")) {
+      client.setQueryData(apiKey(path), result);
+    }
     const resource = path.split("/")[1].split("?")[0];
     const related = new Set([resource, "dashboard", "search", "notifications", ...(resource === "admin" ? ["users", "auth"] : []),
       ...(["repairs", "hospitals", "service-schedules", "work-logs", "workshop-repairs"].includes(resource) ? ["service-calendar", "hospitals", "repairs", "service-schedules"] : []),

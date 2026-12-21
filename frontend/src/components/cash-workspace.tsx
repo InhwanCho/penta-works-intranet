@@ -619,15 +619,15 @@ export function PlanEditor({ plan, bill, date, accounts, onSaved, defaultUndated
   type RuleData = { plan: CashPlan; effectiveKeywords: string[] };
   const rulePath = `/accounting/cash/plans/${plan?.id}/match-rule`;
   const rules = useApiQuery<RuleData>(rulePath, !!plan);
-  const [savedRule, setSavedRule] = useState<RuleData | null>(null);
-  const version = savedRule?.plan.version ?? plan?.version ?? 0;
-  const currentRule = savedRule ?? rules.data;
+  const [savedVersion,setSavedVersion] = useState(0);
+  const version = Math.max(savedVersion,plan?.version ?? 0);
+  const currentRule = rules.data;
   async function saveRule(keywords: string, days: number) {
     if (!plan || busy) return false;
     setBusy(true); setError("");
     try {
-      const result = await api<RuleData>(rulePath, {method:"PUT", body:JSON.stringify({version, keywords, days})});
-      setSavedRule(result);
+      const saved = await api<RuleData>(rulePath, {method:"PUT", body:JSON.stringify({version, keywords, days})});
+      setSavedVersion(saved.plan.version);
       return true;
     } catch (cause) { setError(errorText(cause)); return false; }
     finally { setBusy(false); }

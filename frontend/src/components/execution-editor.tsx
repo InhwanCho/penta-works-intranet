@@ -7,7 +7,7 @@ import { MatchRuleEditor } from "./match-rule-editor";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { useApiQuery } from "@/lib/use-api-query";
-import { cashMoney as money, withinCashTolerance, planStatus, shiftDate, type CashPlan } from "@/lib/cash-planning";
+import { cashMoney as money, withinCashTolerance, shiftDate, type CashPlan } from "@/lib/cash-planning";
 import { connectionReason, minute } from "@/lib/accounting-format";
 import { AccountingLoader } from "./loading-indicator";
 type Candidate = { id: number; trans_at: string; description: string; counterparty_text: string; account_name: string; available: number; reversal: boolean; recommended: boolean; text_match: boolean; reason: string };
@@ -67,8 +67,19 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusIn
   const valid = !!from && !!to && to >= from && (Date.parse(to) - Date.parse(from)) / 86400000 < 200;
   const path = `/accounting/cash/plans/${plan.id}`;
   const data = useApiQuery<MatchData>(`${path}/matches?from=${from}&to=${to}`, valid);
+  const {data:ruleData} = useApiQuery<{effectiveKeywords: string[]}>(`${path}/match-rule`);
   const current = data.data?.plan ?? plan;
   const candidates = data.data?.candidates ?? [];
+  const rule = JSON.stringify([plan.id,plan.planned_date,plan.match_days ?? 7,plan.match_keywords ?? ""]);
+  const [previousRule,setPreviousRule] = useState(rule);
+  if (rule !== previousRule) {
+    setPreviousRule(rule);
+    setFrom(shiftDate(plan.planned_date,-(plan.match_days ?? 7)));
+    setTo(shiftDate(plan.planned_date,plan.match_days ?? 7));
+    setSearch("");
+    setSelection({});
+    setEditingAmount(null);
+  }
   const autoSelectionHandled = useRef(false);
   useEffect(() => {
     if (!valid || !data.data || data.isFetching || autoSelectionHandled.current) return;
@@ -135,7 +146,7 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusIn
               <td>{minute(c.trans_at)}</td>
               <td><strong>{description}</strong><small>{c.account_name}</small></td>
               <td className="allocation-cell">
-                <span className="available-amount">{money(c.available)}</span>
+                <div className="available-amount">{money(c.available)}</div>
                 {selected && (editingAmount === c.id ? <label className="allocation-edit">
                   반영 금액(원)
                   <input autoFocus aria-label={description+" 반영 금액"} type="text" inputMode="numeric"
@@ -183,7 +194,7 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusIn
       {reason === "기타" && <label className="execution-note">기타 사유<textarea maxLength={1000} value={customReason} onChange={event => setCustomReason(event.target.value)} placeholder="확인 사유를 입력해주세요." /></label>}
     </fieldset>}
     {executionSubmit}
-    {data.data && <MatchRuleEditor key={current.id} plan={current} effectiveKeywords={data.data.effectiveKeywords ?? []} disabled={busy || data.isFetching} onSave={(keywords,days)=>action(`${path}/match-rule`,{version:current.version,keywords,days},"식별 규칙을 저장했습니다.","PUT")} />}
+    <MatchRuleEditor key={plan.id} plan={plan} effectiveKeywords={ruleData?.effectiveKeywords ?? data.data?.effectiveKeywords ?? []} disabled={busy || data.isFetching || !data.data} onSave={(keywords,days)=>action(`${path}/match-rule`,{version:plan.version,keywords,days},"자동 추천 설정을 저장했습니다.","PUT")} />
     {current.execution_confirmed && <p>추가 거래나 반환을 연결하려면 먼저 완료를 해제하세요.</p>}{needsReason && <p className="cash-muted">정상 범위 밖이어도 사유를 남기고 완료할 수 있습니다.</p>}{!validSelection && <p className="cash-error">반영 금액은 각 거래의 미연결 금액 이내 정수로 입력해주세요.</p>}{error && <p role="alert" className="cash-error">{error}</p>}{notice && <p role="status" className="cash-notice">{notice}</p>}
   </form>;
 }

@@ -48,7 +48,7 @@ export function CashPlanDetail({ plan, accounts, initialTab, transaction, focusT
       <ExecutionEditor plan={current as CashPlan} initialTransaction={transaction} focusInitialDate={focusTransactionDate}
         onCompleted={()=>onSaved(flow+" 확인을 완료했습니다.")}/>{children}
     </div>}
-    <div hidden={!viewingInfo}>{accounts || accountData.data ? <PlanEditor key={current.version} plan={current}
+    <div hidden={!viewingInfo}>{accounts || accountData.data ? <PlanEditor key={JSON.stringify([current.id,current.title,current.planned_date,current.amount,current.account_id,current.direction,current.counterparty_name,current.category_name,current.memo,current.certainty,current.contract_end_date,current.status])} plan={current}
       accounts={accounts ?? accountData.data!.accounts} bill={!!current.card_issuer} date={date} onSaved={onSaved}/>
       : <p role="status">{accountData.isError ? accountData.error.message : "계좌를 불러오는 중…"}</p>}</div>
   </div>;
