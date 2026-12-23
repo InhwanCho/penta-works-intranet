@@ -472,6 +472,21 @@ class AccountingDatabaseTest {
         cash.allocate(plan,new CashPlanController.Allocation(out,new java.math.BigDecimal("100"),0,UUID.randomUUID().toString()),1);
         assertThrows(IllegalArgumentException.class,()->cash.transfer(new CashPlanController.Transfer(out,in,new java.math.BigDecimal("500")),1));
     }
+    @Test void depositInterestWithoutMemoIsOneOffButLoanInterestAndWithdrawalsAreNot() {
+        service.refreshAccounts(List.of(new BarobillClient.RemoteAccount("HANA","하나은행","1234567890","하나 테스트",false)),1);
+        long account=jdbc.queryForObject("SELECT id FROM accounting_bank_accounts WHERE bank_code='HANA'",Long.class);
+        var date=LocalDate.of(2026,12,19);
+        var rows=new java.util.ArrayList<Map<String,String>>();
+        for(String type:List.of("예금이자","예금 이자","이자","대출이자","일반입금","예금이자")){
+            boolean out=rows.size()==5;
+            rows.add(Map.of("BankAccountNum","1234567890","TransRefKey","interest"+rows.size(),"TransDT","20261219053400",
+                "Withdraw",out?"2010":"0","Deposit",out?"0":"2010","TransType",type,"TransRemark1",""));
+        }
+        service.importBank(account,"1234567890",date,date,rows,1);
+        service.importBank(account,"1234567890",date,date,rows,1);
+        assertEquals(3,jdbc.queryForObject("SELECT COUNT(*) FROM accounting_bank_transactions WHERE review_note='이자수입' AND reviewed_by=1 AND review_version=1",Integer.class));
+        assertEquals(3,((List<?>)cash().review(date,date).get("unlinked")).size());
+    }
     @Test void classifiesOnlyNamdongRefundDepositsAndPreservesManualUndo() {
         service.refreshAccounts(List.of(new BarobillClient.RemoteAccount("HANA","하나은행","1234567890","하나 테스트",false)),1);
         long account=jdbc.queryForObject("SELECT id FROM accounting_bank_accounts WHERE bank_code='HANA'",Long.class);

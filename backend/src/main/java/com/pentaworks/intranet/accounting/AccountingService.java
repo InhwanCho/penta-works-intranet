@@ -244,7 +244,8 @@ public class AccountingService {
             Map<Long,Boolean> newTransfers=new LinkedHashMap<>();
             String bankCode=jdbc.queryForObject("SELECT bank_code FROM accounting_bank_accounts WHERE id=? FOR UPDATE",String.class,id);
             Set<Object> keys=new HashSet<>();int added=0,updated=0,unchanged=0;
-            for(var f:parsed) {
+            for(int index=0;index<parsed.size();index++) {
+                var f=parsed.get(index);
                 if(!keys.add(f.get("trans_ref_key")))throw new IllegalArgumentException("중복된 계좌 거래키가 있습니다.");
                 var oldRows=jdbc.queryForList("SELECT * FROM accounting_bank_transactions WHERE bank_account_id=? AND trans_ref_key=? FOR UPDATE",id,f.get("trans_ref_key"));
                 var old=oldRows.isEmpty()?null:oldRows.get(0);
@@ -255,21 +256,17 @@ public class AccountingService {
                 if(old==null){
                     var insert=new LinkedHashMap<>(f);
                     insert.put("bank_account_id",id);
-                    if ("IBK".equals(bankCode) && ((BigDecimal)f.get("deposit_amount")).signum()>0
-                            && String.valueOf(f.get("description")).strip().matches("[0-9]{4}년결산")) {
-                        insert.put("reviewed_without_plan",true);
-                        insert.put("review_note","이자수입");
-                        insert.put("reviewed_at",LocalDateTime.now());
-                        insert.put("review_version",1);
-                    }
                     insert("accounting_bank_transactions",insert);added++;
                     BigDecimal deposit=(BigDecimal)f.get("deposit_amount");
-                    if (deposit.signum()>0 && "환급인천남동구".equals(String.valueOf(f.get("description")).replaceAll("(?U)\\s+", ""))) {
-                        long refundId=jdbc.queryForObject("SELECT LAST_INSERT_ID()",Long.class);
-                        cashPlans.confirmBankWithoutPlan(refundId,
-                            new CashPlanService.BankReviewInput(0,true,"인천 남동구 환급금 자동분류",deposit,null),user);
-                    }
-                    if (transferRemark(f.get("description")))
+                    String memo=String.valueOf(f.get("description")).replaceAll("(?U)\\s+", "");
+                    String type=String.valueOf(rows.get(index).get("TransType")).replaceAll("(?U)\\s+", "");
+                    boolean interest=Set.of("예금이자","이자").contains(type) || memo.equals("예금이자")
+                        || ("IBK".equals(bankCode) && memo.matches("[0-9]{4}년결산"));
+                    if(deposit.signum()>0 && (interest || memo.equals("환급인천남동구"))) {
+                        long transactionId=jdbc.queryForObject("SELECT LAST_INSERT_ID()",Long.class);
+                        cashPlans.confirmBankWithoutPlan(transactionId,
+                            new CashPlanService.BankReviewInput(0,true,interest?"이자수입":"인천 남동구 환급금 자동분류",deposit,null),user);
+                    } else if (transferRemark(f.get("description")))
                         newTransfers.put(jdbc.queryForObject("SELECT LAST_INSERT_ID()",Long.class),((BigDecimal)f.get("withdraw_amount")).signum()>0);
                 }
                 else{update("accounting_bank_transactions",f,old.get("id"));jdbc.update("UPDATE accounting_bank_transactions SET last_imported_at=CURRENT_TIMESTAMP(6) WHERE id=?",old.get("id"));audit(user,"UPDATE","ACCOUNTING_BANK",old.get("id"),withoutRaw(old),compare);updated++;}
