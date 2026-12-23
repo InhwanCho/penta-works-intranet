@@ -282,6 +282,40 @@ class TaxInvoiceDatabaseTest {
         assertEquals("ENDED",jdbc.queryForObject("SELECT state FROM accounting_invoice_series",String.class));
     }
 
+    @Test void recurringRescheduleKeepsOrReplacesMonthlyDay() {
+        var series=new RecurringInvoiceService(jdbc,service,remote,new ObjectMapper().findAndRegisterModules(),new DataSourceTransactionManager(jdbc.getDataSource()));
+        long source=((Number)save().get("id")).longValue();
+        jdbc.update("UPDATE accounting_tax_invoices SET status='ISSUED',issued_at='2026-01-20',environment='test' WHERE id=?",source);
+        var pick=new RecurringInvoiceService.Selection(source,"담당자","test@example.com",List.of("{M}월 관리"),"",null);
+        var start=LocalDate.parse("2026-02-01");
+        series.register(new RecurringInvoiceService.Plan(start,null,31,"09:00",List.of(pick)),1,start);
+        var once=new RecurringInvoiceService.Action(0,"reschedule",start.withDayOfMonth(25),false);
+        assertThrows(IllegalArgumentException.class,()->series.change(1,once,1,start.plusMonths(1)));
+        assertThrows(IllegalArgumentException.class,()->series.change(1,new RecurringInvoiceService.Action(0,"reschedule",start.plusMonths(1),true),1,start));
+        series.change(1,once,1,start);
+        assertThrows(IllegalArgumentException.class,()->series.change(1,once,1,start));
+        when(remote.issue(anyString(),any(),any())).thenReturn(1);
+        var first=once.date().atTime(9,0);
+        series.dispatchAt(first);
+        verify(remote,never()).issue(anyString(),any(),any());
+        series.change(1,new RecurringInvoiceService.Action(1,"approve"),1,start);
+        series.dispatchAt(first);
+        verify(remote).issue(anyString(),argThat(d->d.writeDate().equals(once.date())),any());
+        assertEquals("2026-03-31",jdbc.queryForObject("SELECT next_date FROM accounting_invoice_series",String.class));
+        var march=LocalDate.parse("2026-03-27");
+        series.change(1,new RecurringInvoiceService.Action(4,"reschedule",march,true),1,start);
+        series.dispatchAt(march.atTime(9,0));
+        assertEquals("2026-04-27",jdbc.queryForObject("SELECT next_date FROM accounting_invoice_series",String.class));
+        var next=new RecurringInvoiceService.Action(7,"reschedule",march.plusMonths(1).plusDays(1),false);
+        for(String state:List.of("PROCESSING","ENDED")){
+            jdbc.update("UPDATE accounting_invoice_series SET state=?",state);
+            assertThrows(IllegalArgumentException.class,()->series.change(1,next,1,start));
+        }
+        jdbc.update("UPDATE accounting_invoice_series SET state='HOLD'");
+        jdbc.update("INSERT INTO accounting_invoice_cycles VALUES(1,'2026-04-01',?)",source);
+        assertThrows(IllegalArgumentException.class,()->series.change(1,next,1,start));
+    }
+
     @Test void recurringHoldsOnExistingManualInvoice() {
         var series=new RecurringInvoiceService(jdbc,service,remote,new ObjectMapper().findAndRegisterModules(),new DataSourceTransactionManager(jdbc.getDataSource()));
         long source=((Number)save().get("id")).longValue();

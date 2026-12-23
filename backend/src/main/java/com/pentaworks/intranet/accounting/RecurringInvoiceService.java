@@ -31,7 +31,9 @@ public class RecurringInvoiceService {
     public record Selection(long sourceId, String contact, String email, List<String> names, String remark,
                             TaxInvoiceDocument.Party customer) {}
     public record Plan(LocalDate start, LocalDate end, int day, String time, List<Selection> selections) {}
-    public record Action(int version, String action) {}
+    public record Action(int version, String action, LocalDate date, boolean monthly) {
+        public Action(int version, String action) { this(version,action,null,false); }
+    }
 
     private static LocalDate due(LocalDate month, int day) {
         return month.withDayOfMonth(Math.min(day,month.lengthOfMonth()));
@@ -154,7 +156,9 @@ public class RecurringInvoiceService {
 
     public Object list() {
         var rows = db.queryForList("""
-            SELECT s.*,i.total_amount,i.supply_amount,i.tax_amount,l.status last_status
+            SELECT s.*,i.total_amount,i.supply_amount,i.tax_amount,l.status last_status,
+              EXISTS(SELECT 1 FROM accounting_invoice_cycles c WHERE c.series_id=s.id
+                AND c.period_start=DATE_FORMAT(s.next_date,'%Y-%m-01')) attempted
             FROM accounting_invoice_series s JOIN accounting_tax_invoices i ON i.id=s.source_id
             LEFT JOIN accounting_tax_invoices l ON l.id=s.last_invoice_id
             ORDER BY s.state='ENDED',s.next_date,s.id
@@ -175,12 +179,34 @@ public class RecurringInvoiceService {
         return rows.get(0);
     }
 
+    private boolean attempted(long id, LocalDate next) {
+        return db.queryForObject("SELECT COUNT(*) FROM accounting_invoice_cycles WHERE series_id=? AND period_start=?",
+            Integer.class,id,next.withDayOfMonth(1))>0;
+    }
+
     public void change(long id,Action request,long user,LocalDate today) {
         tx.executeWithoutResult(t -> {
             var row=locked(id,request.version());
             String state=row.get("state").toString();
             if (Set.of("PROCESSING","ENDED").contains(state)) throw new IllegalArgumentException("처리 중이거나 종료된 계약입니다.");
             LocalDate next=date(row,"next_date");
+            if ("reschedule".equals(request.action())) {
+                LocalDate chosen=request.date();
+                if (chosen==null || !YearMonth.from(next).equals(YearMonth.from(chosen)))
+                    throw new IllegalArgumentException("해당 회차와 같은 월의 날짜를 선택해주세요.");
+                LocalTime time=LocalTime.parse(row.get("issue_time").toString());
+                if (chosen.isBefore(today) || (chosen.equals(today) && !time.isAfter(LocalTime.now(KOREA))))
+                    throw new IllegalArgumentException("이미 지난 발행 시각입니다. 이후 날짜를 선택해주세요.");
+                if (attempted(id,next))
+                    throw new IllegalArgumentException("이미 발급을 시도한 회차입니다. 매출 내역을 확인해주세요.");
+                int day=request.monthly()?chosen.getDayOfMonth():((Number)row.get("issue_day")).intValue();
+                db.update("""
+                    UPDATE accounting_invoice_series SET next_date=?,issue_day=?,updated_by=?,version=version+1
+                    WHERE id=?
+                    """,chosen,day,user,id);
+                audit(user,id,"UPDATE");
+                return;
+            }
             String target=switch(request.action()) {
                 case "approve" -> {
                     if(!state.equals("REVIEW") || !YearMonth.from(next).equals(YearMonth.from(today)))
@@ -192,8 +218,7 @@ public class RecurringInvoiceService {
                     yield "PAUSED";
                 }
                 case "resume" -> {
-                    if (db.queryForObject("SELECT COUNT(*) FROM accounting_invoice_cycles WHERE series_id=? AND period_start=?",
-                        Integer.class,id,next.withDayOfMonth(1))>0)
+                    if (attempted(id,next))
                         throw new IllegalArgumentException("이미 발급을 시도한 달입니다. 매출 내역에서 결과를 확인한 뒤 해당 회차를 건너뛰세요.");
                     if(!state.equals("PAUSED") && !state.equals("HOLD")) throw new IllegalArgumentException("재개할 수 없는 계약입니다.");
                     yield "REVIEW";

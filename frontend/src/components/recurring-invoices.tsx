@@ -15,7 +15,7 @@ type Bill={id:number;document:InvoiceDocument;total_amount:number;supply_amount:
 type Source=Bill & {issuedDate:string;registered:boolean};
 type Selection={source:Source;customer:Party;contact:string;email:string;names:string[];remark:string};
 const states={REVIEW:"확인 대기",APPROVED:"승인 완료",ACTIVE:"자동발행 중",PROCESSING:"발행 중",PAUSED:"일시정지",HOLD:"확인 필요",ENDED:"종료"};
-type Series=Bill & {state:keyof typeof states;version:number;next_date:string;issue_time:string;issue_day:number;end_month?:string;message?:string;issuer:Party;last_status?:string};
+type Series=Bill & {attempted:boolean|number;state:keyof typeof states;version:number;next_date:string;issue_time:string;issue_day:number;end_month?:string;message?:string;issuer:Party;last_status?:string};
 
 function suggest(value:string,date:string){
   const [year,month]=date.split("-");
@@ -116,8 +116,47 @@ function SourceGroup({rows,chosen,manual,toggle}:{
   </details>;
 }
 
+function Reschedule({row,busy,cancel,save}:{row:Series;busy:boolean;cancel:()=>void;save:(date:string,monthly:boolean)=>void}){
+  const [date,setDate]=useState(row.next_date);
+  const [monthly,setMonthly]=useState(false);
+  const month=row.next_date.slice(0,7);
+  const following=shiftMonth(month,1);
+  const hasNext=!row.end_month || following<=row.end_month.slice(0,7);
+  const bounds=monthBounds(month);
+  const today=koreaToday();
+  const minimum=today>bounds.from?today:bounds.from;
+  const valid=date>=minimum && date<=bounds.to && new Date(date+"T"+row.issue_time+"+09:00").getTime()>Date.now();
+  const day=monthly?Number(date.slice(-2)):row.issue_day;
+  const next=following+"-"+String(Math.min(day,Number(monthBounds(following).to.slice(-2)))).padStart(2,"0");
+  const changed=date!==row.next_date || day!==row.issue_day;
+  return <form className="repeat-summary rc-reschedule" onSubmit={e=>{
+    e.preventDefault();
+    if(valid && changed && !busy)save(date,monthly);
+  }}>
+    <div className="repeat-actions">
+      <label>발행 예정일 <input style={{width:"auto"}} type="date" required min={minimum} max={bounds.to} value={date} disabled={busy}
+        onChange={e=>setDate(e.target.value)}/></label>
+      <span>{row.issue_time} (한국 시간)</span>
+    </div>
+    {hasNext && <div className="repeat-actions" role="radiogroup" aria-label="변경 범위">
+      <label><input type="radio" name="scope" disabled={busy} checked={!monthly} onChange={()=>setMonthly(false)}/>이번 회차만 변경</label>
+      <label><input type="radio" name="scope" disabled={busy} checked={monthly} onChange={()=>setMonthly(true)}/>이후 매월 발행일도 변경</label>
+    </div>}
+    <div aria-live="polite">{valid?<>
+      <strong>작성일·공급일 {date}</strong>
+      {hasNext?<> · 다음 회차 {next} (매월 {day===31?"말일":day+"일"})</>:" · 마지막 회차"}
+      {hasNext && day>=29 && day<31 && <div>해당 날짜가 없는 달은 말일에 발행합니다.</div>}
+    </>:<span role="alert">해당 월 안에서 발행 시각이 지나지 않은 날짜를 선택하세요.</span>}</div>
+    <div className="repeat-actions">
+      <button type="button" disabled={busy} onClick={cancel}>취소</button>
+      <button type="submit" className="tax-primary" disabled={busy||!valid||!changed}>변경 저장</button>
+    </div>
+  </form>;
+}
+
 export function RecurringInvoices(){
   const current=koreaToday().slice(0,7);
+  const [changing,setChanging]=useState<string|null>(null);
   const [stage,setStage]=useState<"list"|"select"|"edit"|"preview">("list");
   const [month,setMonth]=useState(shiftMonth(current,-1));
   const [start,setStart]=useState(current),[end,setEnd]=useState("");
@@ -133,7 +172,7 @@ export function RecurringInvoices(){
     setPicks(old=>old.map(item=>item===p?{...item,...change}:item));
   }
   function move(to:typeof stage){
-    setStage(to);setError("");setNotice("");
+    setChanging(null);setStage(to);setError("");setNotice("");
     requestAnimationFrame(()=>alignInTab(document.getElementById("repeat-top"),8));
   }
   async function post(url:string,body:object){
@@ -161,6 +200,9 @@ export function RecurringInvoices(){
     {list.isLoading?"불러오는 중…":list.data?.length===0 && <div className="repeat-card">등록한 정기발행이 없습니다.</div>}
     {list.data?.map(row=>{
       const d=row.document,review=row.state==="REVIEW",paused=["PAUSED","HOLD"].includes(row.state);
+      const key=row.id+"-"+row.version;
+      const canChange=!row.attempted && current<=row.next_date.slice(0,7) &&
+        new Date(monthBounds(row.next_date.slice(0,7)).to+"T"+row.issue_time+"+09:00").getTime()>Date.now();
       return <article className="repeat-card" key={row.id}>
         <strong>{states[row.state]}{row.state!=="ENDED" && " · "+row.next_date+" "+row.issue_time}</strong>
         {summary(row)}
@@ -172,12 +214,16 @@ export function RecurringInvoices(){
           {d.remark && <span>비고 {d.remark}</span>}
           {review && <span>공급자 {row.issuer.corpName} · 작성일과 공급일 {row.next_date}</span>}
           {review && current!==row.next_date.slice(0,7) && <span>{current>row.next_date.slice(0,7)?"지난 회차를 건너뛰어 주세요.":"발행월에 승인할 수 있습니다."}</span>}
-          {row.state!=="PROCESSING" && <div className="repeat-actions">
+          {row.state!=="PROCESSING" && (changing===key && canChange ?
+            <Reschedule key={key} row={row} busy={busy} cancel={()=>{setChanging(null);setError("");}}
+              save={(date,monthly)=>void post(path+"/"+row.id,{version:row.version,action:"reschedule",date,monthly})}/> :
+            <div className="repeat-actions">
+            {canChange && <button type="button" disabled={busy} onClick={()=>{setChanging(key);setError("");setNotice("");}}>발행일 변경</button>}
             {review && current===row.next_date.slice(0,7) && action(row,"approve","확인 후 발행","예정 시각이 지났으면 곧바로 발행됩니다. 성공하면 다음 달부터 자동발행합니다.")}
             {paused?action(row,"resume","확인 대기로 변경","다시 승인해야 발행됩니다."):action(row,"pause","일시정지")}
             {action(row,"skip","한 달 건너뛰기","종료월이면 정기발행이 종료됩니다.")}
             {action(row,"end","정기발행 종료")}
-          </div>}
+          </div>)}
         </>}
       </article>;
     })}

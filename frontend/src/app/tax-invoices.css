@@ -69,6 +69,9 @@ html[data-theme="dark"] .tax-breadcrumb>span{border-bottom-color:#e5e7eb}
   padding:16px; gap:8px; align-content:start;
 }
 .repeat .repeat-summary {gap:3px; padding:8px; background:var(--tax-soft); border-radius:6px}
+.repeat .repeat-summary.rc-reschedule {gap:12px;padding:14px}
+.repeat .rc-reschedule label {white-space:nowrap;display:inline-flex;align-items:center;gap:6px;margin-right:10px;cursor:pointer}
+.tax-workspace .repeat .rc-reschedule input[type=radio] {width:16px;height:16px;min-height:0;margin:0;accent-color:var(--acct-primary)}
 .repeat .repeat-actions {display:flex; gap:8px; align-items:center; flex-wrap:wrap}
 .repeat .repeat-fields {display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))}
 .tax-workspace .repeat label {font-size:inherit; min-width:0; color:inherit}
