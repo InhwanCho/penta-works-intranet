@@ -61,6 +61,8 @@ function SourceGroup({rows,chosen,manual,toggle}:{
     ? "사업자번호 · 금액 일치"
     : new Set(names.map(n=>n?.replace(/\s/g,"").toLowerCase())).size===1?"상호 · 금액 일치":"상호 또는 사업자번호와 금액 일치";
   const items=(r:Source)=>r.document.items.map(i=>i.name).join(", ");
+  const addresses=new Set(rows.map(r=>r.document.customer.addr?.trim().replace(/\s+/g," ")||""));
+  const differentAddresses=addresses.size>1;
   const remarks=new Set(rows.map(r=>r.document.remark));
   const variants=[...new Set(rows.map(items))];
   const itemSummary=variants.slice(0,2).join(" / ");
@@ -72,7 +74,10 @@ function SourceGroup({rows,chosen,manual,toggle}:{
   return <details className="rc-group">
     <summary className="repeat-choice">
       <Copy size={16} aria-hidden/>
-      <strong className="rc-source-name">{names.join(" / ")}<span className="rc-manual">{reason}</span></strong>
+      <strong className="rc-source-name">{names.join(" / ")}<span className="rc-manual">{reason}{differentAddresses && (addresses.has("")?" · 주소 확인":" · 주소 다름")}</span>
+        {differentAddresses && rows.filter(r=>chosen.has(r.id)).map(r=>
+          <small key={r.id} style={{display:"block"}}>선택 · {r.document.customer.addr?.trim()||"주소 없음"}</small>)}
+      </strong>
       <span className="rc-source-item">{monthOnly?highlight(itemSummary):itemSummary}{variants.length>2 && " 외 "+(variants.length-2)+"종"}</span>
       <span className="rc-source-date">{rows.length}건{registered>0 && " · 등록됨 "+registered+"건"}</span>
       <strong className="rc-source-amount">각 {invoiceMoney(rows[0].total_amount)}</strong>
@@ -88,6 +93,7 @@ function SourceGroup({rows,chosen,manual,toggle}:{
         return <label className="repeat-choice" key={r.id}>
           <input type="checkbox" disabled={!!r.registered} checked={chosen.has(r.id)} onChange={()=>toggle(r)}/>
           <span className="rc-source-name"><b>{c.corpName}</b> · {c.corpNum||"번호 없음"}
+            <small>주소　<span className={differentAddresses?"rc-difference":""}>{c.addr?.trim()||"주소 없음"}</span></small>
             <small>{c.contactName} {c.email}</small>
             {!r.registered && missing.length>0 && <span className="rc-manual">입력 필요 · {missing.join(", ")}</span>}
           </span>
@@ -180,7 +186,7 @@ export function RecurringInvoices(){
   const query=search.trim().toLowerCase();
   const results=(sources.data??[]).filter(({id,document:d})=>
     (!onlyPicked || chosen.has(id)) &&
-    [d.customer.corpName,d.customer.corpNum,...d.items.map(i=>i.name)].some(text=>text.toLowerCase().includes(query)));
+    [d.customer.corpName,d.customer.corpNum,d.customer.addr||"",...d.items.map(i=>i.name)].some(text=>text.toLowerCase().includes(query)));
   const groups=duplicateGroups(sources.data??[]);
   const manual=manualSelections(sources.data??[],groups);
   const visibleIds=new Set(results.map(r=>r.id));
@@ -254,7 +260,7 @@ export function RecurringInvoices(){
     {selecting ? <>
       <div className="accounting-filter-bar cash-plan-filter-card rc-filter">
         <label title={picks.length?"선택 해제 후 발행월을 변경할 수 있습니다.":undefined}>발행월<input type="month" value={month} max={current} disabled={!!picks.length} onChange={e=>{setMonth(e.target.value);setSearch("");}}/></label>
-        <label>검색어<SearchField value={search} onValueChange={setSearch} placeholder="거래처, 사업자번호, 품목" /></label>
+        <label>검색어<SearchField value={search} onValueChange={setSearch} placeholder="거래처, 사업자번호, 주소, 품목" /></label>
         <div className="repeat-actions">
           <button type="button" disabled={!picks.length} aria-pressed={onlyPicked} onClick={()=>{setSearch("");setOnlyPicked(!onlyPicked);}}>{onlyPicked?"전체 보기":"선택만 보기"}</button>
           <button type="button" disabled={!picks.length} onClick={()=>deselect(picks.map(p=>p.source))}>선택 해제</button>
@@ -350,6 +356,7 @@ export function RecurringInvoices(){
           <div className="rc-edit-line">
             <div className="rc-customer"><strong>{p.customer.corpName}</strong>
               <small>{p.customer.corpNum.replace(/^(...)(..)(.....)$/,"$1-$2-$3")}</small>
+              {byId.has(p.source.id) && <small>{p.customer.addr?.trim()||"주소 없음"}</small>}
               <small>원본 {p.source.issuedDate}</small></div>
             <div className="rc-items">{p.names.map((name,n)=><label key={n}>
               <span className="rc-name-input">
