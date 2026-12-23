@@ -184,6 +184,22 @@ public class RecurringInvoiceService {
             Integer.class,id,next.withDayOfMonth(1))>0;
     }
 
+    public record Target(long id, Integer version) {}
+    public record BatchSchedule(List<Target> targets, LocalDate date, boolean monthly) {}
+
+    public void rescheduleAll(BatchSchedule batch,long user,LocalDate today) {
+        if (batch.targets()==null || batch.targets().isEmpty() || batch.date()==null)
+            throw new IllegalArgumentException("변경할 정기발행과 날짜를 선택해주세요.");
+        // Lock in a consistent order. Each change joins this transaction, including its audit entry.
+        var versions=new TreeMap<Long,Integer>();
+        for (var target:batch.targets()) {
+            if (target==null || target.version()==null || versions.put(target.id(),target.version())!=null)
+                throw new IllegalArgumentException("선택한 정기발행을 다시 확인해주세요.");
+        }
+        tx.executeWithoutResult(status -> versions.forEach((id,version) ->
+            change(id,new Action(version,"reschedule",batch.date(),batch.monthly()),user,today)));
+    }
+
     public void change(long id,Action request,long user,LocalDate today) {
         tx.executeWithoutResult(t -> {
             var row=locked(id,request.version());

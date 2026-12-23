@@ -282,3 +282,23 @@ html[data-theme=dark] .tax-price-choice {--choice:#91c4ff}
 .office-frame .tax-items .account-record-field:has(.tax-price-choice) {grid-template-columns:max-content minmax(0,1fr);align-items:center}
 .office-frame .tax-items .account-record-field:has(.tax-price-choice) dt {white-space:nowrap;min-width:6em}
 @media(pointer:coarse){.office-frame .tax-workspace .tax-items .tax-price-choice button[aria-pressed] {min-height:42px}}
+
+.rc-batch-options {display:grid;gap:10px;background:var(--tax-soft);padding:16px;border:1px solid var(--tax-border);border-radius:6px}
+.rc-batch-options label,.rc-batch-all {display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-height:44px;cursor:pointer}
+.rc-batch-options .repeat-actions {gap:10px 24px}
+.rc-batch-list {border:1px solid var(--tax-border);border-radius:6px;overflow:hidden}
+.rc-batch-all {padding:8px 16px;background:var(--tax-soft);font-weight:600}
+.rc-batch-row {display:grid;grid-template-columns:26px minmax(0,1fr) minmax(11em,auto) minmax(15em,auto);gap:12px;align-items:center;padding:14px 16px;overflow-wrap:anywhere}
+.rc-batch-row + .rc-batch-row,.rc-batch-all + .rc-batch-row {border-top:1px solid var(--tax-border)}
+.rc-batch-row>span {display:grid;gap:3px}
+.rc-batch-row>span>span {color:var(--acct-text)}
+.rc-batch label.rc-batch-row {cursor:pointer}
+.rc-batch label.rc-batch-row:hover {background:var(--acct-hover)}
+.rc-batch label.rc-batch-row:has(:checked) {background:var(--acct-selected);box-shadow:inset 4px 0 var(--acct-ring)}
+.rc-batch label:has(:focus-visible) {outline:2px solid var(--acct-ring);outline-offset:-2px}
+html[data-theme] .office-frame .tax-workspace .rc-batch input:is([type=radio],[type=checkbox]) {width:22px;height:22px;min-height:22px;margin:0;flex:none;accent-color:var(--acct-primary)}
+@container invoice-config (max-width:840px) {
+  .rc-batch-row {grid-template-columns:24px minmax(0,1fr);gap:6px 12px}
+  .rc-batch-row>span {grid-column:2}
+  .rc-batch-row>span:not(:first-of-type) {display:flex;flex-wrap:wrap;gap:4px 12px}
+}

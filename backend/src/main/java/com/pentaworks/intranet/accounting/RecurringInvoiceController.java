@@ -26,6 +26,11 @@ public class RecurringInvoiceController {
         service.register(plan,accounting.user(auth.getName()),LocalDate.now(RecurringInvoiceService.KOREA));
     }
 
+    @PostMapping("/reschedule")
+    public void reschedule(@RequestBody RecurringInvoiceService.BatchSchedule batch, Authentication auth) {
+        service.rescheduleAll(batch,accounting.user(auth.getName()),LocalDate.now(RecurringInvoiceService.KOREA));
+    }
+
     @PostMapping("/{id}")
     public void change(@PathVariable long id,@RequestBody RecurringInvoiceService.Action action, Authentication auth) {
         service.change(id,action,accounting.user(auth.getName()),LocalDate.now(RecurringInvoiceService.KOREA));

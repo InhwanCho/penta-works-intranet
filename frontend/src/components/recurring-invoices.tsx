@@ -154,8 +154,112 @@ function Reschedule({row,busy,cancel,save}:{row:Series;busy:boolean;cancel:()=>v
   </form>;
 }
 
+function canReschedule(row:Series){
+  return !row.attempted && row.state!=="ENDED" && row.state!=="PROCESSING" &&
+    new Date(monthBounds(row.next_date.slice(0,7)).to+"T"+row.issue_time+"+09:00").getTime()>Date.now();
+}
+
+function dated(value:string){
+  return value+" ("+"일월화수목금토"[new Date(value+"T00:00Z").getUTCDay()]+")";
+}
+
+function BatchSchedule({rows,busy,error,cancel,save}:{
+  rows:Series[];busy:boolean;error:string;cancel:()=>void;
+  save:(selected:Series[],date:string,monthly:boolean)=>void;
+}){
+  const months=[...new Set(rows.map(r=>r.next_date.slice(0,7)))].sort();
+  const [month,setMonth]=useState(months[0]);
+  const [source,setSource]=useState("");
+  const [date,setDate]=useState("");
+  const [monthly,setMonthly]=useState(false);
+  const [review,setReview]=useState(false);
+  const [ids,setIds]=useState<Set<number>>(new Set());
+  const candidates=rows.filter(r=>r.next_date.startsWith(month));
+  const dates=[...new Set(candidates.map(r=>r.next_date))].sort();
+  const visible=candidates.filter(r=>!source || r.next_date===source);
+  const selected=visible.filter(r=>ids.has(r.id));
+  const all=selected.length===visible.length;
+  const bounds=monthBounds(month);
+  const today=koreaToday();
+  const min=today>bounds.from?today:bounds.from;
+  const valid=date>=min && date<=bounds.to && selected.every(r=>new Date(date+"T"+r.issue_time+"+09:00").getTime()>Date.now());
+  const day=Number(date.slice(-2));
+  const following=shiftMonth(month,1);
+  const lastDay=Number(monthBounds(following).to.slice(-2));
+  const changes=selected.filter(r=>date!==r.next_date || (monthly && day!==r.issue_day));
+  function toggle(id:number){
+    const next=new Set(ids);
+    if(next.has(id))next.delete(id);else next.add(id);
+    setIds(next);
+  }
+  function showReview(value:boolean){
+    setReview(value);
+    requestAnimationFrame(()=>alignInTab(document.getElementById("repeat-top"),8));
+  }
+  return <section className="repeat repeat-config rc-batch" id="repeat-top">
+    <header className="rc-tools">
+      <button disabled={busy} onClick={()=>review?showReview(false):cancel()}><ArrowLeft size={16}/>{review?"선택 수정":"목록으로"}</button>
+      <h2>{review?"변경 내역 확인":"발행일 일괄 변경"}</h2>
+      <strong className="rc-total" aria-live="polite">{review?changes.length+"건 변경":selected.length+"건 선택"}</strong>
+      {!review && <button className="rc-next" disabled={!valid||!changes.length} onClick={()=>showReview(true)}>변경 내역 확인</button>}
+    </header>
+    {error && <strong role="alert">{error} 목록으로 돌아가 최신 일정을 확인해주세요.</strong>}
+    {!review?<div className="rc-batch-options">
+      <div className="repeat-actions">
+        <label>발행 월<select value={month} onChange={e=>{setMonth(e.target.value);setSource("");setIds(new Set());setDate("");setMonthly(false);}}>
+          {months.map(m=><option key={m}>{m}</option>)}
+        </select></label>
+        <label>기존 예정일<select value={source} onChange={e=>{setSource(e.target.value);setIds(new Set());}}>
+          <option value="">전체 날짜</option>
+          {dates.map(d=><option key={d} value={d}>{dated(d)}{d===bounds.to?" · 말일":""}</option>)}
+        </select></label>
+        <label>새 발행일<input type="date" min={min} max={bounds.to} value={date} onChange={e=>setDate(e.target.value)}/></label>
+        {date && valid && <strong>{dated(date)}</strong>}
+      </div>
+      <div className="repeat-actions" role="radiogroup" aria-label="변경 범위">
+        <label><input type="radio" name="batch-scope" checked={!monthly} onChange={()=>setMonthly(false)}/>이번 회차만 변경</label>
+        <label><input type="radio" name="batch-scope" checked={monthly} onChange={()=>setMonthly(true)}/>이후 매월 발행일도 변경</label>
+      </div>
+      {date && !valid?<strong role="alert">같은 달 안에서 선택한 모든 건의 발행 시각이 지나지 않은 날을 선택하세요.</strong>:
+        date && selected.length>0 && !changes.length?<strong>이미 같은 일정입니다. 다른 날짜를 선택하세요.</strong>:
+        <span>변경 가능한 건만 표시합니다. 발행 월이나 기존 예정일을 바꾸면 선택이 해제됩니다.</span>}
+    </div>:<div className="rc-batch-options">
+      <strong>작성일·공급일 {dated(date)} · {monthly?"이후 매월 "+(day===31?"말일":day+"일")+" 발행":"이번 회차만 변경"}</strong>
+      <span>발행 시각과 승인·일시정지 상태는 유지됩니다. {monthly && day>=29 && day<31 && "해당 날짜가 없는 달은 말일에 발행합니다."}</span>
+      {changes.length<selected.length && <span>일정이 같은 {selected.length-changes.length}건은 제외했습니다.</span>}
+    </div>}
+    <div className="rc-batch-list">
+      {!review && <label className="rc-batch-all"><input type="checkbox" checked={all}
+        ref={el=>{if(el)el.indeterminate=!all && selected.length>0;}}
+        onChange={()=>setIds(new Set(all?[]:visible.map(r=>r.id)))}/>현재 목록 전체 선택 ({visible.length}건)</label>}
+      {(review?changes:visible).map(r=>{
+        const c=r.document.customer;
+        const nextDay=monthly?day:r.issue_day;
+        const next=following+"-"+String(Math.min(nextDay,lastDay)).padStart(2,"0");
+        const details=<>
+          <span><strong>{c.corpName}</strong><span>{c.addr?.trim()||"주소 없음"}</span><span>{r.document.items.map(i=>i.name).join(", ")}</span></span>
+          <span><strong>{invoiceMoney(r.total_amount)}</strong><span>{states[r.state]} · {r.issue_time}</span></span>
+          <span><span>{review?"기존 ":""}{dated(r.next_date)}</span>
+          {review && <strong>변경 {dated(date)}</strong>}
+          {review?<strong>{r.end_month && r.end_month.slice(0,7)<following?"마지막 회차":"다음 회차 "+dated(next)}</strong>:
+            <span>매월 {r.issue_day===31?"말일":r.issue_day+"일"}</span>}</span>
+        </>;
+        return review?<div className="rc-batch-row" key={r.id}><CalendarDays size={20} aria-hidden/>{details}</div>:
+          <label className="rc-batch-row" key={r.id}><input type="checkbox" checked={ids.has(r.id)} onChange={()=>toggle(r.id)}/>{details}</label>;
+      })}
+    </div>
+    {review && <div className="repeat-actions">
+      <button className="tax-primary" disabled={busy||!valid||!changes.length} onClick={()=>save(changes,date,monthly)}>
+        {busy?"저장 중…":changes.length+"건 변경 저장"}
+      </button>
+      <button disabled={busy} onClick={()=>showReview(false)}>선택으로 돌아가기</button>
+    </div>}
+  </section>;
+}
+
 export function RecurringInvoices(){
   const current=koreaToday().slice(0,7);
+  const [batch,setBatch]=useState<Series[]|null>(null);
   const [changing,setChanging]=useState<string|null>(null);
   const [stage,setStage]=useState<"list"|"select"|"edit"|"preview">("list");
   const [month,setMonth]=useState(shiftMonth(current,-1));
@@ -172,17 +276,17 @@ export function RecurringInvoices(){
     setPicks(old=>old.map(item=>item===p?{...item,...change}:item));
   }
   function move(to:typeof stage){
-    setChanging(null);setStage(to);setError("");setNotice("");
+    setBatch(null);setChanging(null);setStage(to);setError("");setNotice("");
     requestAnimationFrame(()=>alignInTab(document.getElementById("repeat-top"),8));
   }
-  async function post(url:string,body:object){
+  async function post(url:string,body:object,success?:string){
     setBusy(true);setError("");setNotice("");
     try{
       await api(url,{method:"POST",body:JSON.stringify(body)});
       setPicks([]);move("list");
-      setNotice(url===path?"등록했습니다. 발행월에 첫 달 내역을 확인하고 승인해주세요.":"변경했습니다.");
+      setNotice(success ?? (url===path?"등록했습니다. 발행월에 첫 달 내역을 확인하고 승인해주세요.":"변경했습니다."));
       await list.refetch();
-    }catch(e){setError((e as Error).message);}
+    }catch(e){setError((e as Error).message);if(batch)alignInTab(document.getElementById("repeat-top"),8);}
     finally{setBusy(false);}
   }
   function action(row:Series,key:string,title:string,description=""){
@@ -192,8 +296,18 @@ export function RecurringInvoices(){
     }}>{title}</button>;
   }
   const alerts=<>{error && <strong role="alert">{error}</strong>}{notice && <span role="status">{notice}</span>}</>;
+  if(batch)return <BatchSchedule rows={batch} busy={busy} error={error}
+    cancel={()=>{move("list");void list.refetch();}}
+    save={(rows,date,monthly)=>void post(path+"/reschedule",{
+      targets:rows.map(({id,version})=>({id,version})),date,monthly
+    },rows.length+"건의 발행일을 "+dated(date)+"로 변경했습니다.")}/>;
+  const eligible=stage==="list"?list.data?.filter(canReschedule)??[]:[];
   if(stage==="list")return <section className="repeat" id="repeat-top">
     <div className="repeat-actions"><button className="tax-primary" disabled={busy} onClick={()=>{setExpanded([]);setMonth(shiftMonth(current,-1));setStart(current);setDay(31);setEnd("");setSearch("");setOnlyPicked(false);move("select");}}>지난달 발행 내역 불러오기</button>
+      {eligible.length>0 && <button disabled={busy||list.isFetching} onClick={()=>{
+        setChanging(null);setError("");setNotice("");setBatch(eligible);
+        requestAnimationFrame(()=>alignInTab(document.getElementById("repeat-top"),8));
+      }}><CalendarDays size={18}/>발행일 일괄 변경</button>}
       <button onClick={()=>void list.refetch()} disabled={list.isFetching}>새로고침</button></div>
     <p>첫 달은 확인 후 발행합니다. 첫 발행이 성공하면 다음 달부터 같은 금액으로 자동발행합니다.</p>
     {alerts}{list.error?.message}
@@ -201,8 +315,7 @@ export function RecurringInvoices(){
     {list.data?.map(row=>{
       const d=row.document,review=row.state==="REVIEW",paused=["PAUSED","HOLD"].includes(row.state);
       const key=row.id+"-"+row.version;
-      const canChange=!row.attempted && current<=row.next_date.slice(0,7) &&
-        new Date(monthBounds(row.next_date.slice(0,7)).to+"T"+row.issue_time+"+09:00").getTime()>Date.now();
+      const canChange=canReschedule(row);
       return <article className="repeat-card" key={row.id}>
         <strong>{states[row.state]}{row.state!=="ENDED" && " · "+row.next_date+" "+row.issue_time}</strong>
         {summary(row)}
