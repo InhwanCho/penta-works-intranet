@@ -53,7 +53,7 @@ public class PortalController {
                 WHERE deleted_at IS NULL ORDER BY work_date DESC,id DESC LIMIT 4
                 """),
             "notes",jdbc.queryForList("""
-                SELECT id,project title,DATE_FORMAT(research_date,'%Y-%m-%d') workDate,researchers,sample_key IS NOT NULL AS sample
+                SELECT id,COALESCE(title,project) title,DATE_FORMAT(research_date,'%Y-%m-%d') workDate,researchers,sample_key IS NOT NULL AS sample
                 FROM research_notes ORDER BY COALESCE(edited_at,created_at) DESC,id DESC LIMIT 4
                 """),
             "notices",jdbc.queryForList("""

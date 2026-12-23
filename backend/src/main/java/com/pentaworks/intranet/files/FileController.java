@@ -33,7 +33,7 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/api/v1/files")
 public class FileController {
     private static final Set<String> ALLOWED_TYPES = Set.of(
-        "image/jpeg", "image/png", "image/gif", "image/webp", "application/pdf");
+        "image/jpeg", "image/png", "image/gif", "image/webp", "application/pdf", "text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 
     private final JdbcTemplate jdbc;
     private final Path uploadRoot;
@@ -47,9 +47,11 @@ public class FileController {
     public Map<String, Object> upload(@RequestParam("file") MultipartFile file, Authentication auth) throws IOException {
         String mime = file.getContentType() == null ? "application/octet-stream" : file.getContentType();
         if (file.isEmpty()) throw new IllegalArgumentException("빈 파일은 업로드할 수 없습니다.");
-        if (!ALLOWED_TYPES.contains(mime)) throw new IllegalArgumentException("이미지 또는 PDF 파일만 업로드할 수 있습니다.");
+        if (!ALLOWED_TYPES.contains(mime)) throw new IllegalArgumentException("이미지, PDF, CSV, XLSX 파일만 업로드할 수 있습니다.");
         String original = Path.of(file.getOriginalFilename() == null ? "file" : file.getOriginalFilename()).getFileName().toString();
         String extension = original.contains(".") ? original.substring(original.lastIndexOf('.')).toLowerCase() : "";
+        if ((mime.startsWith("application/vnd.") && !extension.equals(".xlsx")) || (mime.equals("text/csv") && !extension.equals(".csv")))
+            throw new IllegalArgumentException("파일 형식을 확인하세요.");
         Path directory = uploadRoot.resolve(LocalDate.now().toString().substring(0, 7));
         Files.createDirectories(directory);
         Path destination = directory.resolve(UUID.randomUUID() + extension).normalize();
@@ -78,13 +80,22 @@ public class FileController {
     public ResponseEntity<Resource> content(@PathVariable long id, @RequestParam(defaultValue = "false") boolean download,
         Authentication auth) {
         Map<String, Object> row = jdbc.queryForMap("SELECT original_name,storage_path,mime_type FROM files WHERE id=? AND deleted_at IS NULL", id);
+        if (jdbc.queryForObject("""
+            SELECT COUNT(*) FROM files f JOIN users u ON u.login_id=? AND u.active=TRUE
+            LEFT JOIN research_documents d ON d.file_id=f.id
+            LEFT JOIN research_expenses e ON e.id=d.expense_id
+            WHERE f.id=? AND (f.upload_status<>'TEMP' OR f.uploaded_by=u.id)
+            AND (e.id IS NULL OR e.author_id=u.id OR u.role IN ('ADMIN','ACCOUNTING'))
+            """,Integer.class,auth.getName(),id)!=1)
+            throw new org.springframework.security.access.AccessDeniedException("자료를 열 권한이 없습니다.");
+        if (row.get("mime_type").toString().matches("text/csv|application/vnd.*")) download=true;
         Path path = Path.of(row.get("storage_path").toString()).normalize();
         if (!path.startsWith(uploadRoot) || !Files.isRegularFile(path)) throw new IllegalArgumentException("파일을 찾을 수 없습니다.");
         String disposition = (download ? "attachment" : "inline") + "; filename*=UTF-8''" +
             URLEncoder.encode(row.get("original_name").toString(), StandardCharsets.UTF_8).replace("+", "%20");
         Long userId = jdbc.queryForObject("SELECT id FROM users WHERE login_id=?", Long.class, auth.getName());
         jdbc.update("INSERT INTO audit_logs(user_id,action,target_type,target_id) VALUES(?,'DOWNLOAD','FILE',?)", userId, id);
-        return ResponseEntity.ok()
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
             .contentType(MediaType.parseMediaType(row.get("mime_type").toString()))
             .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
             .body(new FileSystemResource(path));

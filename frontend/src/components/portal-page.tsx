@@ -190,7 +190,7 @@ export default function PortalPage() {
       <main className="workspace">
 
         <section className={`content${["home", "notices", "meetings", "workshop-repairs", "research-notes", "manuals"].includes(section) ? " internal-office" : ""}`}>
-          {section !== "accounting" && section !== "workshop-repairs" && section !== "mri-tracking" && <div className="page-head">
+          {section !== "accounting" && section !== "workshop-repairs" && section !== "mri-tracking" && section !== "research-notes" && <div className="page-head">
             <div>
               <p>
                 {new Intl.DateTimeFormat("ko-KR", { dateStyle: "full" }).format(
@@ -199,7 +199,7 @@ export default function PortalPage() {
               </p>
               <h1>{title}</h1>
             </div>
-            {section !== "work-logs" && section !== "research-notes" && (
+            {section !== "work-logs" && (
               <div className="page-actions">
                 <button
                   onClick={() => void load()}

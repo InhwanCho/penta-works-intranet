@@ -33,17 +33,21 @@ public class ResearchNoteTest {
         db.execute("INSERT INTO workshop_repairs(id,equipment_name,work_date) VALUES(7,'측정기','2026-02-02')");
         db.execute("""
             CREATE TABLE research_notes(id BIGINT AUTO_INCREMENT PRIMARY KEY,project VARCHAR(160),
-            researchers VARCHAR(255),research_date DATE,location VARCHAR(255),purpose TEXT,activity TEXT,
+            topic_id BIGINT,title VARCHAR(160),researchers VARCHAR(255),research_date DATE,location VARCHAR(255),purpose TEXT,activity TEXT,
             result TEXT,next_step TEXT,author_id BIGINT,repair_id BIGINT,version INT DEFAULT 1,
             sample_key VARCHAR(40),created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,edited_by BIGINT,edited_at TIMESTAMP)
             """);
+        db.execute("CREATE TABLE research_projects(id BIGINT,name VARCHAR(160))");
+        db.execute("CREATE TABLE research_topics(id BIGINT,project_id BIGINT)");
+        db.execute("INSERT INTO research_projects VALUES (1,'시험 과제')");
+        db.execute("INSERT INTO research_topics VALUES (1,1)");
         db.execute("CREATE TABLE research_note_files(note_id BIGINT,file_id BIGINT)");
         db.execute("CREATE TABLE research_note_editors(note_id BIGINT,user_id BIGINT)");
         db.execute("CREATE TABLE research_note_history(note_id BIGINT,version INT,revision TEXT,PRIMARY KEY(note_id,version))");
     }
 
     private ResearchNoteController.Draft draft(int version,List<Long> editors,List<Long> files) {
-        return new ResearchNoteController.Draft("시험 과제","연구원",LocalDate.of(2026,2,3),"연구소",
+        return new ResearchNoteController.Draft(1L,"시험","시험 과제","연구원",LocalDate.of(2026,2,3),"연구소",
             "오차 분석","측정 "+version,"관찰","추가 측정",7L,version,editors,files);
     }
 

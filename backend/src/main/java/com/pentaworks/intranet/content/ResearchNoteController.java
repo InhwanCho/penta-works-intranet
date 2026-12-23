@@ -25,7 +25,7 @@ public class ResearchNoteController {
         this.mapper = mapper;
     }
 
-    public record Draft(@NotBlank @Size(max=160) String project,
+    public record Draft(@Positive Long topicId, @Size(max=160) String title, @NotBlank @Size(max=160) String project,
                         @NotBlank @Size(max=255) String researchers, @NotNull @PastOrPresent LocalDate researchDate,
                         @NotBlank @Size(max=255) String location,
                         @Size(max=12000) String purpose, @NotBlank @Size(max=12000) String activity,
@@ -35,7 +35,7 @@ public class ResearchNoteController {
                         @NotNull @Size(max=20) List<@NotNull @Positive Long> fileIds) {}
 
     private static final String SELECT = """
-        SELECT n.id,n.project,n.researchers,DATE_FORMAT(n.research_date,'%Y-%m-%d') researchDate,
+        SELECT n.id,n.topic_id topicId,n.title,n.project,n.researchers,DATE_FORMAT(n.research_date,'%Y-%m-%d') researchDate,
                n.location,n.purpose,n.activity,n.result,n.next_step nextStep,n.version,n.repair_id repairId,
                w.equipment_name repairName,DATE_FORMAT(w.work_date,'%Y-%m-%d') repairDate,
                n.author_id authorId,COALESCE(u.name,'샘플 데이터') author,n.sample_key IS NOT NULL AS sample,
@@ -89,11 +89,12 @@ public class ResearchNoteController {
     public Map<String,Long> create(@Valid @RequestBody Draft draft, Authentication auth) {
         long author = currentUser(auth);
         validateRepair(draft.repairId());
+        validateTopic(draft);
         var keys = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             var insert = connection.prepareStatement("""
-                INSERT INTO research_notes(project,researchers,research_date,location,activity,result,author_id,purpose,next_step,repair_id)
-                VALUES(?,?,?,?,?,?,?,?,?,?)
+                INSERT INTO research_notes(project,researchers,research_date,location,activity,result,author_id,purpose,next_step,repair_id,topic_id,title)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
                 """, new String[]{"id"});
             insert.setString(1,draft.project().strip());
             insert.setString(2,draft.researchers().strip());
@@ -105,6 +106,8 @@ public class ResearchNoteController {
             insert.setString(8,draft.purpose());
             insert.setString(9,draft.nextStep());
             insert.setObject(10,draft.repairId());
+            insert.setObject(11,draft.topicId());
+            insert.setString(12,draft.title());
             return insert;
         },keys);
         long id = Objects.requireNonNull(keys.getKey()).longValue();
@@ -129,6 +132,9 @@ public class ResearchNoteController {
         if(!Objects.equals(draft.version(),version))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"다른 분이 먼저 수정했습니다. 최신 기록을 확인해 주세요.");
         var before = jdbc.queryForMap(SELECT+" WHERE n.id=?",id);
+        validateTopic(draft);
+        if(before.get("topicId") instanceof Number tid && !Objects.equals(tid.longValue(),draft.topicId()))
+            throw new IllegalArgumentException("연구 주제를 확인하세요.");
         Long previousRepair = before.get("repairId") instanceof Number value ? value.longValue() : null;
         if(!Objects.equals(previousRepair,draft.repairId())) validateRepair(draft.repairId());
         before.put("files",jdbc.queryForList("""
@@ -144,12 +150,20 @@ public class ResearchNoteController {
         } catch(JsonProcessingException ex) { throw new IllegalStateException(ex); }
         jdbc.update("""
             UPDATE research_notes SET project=?,researchers=?,research_date=?,location=?,purpose=?,activity=?,result=?,
-                next_step=?,repair_id=?,version=version+1,edited_by=?,edited_at=CURRENT_TIMESTAMP WHERE id=?
+                next_step=?,repair_id=?,topic_id=?,title=?,version=version+1,edited_by=?,edited_at=CURRENT_TIMESTAMP WHERE id=?
             """, draft.project().strip(),draft.researchers().strip(),draft.researchDate(),draft.location().strip(),
-            draft.purpose(),draft.activity().strip(),draft.result().strip(),draft.nextStep(),draft.repairId(),actor,id);
+            draft.purpose(),draft.activity().strip(),draft.result().strip(),draft.nextStep(),draft.repairId(),draft.topicId(),draft.title(),actor,id);
         if(manager && draft.editorIds()!=null) replaceEditors(id,draft.editorIds());
         attach(id,actor,draft.fileIds());
         return Map.of("id",id);
+    }
+
+    private void validateTopic(Draft d) {
+        if(d.topicId()==null || d.title()==null || d.title().isBlank() || jdbc.queryForObject("""
+            SELECT COUNT(*) FROM research_topics t JOIN research_projects p ON p.id=t.project_id
+            WHERE t.id=? AND p.name=?
+            """,Integer.class,d.topicId(),d.project().strip())!=1)
+            throw new IllegalArgumentException("연구 주제와 제목을 확인하세요.");
     }
 
     private long currentUser(Authentication auth) {
