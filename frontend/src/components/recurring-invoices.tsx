@@ -9,6 +9,7 @@ import { useApiQuery } from "@/lib/use-api-query";
 import { monthBounds, shiftMonth } from "@/lib/cash-planning";
 import { koreaToday, invoiceMoney, type InvoiceDocument, type Party } from "@/lib/tax-invoices";
 
+const issueTime="09:00";
 const path="/accounting/tax-invoices/recurring";
 type Bill={id:number;document:InvoiceDocument;total_amount:number;supply_amount:number;tax_amount:number};
 type Source=Bill & {issuedDate:string;registered:boolean};
@@ -120,7 +121,7 @@ export function RecurringInvoices(){
   const [stage,setStage]=useState<"list"|"select"|"edit"|"preview">("list");
   const [month,setMonth]=useState(shiftMonth(current,-1));
   const [start,setStart]=useState(current),[end,setEnd]=useState("");
-  const [time,setTime]=useState("09:00"),[day,setDay]=useState(31);
+  const [day,setDay]=useState(31);
   const [search,setSearch]=useState("");
   const [onlyPicked,setOnlyPicked]=useState(false);
   const [expanded,setExpanded]=useState<number[]>([]);
@@ -153,7 +154,7 @@ export function RecurringInvoices(){
   }
   const alerts=<>{error && <strong role="alert">{error}</strong>}{notice && <span role="status">{notice}</span>}</>;
   if(stage==="list")return <section className="repeat" id="repeat-top">
-    <div className="repeat-actions"><button className="tax-primary" disabled={busy} onClick={()=>{setExpanded([]);setMonth(shiftMonth(current,-1));setStart(current);setDay(31);setTime("09:00");setEnd("");setSearch("");setOnlyPicked(false);move("select");}}>지난달 발행 내역 불러오기</button>
+    <div className="repeat-actions"><button className="tax-primary" disabled={busy} onClick={()=>{setExpanded([]);setMonth(shiftMonth(current,-1));setStart(current);setDay(31);setEnd("");setSearch("");setOnlyPicked(false);move("select");}}>지난달 발행 내역 불러오기</button>
       <button onClick={()=>void list.refetch()} disabled={list.isFetching}>새로고침</button></div>
     <p>첫 달은 확인 후 발행합니다. 첫 발행이 성공하면 다음 달부터 같은 금액으로 자동발행합니다.</p>
     {alerts}{list.error?.message}
@@ -239,14 +240,14 @@ export function RecurringInvoices(){
   const problems=issues.map(fields=>Object.values(fields));
   const incomplete=picks.filter((p,i)=>problems[i].length || p.names.some(n=>!n.trim()));
   const invalid=incomplete.length>0;
-  const scheduleValid=start>=current && (!end || end>=start) && Boolean(time);
+  const scheduleValid=start>=current && (!end || end>=start);
   function issueDate(m:string){
     return m+"-"+String(Math.min(day,Number(monthBounds(m).to.slice(-2)))).padStart(2,"0");
   }
   const editing=stage==="edit";
   const repeated=(p:Selection)=>byId.get(p.source.id)?.some(r=>r.id!==p.source.id && (chosen.has(r.id)||r.registered)) ||
     picks.some(q=>q!==p && q.customer.corpNum===p.customer.corpNum && q.source.total_amount===p.source.total_amount);
-  const scheduleLabel="매월 "+(day===31?"말일":day+"일")+" "+time;
+  const scheduleLabel="매월 "+(day===31?"말일":day+"일")+" "+issueTime;
   return <form className="repeat repeat-config" id="repeat-top" onSubmit={e=>{
     e.preventDefault();
     if(editing && !invalid && picks.length && scheduleValid)move("preview");
@@ -311,6 +312,7 @@ export function RecurringInvoices(){
       <section className="rc-schedule">
         <div className="rc-title">
           <CalendarDays size={18}/><h3>발행 일정</h3>
+          {editing && <span>오전 9시 발행 (한국 시간)</span>}
           {preview && <strong className="rc-rule">{scheduleLabel} (한국 시간) · {end?end+"까지":"종료일 없음"}</strong>}
           {scheduleValid && <div className="repeat-timeline" aria-live="polite">
             {months.map((m,index)=><div key={m}>
@@ -324,14 +326,13 @@ export function RecurringInvoices(){
             <option value={31}>매월 말일</option>
             {Array.from({length:30},(_,i)=><option key={i} value={i+1}>{i+1}일</option>)}
           </select></label>
-          <label>발행 시간 (한국)<input required type="time" value={time} onChange={e=>setTime(e.target.value)}/></label>
           <label>첫 발행 월<input type="month" required min={current} value={start} onChange={e=>setStart(e.target.value)}/></label>
           <label>종료 월 (선택)<input type="month" min={start} value={end} onChange={e=>setEnd(e.target.value)}/></label>
         </div>}
         {scheduleValid ? <>
-          {new Date(issueDate(start)+"T"+time+"+09:00").getTime()<=Date.now() &&
+          {new Date(issueDate(start)+"T"+issueTime+"+09:00").getTime()<=Date.now() &&
             <strong role="alert">첫 예정 시각이 지났습니다. 이번 달에 승인하면 곧바로 발급을 요청합니다.</strong>}
-        </>:<span role="alert">첫 발행 월과 종료 월의 순서, 발행 시간을 확인해주세요.</span>}
+        </>:<span role="alert">첫 발행 월은 이번 달 이후로, 종료 월은 첫 발행 월과 같거나 이후로 선택하세요.</span>}
         <div className="rc-help">
           <div><b>바로빌 발급</b> 첫 달은 직접 승인한 뒤 예정 시각에 발급을 요청합니다.{(!end || end>start) && " 첫 발급이 성공하면 다음 달부터 자동 발급합니다."}</div>
           <div><b>국세청 전송</b> 바로빌이 실제 발급일의 다음 영업일 14시부터 순차 전송할 예정입니다. 전송 결과는 매출 탭에서 확인하세요.</div>
@@ -407,7 +408,7 @@ export function RecurringInvoices(){
       </div></div>
       {alerts}
       {preview && <><strong>등록 후 첫 발행 월에 정기발행 목록에서 승인해주세요.</strong>
-        <button type="button" className="tax-primary" disabled={busy} onClick={()=>void post(path,{start:start+"-01",end:end?end+"-01":null,day,time,selections:picks.map(({source,...p})=>({...p,sourceId:source.id}))})}>정기발행 등록 ({picks.length}건)</button></>}
+        <button type="button" className="tax-primary" disabled={busy} onClick={()=>void post(path,{start:start+"-01",end:end?end+"-01":null,day,time:issueTime,selections:picks.map(({source,...p})=>({...p,sourceId:source.id}))})}>정기발행 등록 ({picks.length}건)</button></>}
     </>}
   </form>;
 }
