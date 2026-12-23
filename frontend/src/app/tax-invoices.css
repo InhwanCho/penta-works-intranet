@@ -97,16 +97,20 @@ html[data-theme=dark] .office-frame .repeat [role=alert] {color:#ffaaa2}
 .rc-total {margin-left:auto;font-variant-numeric:tabular-nums}
 .rc-total strong {font-size:1.15em}
 .repeat-config button.rc-next {gap:6px}
-.rc-layout {display:grid;grid-template-columns:370px minmax(0,1fr);align-items:start;gap:18px}
+.rc-layout {display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 .rc-schedule,.rc-layout .rc-recipients {background:var(--tax-bg);border:1px solid var(--tax-border);border-radius:10px;min-width:0}
-.rc-schedule {display:grid;gap:14px;padding:16px;position:sticky;top:84px}
+.rc-schedule {display:grid;gap:10px;padding:12px 16px}
+.rc-title {flex-wrap:wrap}
+.rc-rule {font-variant-numeric:tabular-nums}
+.rc-help {line-height:1.65;word-break:keep-all}
+.rc-help b {color:var(--tax-ink);margin-right:6px}
 .rc-title svg {color:#4985dd}
 .rc-title button,.repeat-recipient-heading button {margin-left:auto}
-.tax-workspace .rc-schedule .rc-title button,.rc-layout .rc-rule {display:none}
-.rc-dates {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.rc-dates {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.rc-dates label {display:grid;gap:4px}
 html[data-theme] .office-frame .repeat .rc-dates :is(input,select) {width:100%;min-width:0;padding-inline:6px;min-height:36px;border-radius:5px}
-.repeat-timeline {display:grid;gap:8px;padding:12px;background:var(--tax-soft);border-radius:7px}
-.repeat-timeline>div {justify-content:space-between;flex-wrap:wrap;gap:3px}
+.repeat-timeline {display:flex;flex-wrap:wrap;gap:8px 32px;padding:10px 12px;background:var(--tax-soft);border-radius:4px}
+.repeat-timeline>div {flex-wrap:wrap;gap:4px 10px}
 .repeat-timeline b {font-weight:500}
 .repeat-timeline strong,.rc-price {font-variant-numeric:tabular-nums}
 .rc-help,.rc-customer small,.rc-items small,.rc-labels {color:var(--tax-muted);font-size:.93em}
@@ -123,14 +127,6 @@ html[data-theme=dark] .office-frame .repeat-config .repeat-recipient-heading but
 .rc-alert {grid-column:1/-1;justify-self:start;padding:3px 7px;border-radius:5px;font-size:.93em}
 .rc-body,.rc-preview,.rc-preview .rc-recipients {display:grid;gap:10px;min-width:0;grid-template-columns:minmax(0,1fr)}
 .rc-body {padding:14px 16px;border-top:1px dashed var(--tax-border)}
-.rc-preview .rc-schedule {position:static}
-@container invoice-config (max-width:1050px) {
-  .rc-layout {grid-template-columns:minmax(0,1fr);gap:12px}
-  .rc-schedule {position:static;gap:9px;padding:12px}
-  .rc-dates {grid-template-columns:repeat(4,minmax(0,1fr))}
-  .repeat-timeline {grid-template-columns:repeat(2,minmax(0,1fr))}
-  .rc-help br {display:block}
-}
 @container invoice-config (max-width:740px) {
   .rc-dates {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .rc-tools {display:grid;grid-template-columns:1fr auto;gap:6px;padding:5px 0 8px}
@@ -139,15 +135,15 @@ html[data-theme=dark] .office-frame .repeat-config .repeat-recipient-heading but
   .rc-total {margin:0}
   .rc-tools .rc-next svg {display:none}
   .rc-total strong {display:block}
-  .tax-workspace .rc-schedule .rc-title button {display:inline-flex}
-  .rc-layout .rc-rule {display:block}
-  .rc-dates[data-open=false],.rc-help[data-open=false],.rc-labels {display:none}
+  .rc-schedule {padding:12px}
+  .rc-rule {order:1;width:100%}
+  .rc-labels {display:none}
   .rc-edit-line {grid-template-columns:minmax(0,1fr) auto;padding:12px;gap:6px}
   .rc-price {grid-area:1/2}
   .rc-items {grid-area:2/1}
   .rc-expand {grid-area:2/2;justify-self:end}
   .repeat-recipient-heading {padding:9px 12px;gap:6px}
-  .repeat-timeline {grid-template-columns:minmax(0,1fr);padding:8px}
+  .repeat-timeline {flex-direction:column;padding:8px}
   .rc-body {padding:10px}
   .tax-workspace .repeat-config button {padding-inline:8px}
 }

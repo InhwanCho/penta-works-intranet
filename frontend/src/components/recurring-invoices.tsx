@@ -240,7 +240,7 @@ export function RecurringInvoices(){
   const problems=issues.map(fields=>Object.values(fields));
   const incomplete=picks.filter((p,i)=>problems[i].length || p.names.some(n=>!n.trim()));
   const invalid=incomplete.length>0;
-  const scheduleValid=start && start>=current && (!end || end>=start) && time;
+  const scheduleValid=start>=current && (!end || end>=start) && Boolean(time);
   function issueDate(m:string){
     return m+"-"+String(Math.min(day,Number(monthBounds(m).to.slice(-2)))).padStart(2,"0");
   }
@@ -260,7 +260,7 @@ export function RecurringInvoices(){
       <h2>{selecting?"1/3 발행 내역 선택":editing?"2/3 발행 설정":"3/3 등록 전 미리보기"}</h2>
       <div className="rc-total" aria-live="polite">{picks.length}건 선택 · 월 합계 <strong>{total}</strong></div>
       {selecting && <button key="configure" type="button" className="rc-next" disabled={!picks.length} onClick={()=>move("edit")}>발행 설정으로<ArrowRight size={16}/></button>}
-      {editing && <button key="preview" disabled={invalid} type="submit" className="rc-next">등록 전 미리보기<ArrowRight size={16}/></button>}
+      {editing && <button key="preview" disabled={invalid || !scheduleValid} type="submit" className="rc-next">등록 전 미리보기<ArrowRight size={16}/></button>}
     </header>
     {selecting ? <>
       <div className="accounting-filter-bar cash-plan-filter-card rc-filter">
@@ -311,12 +311,12 @@ export function RecurringInvoices(){
       <div className={editing?"rc-layout":"rc-preview"}>
       <section className="rc-schedule">
         <div className="rc-title">
-          <CalendarDays size={18}/><h3>{preview?"발행 일정":"공통 발행 일정"}</h3>
+          <CalendarDays size={18}/><h3>발행 일정</h3>
+          {scheduleValid && <strong className="rc-rule">{scheduleLabel} (한국 시간) · {end?end+"까지":"종료일 없음"}</strong>}
           {editing && <button type="button" aria-expanded={changeSchedule} onClick={()=>setChangeSchedule(!changeSchedule)}>
             {changeSchedule?"접기":"일정 변경"}</button>}
         </div>
-        <strong className="rc-rule">{scheduleLabel} · {end?end+"까지":"종료일 없음"}</strong>
-        {editing && <div className="rc-dates" data-open={changeSchedule || !scheduleValid} onInvalidCapture={()=>setChangeSchedule(true)}>
+        {editing && changeSchedule && <div className="rc-dates">
           <label>매월 발행일<select value={day} onChange={e=>setDay(Number(e.target.value))}>
             <option value={31}>매월 말일</option>
             {Array.from({length:30},(_,i)=><option key={i} value={i+1}>{i+1}일</option>)}
@@ -332,12 +332,14 @@ export function RecurringInvoices(){
               <strong>{issueDate(m)} · {time}</strong>
             </div>)}
           </div>
-          {issueDate(start)<koreaToday() && <strong role="alert">첫 예정일이 지났습니다. 승인하면 바로 발행됩니다.</strong>}
-          <div className="rc-help" data-open={changeSchedule}>
-            첫 달은 등록 후 직접 승인해야 발행됩니다.{months.length>1 && " 첫 발행이 성공하면 다음 달부터 자동발행합니다."}
-            <br/>작성일과 공급일은 발행 예정일과 같습니다.{day>=29 && day<31?" 해당 날짜가 없는 달은 말일에 발행합니다.":""}
-          </div>
+          {new Date(issueDate(start)+"T"+time+"+09:00").getTime()<=Date.now() &&
+            <strong role="alert">첫 예정 시각이 지났습니다. 이번 달에 승인하면 곧바로 발급을 요청합니다.</strong>}
         </>:<span role="alert">첫 발행 월과 종료 월의 순서, 발행 시간을 확인해주세요.</span>}
+        <div className="rc-help">
+          <div><b>바로빌 발급</b> 첫 달은 직접 승인한 뒤 예정 시각에 발급을 요청합니다.{(!end || end>start) && " 첫 발급이 성공하면 다음 달부터 자동 발급합니다."}</div>
+          <div><b>국세청 전송</b> 바로빌이 실제 발급일의 다음 영업일 14시부터 순차 전송할 예정입니다. 전송 결과는 매출 탭에서 확인하세요.</div>
+          {(changeSchedule || preview) && <div>작성일과 공급일은 발행 예정일과 같습니다.{day>=29 && day<31?" 해당 날짜가 없는 달은 말일에 발행합니다.":""}</div>}
+        </div>
       </section>
       <div className="rc-recipients">
       <div className="repeat-recipient-heading">
@@ -406,7 +408,7 @@ export function RecurringInvoices(){
       </article>)}
       </div></div>
       {alerts}
-      {preview && <><strong>등록 후 첫 달 승인 전까지 발행되지 않습니다. 승인 후 첫 발행이 성공하면 매월 자동발행됩니다.</strong>
+      {preview && <><strong>등록 후 첫 발행 월에 정기발행 목록에서 승인해주세요.</strong>
         <button type="button" className="tax-primary" disabled={busy} onClick={()=>void post(path,{start:start+"-01",end:end?end+"-01":null,day,time,selections:picks.map(({source,...p})=>({...p,sourceId:source.id}))})}>정기발행 등록 ({picks.length}건)</button></>}
     </>}
   </form>;
