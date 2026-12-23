@@ -38,9 +38,24 @@ export function duplicateGroups<T extends Candidate>(rows: T[]) {
     if(!groups.has(k)) groups.set(k,[]);
     groups.get(k)!.push(row);
   }
-  const unique=new Map<string,T[]>();
-  for(const group of groups.values()) if(group.length>1) unique.set(group.map(r=>r.id).join(","),group);
-  return [...unique.values()];
+  // A name match and a number match can overlap. Each invoice belongs to one row.
+  const visited=new Set<number>();
+  const result:T[][]=[];
+  for(const row of rows){
+    if(visited.has(row.id)) continue;
+    const group=[row];
+    visited.add(row.id);
+    for(const member of group) for(const key of keys(member)){
+      for(const other of groups.get(key)??[]){
+        if(visited.has(other.id)) continue;
+        visited.add(other.id);
+        group.push(other);
+      }
+      groups.delete(key);
+    }
+    if(group.length>1) result.push(group);
+  }
+  return result;
 }
 
 export function manualSelections(rows: Candidate[], groups: Candidate[][]=duplicateGroups(rows)) {
