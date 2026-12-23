@@ -132,15 +132,30 @@ export function TaxInvoices() {
   const tabs=<div className="cash-segment tax-kind-tabs" role="group" aria-label="세금계산서 종류">
     {["매출","매입","정기발행"].map((label,index)=><button key={label} aria-pressed={currentTab===index} className={currentTab===index?"selected":""} onClick={()=>{if(currentTab!==index)router.push(base+["","/purchases","/recurring"][index]);}}>{label}</button>)}
   </div>;
+  const listHeader=<>
+    <header className="cash-page-heading cash-plan-heading tax-page-heading">
+      <div><h2 className="tax-page-title">세금계산서</h2></div>
+      {/* Reserve the actual action height even when large text or narrow screens wrap the buttons. */}
+      <div className="tax-actions" inert={currentTab!==0} style={{visibility:currentTab===0?"visible":"hidden"}}>
+        <button onClick={() => setCustomerManager(true)}>거래처 관리</button>
+        <button disabled={!settings.data || busy} onClick={() => setProfile(true)}><Settings2 size={15} />공급자 설정</button>
+      </div>
+    </header>
+    {tabs}
+  </>;
   if(recurring)return <div className="accounting-dashboard tax-workspace accounting-office">
-    <header className="cash-page-heading cash-plan-heading tax-page-heading"><h2 className="tax-page-title">세금계산서</h2></header>
-    {tabs}<RecurringInvoices/>
+    {listHeader}<RecurringInvoices/>
   </div>;
-  if(purchaseView)return <div className="accounting-dashboard tax-workspace accounting-office">{!purchaseDetailId && <><header className="cash-page-heading cash-plan-heading tax-page-heading"><h2 className="tax-page-title">세금계산서</h2></header>{tabs}</>}<PurchaseInvoices detailId={purchaseDetailId} filterState={purchaseFilters} /></div>;
+  if(purchaseView)return <div className="accounting-dashboard tax-workspace accounting-office">
+    {!purchaseDetailId && listHeader}
+    <PurchaseInvoices detailId={purchaseDetailId} filterState={purchaseFilters} />
+  </div>;
   return <div ref={workspace} className="accounting-dashboard tax-workspace accounting-office" data-unsaved={editorDirty} data-navigation-busy={busy}>
     {toast && <OfficeToast tone={toast.tone} onClose={() => setToast(null)}>{toast.text}</OfficeToast>}
-    <header className="cash-page-heading cash-plan-heading tax-page-heading"><div><h2 className="tax-page-title">{selected || isDetail ? selected === "new" || (selected?.status === "DRAFT" && !draftDetail) ? "세금계산서 발행" : selected?.status === "SCHEDULED" && !draftDetail ? "예약 내용 수정" : "세금계산서 상세" : "세금계산서"}</h2></div>{selected || isDetail ? <button className="tax-back" onClick={closeEditor} disabled={busy}><ArrowLeft size={16} />목록으로</button> : <div className="tax-actions"><button onClick={() => setCustomerManager(true)}>거래처 관리</button><button disabled={!settings.data || busy} onClick={() => setProfile(true)}><Settings2 size={15} />공급자 설정</button></div>}</header>
-    {!selected&&!isDetail&&tabs}
+    {selected || isDetail ? <header className="cash-page-heading cash-plan-heading tax-page-heading">
+      <div><h2 className="tax-page-title">{selected === "new" || (selected?.status === "DRAFT" && !draftDetail) ? "세금계산서 발행" : selected?.status === "SCHEDULED" && !draftDetail ? "예약 내용 수정" : "세금계산서 상세"}</h2></div>
+      <button className="tax-back" onClick={closeEditor} disabled={busy}><ArrowLeft size={16} />목록으로</button>
+    </header> : listHeader}
     {settings.data?.environment === "test" && <p className="tax-notice">바로빌 테스트 환경입니다.</p>}
     {settings.isError && <p className="error" role="alert">{settings.error.message}</p>}{error && <p className="error" role="alert">{error}</p>}{message && <p className="tax-success" role="status">{message}</p>}{busy && <AccountingLoader label="처리 중" />}
     {customerManager && <CustomerBook close={() => setCustomerManager(false)} />}
