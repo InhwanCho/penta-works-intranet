@@ -29,6 +29,12 @@ export default function MriTracking(){
     <div className={s.head}><h1>국내 MRI 장비 추적</h1>
       <span>자동 수집 미연결</span><div className={s.tools}><button disabled><Download/>엑셀 다운로드</button><button disabled><Plus/>장비 등록</button></div>
     </div>
+    <nav className={s.sources} aria-label="MRI 매각 공고 조사 사이트">
+      <strong>공고 조사 사이트</strong>
+      <a href="https://www.onbid.co.kr/" target="_blank" rel="noopener noreferrer">온비드<span aria-hidden="true"> ↗</span></a>
+      <a href="https://www.g2b.go.kr/" target="_blank" rel="noopener noreferrer">나라장터<span aria-hidden="true"> ↗</span></a>
+      <small>수동 조사 · 2026.12.23</small>
+    </nav>
     <div className={s.bar}>
       {["전체 장비","확인 필요","철거"].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t} {rows.filter(d=>t==="전체 장비"||t===d.status).length}</button>)}
       <div className={s.tools}>

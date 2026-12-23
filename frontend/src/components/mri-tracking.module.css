@@ -60,3 +60,24 @@
 .page .list button{padding:12px 10px}
 .bar>button{padding-inline:3px}
 }
+
+.sources {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 12px;
+  word-break: keep-all;
+}
+.sources a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sources a:hover, .sources a:focus-visible { text-decoration-thickness: 2px; }
+@container (max-width: 32rem) {
+  .sources strong, .sources small { flex-basis: 100%; }
+}
