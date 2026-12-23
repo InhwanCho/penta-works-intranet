@@ -28,6 +28,7 @@ const RepairList = dynamic(() => import("@/components/repair-records").then(modu
 const ManagedRecords = dynamic(() => import("@/components/managed-records").then(module => module.ManagedRecords), { loading: () => <SectionLoader /> });
 
 const WorkshopRepairs = dynamic(() => import("@/components/workshop-repairs"), { loading: () => <SectionLoader /> });
+const MriTracking = dynamic(() => import("./mri-tracking"), { loading: () => <SectionLoader /> });
 const ResearchNotes = dynamic(() => import("./research-notes"), { loading: () => <SectionLoader /> });
 const WorkLogs = dynamic(() => import("@/components/work-logs"), { loading: () => <SectionLoader /> });
 
@@ -40,6 +41,7 @@ type User = {
   position?: string;
 };
 type Section =
+  | "mri-tracking"
   | "research-notes"
   | "work-logs"
   | "workshop-repairs"
@@ -103,7 +105,7 @@ export default function PortalPage() {
   const dataQuery = useApiQuery<Row | Row[]>(
     path,
     Boolean(me) &&
-      section !== "research-notes" && section !== "accounting" && section !== "work-logs" && section !== "workshop-repairs" &&
+      section !== "mri-tracking" && section !== "research-notes" && section !== "accounting" && section !== "work-logs" && section !== "workshop-repairs" &&
       (section !== "search" || Boolean(searchQuery)),
   );
   const rows = Array.isArray(dataQuery.data) ? dataQuery.data : [];
@@ -188,7 +190,7 @@ export default function PortalPage() {
       <main className="workspace">
 
         <section className={`content${["home", "notices", "meetings", "workshop-repairs", "research-notes", "manuals"].includes(section) ? " internal-office" : ""}`}>
-          {section !== "accounting" && section !== "workshop-repairs" && <div className="page-head">
+          {section !== "accounting" && section !== "workshop-repairs" && section !== "mri-tracking" && <div className="page-head">
             <div>
               <p>
                 {new Intl.DateTimeFormat("ko-KR", { dateStyle: "full" }).format(
@@ -263,6 +265,8 @@ export default function PortalPage() {
             <OfficeHome counts={stats} loading={dataQuery.isPending} />
           ) : section === "workshop-repairs" ? (
             <WorkshopRepairs />
+          ) : section === "mri-tracking" ? (
+            <MriTracking />
           ) : section === "research-notes" ? (
             <Suspense fallback={<SectionLoader />}><ResearchNotes me={me} /></Suspense>
           ) : section === "work-logs" ? (
@@ -811,6 +815,7 @@ function sectionFromPath(pathname: string): Section {
   return segment &&
     [
       "workshop-repairs",
+      "mri-tracking",
       "research-notes",
       "work-logs",
       "notices",
