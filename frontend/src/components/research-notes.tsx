@@ -1172,7 +1172,7 @@ export default function ResearchNotes({ me }: { me: Me }) {
         </>
       ) : (
         <>
-          <div className="rd-row">
+          <div className="rd-row office-page-heading">
             <h1>연구개발 관리</h1>
             <button
               className="rd-primary rd-end"

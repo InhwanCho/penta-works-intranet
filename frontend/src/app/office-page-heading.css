@@ -1,0 +1,31 @@
+/* Match the plans header even when a page has no action or only a text link. */
+@media screen and (min-width: 761px) {
+  html[data-theme]:not(.large-text) .office-frame .workspace :is(
+    .page-head, .cash-page-heading, .accounting-section-head, .workshop-heading, .office-page-heading
+  ) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+    min-height: 47px;
+    padding: 0 0 16px;
+    border-bottom: 1px solid var(--line);
+
+    & :is(h1, h2) {
+      margin: 0;
+      font-weight: 600;
+      line-height: 1.5;
+      letter-spacing: -.03em;
+      font-size: 18px;
+    }
+
+    & :is(button, .cash-actions a, .tax-back) {
+      min-height: 30px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 18px;
+      border-radius: 3px;
+    }
+  }
+}

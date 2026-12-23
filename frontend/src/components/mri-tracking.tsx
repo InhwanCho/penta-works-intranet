@@ -68,7 +68,7 @@ export default function MriTracking(){
   const current=filtered.find(d=>d.id===selected)??filtered[0];
   const history:Notice[]=current?JSON.parse(current.history):[];
   return <div className={s.page}>
-    <div className={s.head}><h1>국내 MRI 장비 추적</h1>
+    <div className={`${s.head} office-page-heading`}><h1>국내 MRI 장비 추적</h1>
       <span>자동 수집 미연결</span>
     </div>
     <details className={s.sources}>
