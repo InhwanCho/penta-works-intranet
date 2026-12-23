@@ -788,28 +788,50 @@ function NoteView({ note: n, me, edit }: { note: Note; me: Me; edit: (sharing: b
   );
 }
 
-function day(date: string, offset: number) {
-  const d = new Date(date + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + offset);
-  return d.toISOString().slice(0, 10);
+function shiftMonth(month: string, offset: number) {
+  const date = new Date(month + "-01T00:00:00Z");
+  date.setUTCMonth(date.getUTCMonth() + offset);
+  return date.toISOString().slice(0, 7);
+}
+
+// Weeks start on Monday. Keep partial weeks inside the selected calendar month.
+function monthWeeks(month: string) {
+  const [year, number] = month.split("-").map(Number);
+  const last = new Date(Date.UTC(year, number, 0)).getUTCDate();
+  const weekday = new Date(Date.UTC(year, number - 1, 1)).getUTCDay();
+  const date = (day: number) => month + "-" + String(day).padStart(2, "0");
+  const weeks = [];
+  for (let start = 1; start <= last;) {
+    const end = start === 1 ? 7 - ((weekday + 6) % 7) : Math.min(start + 6, last);
+    weeks.push({
+      start: date(start),
+      end: date(end),
+      label: start === end ? start + "일" : start + "–" + end + "일",
+    });
+    start = end + 1;
+  }
+  return weeks;
 }
 const short = (s: string) => s.slice(5).replace("-", ".");
 function Overview({
+  month,
+  setMonth,
   topics,
   notes,
   show,
   write,
 }: {
+  month: string;
+  setMonth: (month: string) => void;
   topics: Topic[];
   notes: Note[];
   show: (id: number) => void;
   write: (id: number) => void;
 }) {
-  const [offset, setOffset] = useState(0),
-    [q, setQ] = useState(""),
+  const [q, setQ] = useState(""),
     [owner, setOwner] = useState("");
-  const monday = day(today(), (-(new Date(today()).getUTCDay() + 6) % 7) + offset * 7);
-  const weeks = Array.from({ length: 6 }, (_, j) => day(monday, (j - 5) * 7));
+  const now = today();
+  const weeks = monthWeeks(month);
   const rows = topics
     .map((t) => ({ t, list: notes.filter((n) => n.topicId === t.id) }))
     .filter(
@@ -839,14 +861,18 @@ function Overview({
           value={q}
           onChange={(ev) => setQ(ev.target.value)}
         />
-        <button className="rd-end" aria-label="이전 주" onClick={() => setOffset(offset - 1)}>
-          <ChevronLeft size={16} />
-        </button>
-        {weeks[0]} – {day(monday, 6)}
-        <button aria-label="다음 주" onClick={() => setOffset(offset + 1)}>
-          <ChevronRight size={16} />
-        </button>
-        <button onClick={() => setOffset(0)}>이번 주</button>
+        <div className="rd-row rd-end" role="group" aria-label="연구 기록 조회 월">
+          <button aria-label="이전 달" onClick={() => setMonth(shiftMonth(month, -1))}>
+            <ChevronLeft size={16} />
+          </button>
+          <b aria-live="polite">
+            {month.slice(0, 4)}년 {Number(month.slice(5))}월
+          </b>
+          <button aria-label="다음 달" onClick={() => setMonth(shiftMonth(month, 1))}>
+            <ChevronRight size={16} />
+          </button>
+          <button onClick={() => setMonth(now.slice(0, 7))}>이번 달</button>
+        </div>
       </div>
       <div className="rd-scroll">
         <table className="rd-grid">
@@ -854,9 +880,9 @@ function Overview({
             <tr>
               <th>연구 주제</th>
               {weeks.map((w) => (
-                <th key={w}>
-                  {short(w)} – {short(day(w, 6))}
-                  {w <= today() && day(w, 6) >= today() ? " · 이번 주" : ""}
+                <th key={w.start}>
+                  {w.label}
+                  {w.start <= now && w.end >= now ? " · 이번 주" : ""}
                 </th>
               ))}
             </tr>
@@ -873,11 +899,11 @@ function Overview({
                   </small>
                 </td>
                 {weeks.map((w) => (
-                  <td key={w}>
+                  <td key={w.start}>
                     {list.map(
                       (n, j) =>
-                        n.researchDate >= w &&
-                        n.researchDate <= day(w, 6) && (
+                        n.researchDate >= w.start &&
+                        n.researchDate <= w.end && (
                           <Link key={n.id} href={url(n.id)} className={"rd-mark rd-c" + (t.id % 4)}>
                             <small>{list.length - j}차</small>
                             {n.title}
@@ -920,6 +946,7 @@ export default function ResearchNotes({ me }: { me: Me }) {
     [focus, setFocus] = useState(false);
   const [pid, setPid] = useState(0),
     [costTopic, setCostTopic] = useState(0);
+  const [month, setMonth] = useState(() => today().slice(0, 7));
   const [oldest, setOldest] = useState(false);
   const id = Number(params.get("note")),
     writing = params.get("new") === "1",
@@ -1220,7 +1247,7 @@ export default function ResearchNotes({ me }: { me: Me }) {
                 과제 {projectFilter}
                 {!data.projects.length && "과제를 등록한 후 주제를 추가하세요."}
               </div>
-              <Overview topics={topics} notes={all} show={show} write={write} />
+              <Overview month={month} setMonth={setMonth} topics={topics} notes={all} show={show} write={write} />
               {!!samples.length && (
                 <details>
                   <summary>기존 미분류 및 예시 노트</summary>
