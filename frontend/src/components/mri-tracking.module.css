@@ -81,3 +81,24 @@
 @container (max-width: 32rem) {
   .sources strong, .sources small { flex-basis: 100%; }
 }
+
+.detail dl div {grid-template-columns: 5em minmax(0,1fr)}
+.detail {min-width:0;overflow-wrap:anywhere}
+.documents {grid-column:2/-1;min-width:0}
+.documents a,.documents summary {
+  color:var(--accent);
+  cursor:pointer;
+  padding:9px 0;
+  line-height:1.6;
+}
+.documents a {display:flex;align-items:baseline;gap:8px;text-decoration:underline;text-underline-offset:3px}
+.documents svg {flex:none}
+.documents a:hover {text-decoration-thickness:2px}
+.documents details {margin-top:5px;border-radius:6px;background:var(--bg);padding:0 12px}
+.documents details a {border-top:1px solid var(--line)}
+.event {grid-template-columns:auto 6em 4em minmax(0,1fr)}
+@container (max-width: 70rem) {
+  .event {grid-template-columns:auto 6em 1fr}
+  .event span {grid-column:2/-1}
+  .detail dl {grid-template-columns:1fr}
+}
