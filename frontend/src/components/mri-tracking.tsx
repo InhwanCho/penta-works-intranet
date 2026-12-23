@@ -1,6 +1,6 @@
 "use client";
 import {api} from "../lib/api";
-import {useEffect,useState} from "react";
+import {useEffect,useState,useRef} from "react";
 import {ChevronRight, Download, Search} from "lucide-react";
 import s from "./mri-tracking.module.css";
 
@@ -29,6 +29,17 @@ export default function MriTracking(){
     return ()=>{clearInterval(timer);window.removeEventListener("focus",refresh)};
   },[]);
   const devices=data?.items ?? [];
+  const detail=useRef<HTMLDivElement>(null);
+  const list=useRef<HTMLDivElement>(null);
+  function showDevice(id:string){
+    select(id);
+    requestAnimationFrame(()=>{
+      if(detail.current && list.current && detail.current.offsetTop>list.current.offsetTop+20){
+        detail.current.focus({preventScroll:true});
+        detail.current.scrollIntoView({block:"start"});
+      }
+    });
+  }
   const [selected,select]=useState("");
   const [tab,setTab]=useState("진행 중");
   const [region,setRegion]=useState("");
@@ -44,12 +55,13 @@ export default function MriTracking(){
     <div className={s.head}><h1>국내 MRI 장비 추적</h1>
       <span>자동 수집 미연결</span>
     </div>
-    <nav className={s.sources} aria-label="MRI 매각 공고 조사 사이트">
-      <strong>공고 조사 사이트</strong>
-      <a href="https://www.onbid.co.kr/" target="_blank" rel="noopener noreferrer">온비드<span aria-hidden="true"> ↗</span></a>
-      <a href="https://www.g2b.go.kr/" target="_blank" rel="noopener noreferrer">나라장터<span aria-hidden="true"> ↗</span></a>
-      <small>수동 조사 · 2026.12.23</small>
-    </nav>
+    <details className={s.sources}>
+      <summary>공고 조사 범위 · 온비드, 나라장터, 대학병원</summary>
+      <p><strong>수동 조사</strong> 온비드 · 나라장터 · 연세의료원(세브란스)</p>
+      <p><strong>입찰 게시판 확인</strong> 서울대병원 · 분당서울대병원 · 서울아산병원 · 고려대의료원 · 전북대병원</p>
+      <p><strong>추가 조사 대상</strong> 삼성서울병원 · 부산대병원 · 충남대병원 · 제주대병원 등</p>
+      <small>2026.12.23 기준 · 게시판 확인은 전체 공고 조사를 의미하지 않습니다.</small>
+    </details>
     <div className={s.bar}>
       {["진행 중","종료"].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t} {forTab(t).length}</button>)}
       <div className={s.tools}>
@@ -60,14 +72,15 @@ export default function MriTracking(){
     </div>
     {!data ? <div className={s.empty}>{error?"공고를 불러오지 못했습니다.":"공고를 불러오는 중입니다."}</div> : !current?<div className={s.empty}>{region||brand||search?"조건에 맞는 장비가 없습니다.":tab+" 공고가 없습니다."}{(region||brand||search)&&<button onClick={()=>{setRegion("");setBrand("");setSearch("")}}>필터 초기화</button>}</div>:
     <div className={s.split}>
-      <div className={s.list}>
+      <div ref={list} className={s.list}>
         <div><b>의료기관별 장비</b><small>마감일 내림차순</small></div>
-        {filtered.map(d=><button key={d.id} aria-pressed={d===current} onClick={()=>select(d.id)}>
+        {filtered.map(d=><button key={d.id} aria-pressed={d===current} onClick={()=>showDevice(d.id)}>
           <span><b>{d.name}</b><small>{d.model}</small></span>
           <em data-status={status(d,now)}>{status(d,now)}</em><ChevronRight/>
         </button>)}
       </div>
-      <div className={s.detail} aria-live="polite">
+      <div ref={detail} key={current.id} className={s.detail} tabIndex={-1} aria-label={current.name+" 상세"}>
+        <button className={s.back} onClick={()=>{list.current?.scrollIntoView({block:"start"});list.current?.querySelector<HTMLButtonElement>('button[aria-pressed=true]')?.focus({preventScroll:true})}}>↑ 장비 목록</button>
         <div className={s.line}><h2>{current.name}</h2><em>{status(current,now)}</em></div>
         <div className={s.hero}><Scanner/><div><small>{current.brand} · {current.vintage}</small><h2>{current.model}</h2>
           <strong>{current.priceLabel} {current.amount.toLocaleString("ko-KR")}원</strong></div></div>
@@ -78,11 +91,11 @@ export default function MriTracking(){
           return <div className={s.event} key={event.date+event.status}>
             <small>{event.date}</small><b>{event.status}</b><span>{event.note}</span>
             {event.url&&<div className={s.documents}>
-              <a href={event.url} target="_blank" rel="noopener noreferrer">공고 원문 {event.no} ↗</a>
+              <a href={event.url} target="_blank" rel="noopener noreferrer"><span>공고 원문 ↗</span><small>{event.no}</small></a>
               <details open={index===history.findIndex(e=>e.no!==undefined)}>
                 <summary>첨부파일 {files.length}개</summary>
-                {files.map(file=><a key={file.seq} href={file.archived?base+"/mri-auctions/"+file.notice+"/"+file.seq:file.source}>
-                  <Download size={16}/>{file.filename}
+                {files.map(file=><a key={file.seq} download={file.filename} href={file.archived?base+"/mri-auctions/"+file.notice+"/"+file.seq:file.source}>
+                  <Download size={16}/><span>{file.filename}</span>
                 </a>)}
               </details>
             </div>}
