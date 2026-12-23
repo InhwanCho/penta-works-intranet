@@ -17,7 +17,7 @@ class TaxInvoiceDatabaseTest {
     JdbcTemplate admin,jdbc;String db;TaxInvoiceService service;TaxInvoiceClient remote;
     @BeforeEach void setup(){String url=System.getenv("ACCOUNTING_TEST_DB_URL");admin=new JdbcTemplate(new DriverManagerDataSource(url,"root",""));db="tax_api_test_"+UUID.randomUUID().toString().replace("-","");admin.execute("CREATE DATABASE "+db);
         var data=new DriverManagerDataSource(url.replace("/mysql","/"+db),"root","");jdbc=new JdbcTemplate(data);
-        var scripts=new ResourceDatabasePopulator();for(String s:List.of("001_schema.sql","002_service_schema.sql","013_accounting.sql","017_tax_invoices.sql","023_invoice_customers.sql","031_invoice_issue_time.sql","032_invoice_schedule.sql","034_invoice_corrections.sql","036_invoice_archive.sql","014_accounting_import.sql","022_cash_planning.sql","025_counterparty_ledger.sql","037_ledger_invoice.sql","051_invoice_schedule_time.sql","052_invoice_email_history.sql","060_recurring_invoices.sql"))scripts.addScript(new FileSystemResource("../database/init/"+s));scripts.execute(data);
+        var scripts=new ResourceDatabasePopulator();for(String s:List.of("001_schema.sql","002_service_schema.sql","013_accounting.sql","017_tax_invoices.sql","023_invoice_customers.sql","031_invoice_issue_time.sql","032_invoice_schedule.sql","034_invoice_corrections.sql","036_invoice_archive.sql","014_accounting_import.sql","022_cash_planning.sql","025_counterparty_ledger.sql","037_ledger_invoice.sql","051_invoice_schedule_time.sql","052_invoice_email_history.sql","060_recurring_invoices.sql","062_recurring_business_day.sql"))scripts.addScript(new FileSystemResource("../database/init/"+s));scripts.execute(data);
         jdbc.update("INSERT INTO users(id,login_id,password_hash,name,role) VALUES(1,'test','test','테스트','ACCOUNTING')");
         remote=mock(TaxInvoiceClient.class);when(remote.ready()).thenReturn(true);when(remote.environment()).thenReturn("test");when(remote.corpNumber()).thenReturn("6758700483");
         service=new TaxInvoiceService(jdbc,new ObjectMapper().findAndRegisterModules(),remote,new DataSourceTransactionManager(data));service.saveIssuer(TaxInvoiceDocumentTest.party(),0,1);
@@ -256,6 +256,31 @@ class TaxInvoiceDatabaseTest {
         assertEquals("010-1234-5678",((TaxInvoiceDocument)updated.get("document")).customer().hp());
     }
     @Test void listFiltersAreAppliedAndSchemaIsRerunnable(){save();var d=TaxInvoiceDocumentTest.doc(1,"3","100.1");assertEquals(1L,service.list(d.writeDate(),d.writeDate(),"테스트","DRAFT",1).get("total"));assertEquals("테스트 거래처",service.customers("테스트",1).rows().get(0).get("name"));assertNotNull(service.customers("테스트",1).rows().get(0).get("party"));assertEquals(0L,service.list(d.writeDate(),d.writeDate(),"다른 거래처","",1).get("total"));var data=new DriverManagerDataSource(System.getenv("ACCOUNTING_TEST_DB_URL").replace("/mysql","/"+db),"root","");new ResourceDatabasePopulator(new FileSystemResource("../database/init/017_tax_invoices.sql")).execute(data);assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM accounting_tax_invoices",Integer.class));}
+
+    @Test void recurringBusinessDayAndMonthBoundary() {
+        var series=new RecurringInvoiceService(jdbc,service,remote,new ObjectMapper().findAndRegisterModules(),new DataSourceTransactionManager(jdbc.getDataSource()));
+        long source=((Number)save().get("id")).longValue();
+        jdbc.update("UPDATE accounting_tax_invoices SET status='ISSUED',issued_at='2026-01-20',environment='test' WHERE id=?",source);
+        assertEquals(1,((List<?>)series.candidates(LocalDate.parse("2026-01-01"))).size());
+        var pick=new RecurringInvoiceService.Selection(source,"담당자","test@example.com",List.of("{M}월 관리"),"{월말}",null);
+        var start=LocalDate.parse("2026-02-01");
+        series.register(new RecurringInvoiceService.Plan(start,null,18,"09:00",List.of(pick),true),1,start);
+        String query="SELECT next_date FROM accounting_invoice_series";
+        assertEquals("2026-02-13",jdbc.queryForObject(query,String.class));
+        series.change(1,new RecurringInvoiceService.Action(0,"reschedule",start.plusDays(2),true),1,start);
+        series.change(1,new RecurringInvoiceService.Action(1,"approve"),1,start);
+        when(remote.issue(anyString(),any(),any())).thenReturn(1);
+        series.dispatchAt(LocalDateTime.parse("2026-02-03T09:00"));
+        assertEquals("2026-03-03",jdbc.queryForObject(query,String.class));
+        series.change(1,new RecurringInvoiceService.Action(4,"reschedule",LocalDate.parse("2026-03-01"),true),1,start);
+        series.change(1,new RecurringInvoiceService.Action(5,"skip"),1,start);
+        assertEquals("2026-04-01",jdbc.queryForObject(query,String.class));
+        series.dispatchAt(LocalDateTime.parse("2026-04-01T09:00"));
+        assertEquals("2026-05-01",jdbc.queryForObject(query,String.class));
+        assertEquals("REVIEW",jdbc.queryForObject("SELECT state FROM accounting_invoice_series",String.class));
+        series.dispatchAt(LocalDateTime.parse("2026-05-01T09:00"));
+        verify(remote,times(2)).issue(anyString(),any(),any());
+    }
 
     @Test void recurringNeedsApprovalAndAdvancesOnlyOncePerMonth() {
         var series=new RecurringInvoiceService(jdbc,service,remote,new ObjectMapper().findAndRegisterModules(),new DataSourceTransactionManager(jdbc.getDataSource()));

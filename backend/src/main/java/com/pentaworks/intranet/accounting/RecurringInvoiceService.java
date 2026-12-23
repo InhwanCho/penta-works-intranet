@@ -30,13 +30,49 @@ public class RecurringInvoiceService {
 
     public record Selection(long sourceId, String contact, String email, List<String> names, String remark,
                             TaxInvoiceDocument.Party customer) {}
-    public record Plan(LocalDate start, LocalDate end, int day, String time, List<Selection> selections) {}
+    public record Plan(LocalDate start, LocalDate end, int day, String time, List<Selection> selections,
+                       boolean previousBusinessDay) {
+        public Plan(LocalDate start, LocalDate end, int day, String time, List<Selection> selections) {
+            this(start,end,day,time,selections,false);
+        }
+    }
     public record Action(int version, String action, LocalDate date, boolean monthly) {
         public Action(int version, String action) { this(version,action,null,false); }
     }
 
     private static LocalDate due(LocalDate month, int day) {
         return month.withDayOfMonth(Math.min(day,month.lengthOfMonth()));
+    }
+
+    private record Schedule(LocalDate date, String warning) {}
+
+    private static Schedule schedule(LocalDate nominal, boolean adjust) {
+        if (!adjust) return new Schedule(nominal,null);
+        try {
+            var date=KoreanBusinessCalendar.onOrBefore(nominal);
+            if (YearMonth.from(date).equals(YearMonth.from(nominal))) return new Schedule(date,null);
+            return new Schedule(nominal,"직전 영업일이 지난달이라 자동발행을 보류했습니다. 발행일을 확인하고 승인해주세요.");
+        } catch (IllegalArgumentException unavailable) {
+            return new Schedule(nominal,"공휴일 자료가 없어 자동발행을 보류했습니다. 발행일을 확인하고 승인해주세요.");
+        }
+    }
+
+    Object calendar() {
+        var dates=new HashMap<String,String>();
+        for (int year:KoreanBusinessCalendar.years()) {
+            var start=LocalDate.of(year,1,1);
+            start.datesUntil(start.plusYears(1)).forEach(day -> {
+                var result=schedule(day,true);
+                dates.put(day.toString(),result.warning()==null ? result.date().toString() : "");
+            });
+        }
+        return dates;
+    }
+
+    private static Schedule following(Map<String,Object> row) {
+        var nominal=due(date(row,"next_date").plusMonths(1),((Number)row.get("issue_day")).intValue());
+        var enabled=row.get("previous_business_day");
+        return schedule(nominal,Boolean.TRUE.equals(enabled) || "1".equals(String.valueOf(enabled)));
     }
 
     static String render(String value, LocalDate date) {
@@ -123,7 +159,7 @@ public class RecurringInvoiceService {
             || plan.time()==null || !plan.time().matches("([01][0-9]|2[0-3]):[0-5][0-9]")
             || plan.selections()==null || plan.selections().isEmpty() || plan.selections().size()>100)
             throw new IllegalArgumentException("시작월·종료월, 발행일과 시간, 선택 내역(1~100건)을 확인해주세요.");
-        LocalDate first = due(plan.start(),plan.day());
+        var first = schedule(due(plan.start(),plan.day()),plan.previousBusinessDay());
         tx.executeWithoutResult(t -> {
             lockIssuer();
             var issuer = (TaxInvoiceDocument.Party)invoices.settings().get("issuer");
@@ -136,8 +172,9 @@ public class RecurringInvoiceService {
                 invoices.validateIssue(materialize(template,today),issuer);
                 db.update("""
                     INSERT INTO accounting_invoice_series(source_id,template_json,issuer_json,environment,
-                      issue_day,issue_time,next_date,end_month,updated_by) VALUES(?,?,?,?,?,?,?,?,?)
-                    """,pick.sourceId(),encode(template),encode(issuer),remote.environment(),plan.day(),plan.time(),first,plan.end(),user);
+                      issue_day,issue_time,next_date,end_month,updated_by,previous_business_day,message) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                    """,pick.sourceId(),encode(template),encode(issuer),remote.environment(),plan.day(),plan.time(),first.date(),plan.end(),user,
+                    plan.previousBusinessDay(),first.warning());
                 audit(user,db.queryForObject("SELECT LAST_INSERT_ID()",Long.class),"CREATE");
             }
         });
@@ -217,12 +254,13 @@ public class RecurringInvoiceService {
                     throw new IllegalArgumentException("이미 발급을 시도한 회차입니다. 매출 내역을 확인해주세요.");
                 int day=request.monthly()?chosen.getDayOfMonth():((Number)row.get("issue_day")).intValue();
                 db.update("""
-                    UPDATE accounting_invoice_series SET next_date=?,issue_day=?,updated_by=?,version=version+1
+                    UPDATE accounting_invoice_series SET next_date=?,issue_day=?,message=IF(state='REVIEW',NULL,message),updated_by=?,version=version+1
                     WHERE id=?
                     """,chosen,day,user,id);
                 audit(user,id,"UPDATE");
                 return;
             }
+            String message=null;
             String target=switch(request.action()) {
                 case "approve" -> {
                     if(!state.equals("REVIEW") || !YearMonth.from(next).equals(YearMonth.from(today)))
@@ -240,14 +278,17 @@ public class RecurringInvoiceService {
                     yield "REVIEW";
                 }
                 case "skip" -> {
-                    next=due(next.plusMonths(1),((Number)row.get("issue_day")).intValue());
+                    var following=following(row);
+                    next=following.date();
+                    message=following.warning();
+                    if (message!=null) yield "REVIEW";
                     yield state.equals("ACTIVE") ? "ACTIVE" : "REVIEW";
                 }
                 case "end" -> "ENDED";
                 default -> throw new IllegalArgumentException("처리할 수 없는 요청입니다.");
             };
             if(row.get("end_month")!=null && next.withDayOfMonth(1).isAfter(date(row,"end_month"))) target="ENDED";
-            db.update("UPDATE accounting_invoice_series SET state=?,next_date=?,message=NULL,updated_by=?,version=version+1 WHERE id=?",target,next,user,id);
+            db.update("UPDATE accounting_invoice_series SET state=?,next_date=?,message=?,updated_by=?,version=version+1 WHERE id=?",target,next,target.equals("ENDED")?null:message,user,id);
             audit(user,id,"UPDATE");
         });
     }
@@ -324,12 +365,15 @@ public class RecurringInvoiceService {
     }
 
     private void finish(long id,long invoiceId,boolean success) {
+        var rows=db.queryForList("SELECT * FROM accounting_invoice_series WHERE id=? AND state='PROCESSING' AND last_invoice_id=?",id,invoiceId);
+        if (rows.isEmpty()) return;
+        var row=rows.get(0);
+        var next=success ? following(row) : new Schedule(date(row,"next_date"),"발급 내역에서 결과를 확인해주세요.");
+        boolean ended=success && row.get("end_month")!=null && next.date().withDayOfMonth(1).isAfter(date(row,"end_month"));
+        String state=!success ? "HOLD" : ended ? "ENDED" : next.warning()!=null ? "REVIEW" : "ACTIVE";
         db.update("""
-            UPDATE accounting_invoice_series SET
-              state=CASE WHEN ?=0 THEN 'HOLD' WHEN end_month IS NOT NULL AND next_date>=end_month THEN 'ENDED' ELSE 'ACTIVE' END,
-              first_issued=IF(?,1,first_issued),message=?,
-              next_date=IF(?,DATE_ADD(LAST_DAY(next_date),INTERVAL LEAST(issue_day,DAY(LAST_DAY(DATE_ADD(next_date,INTERVAL 1 MONTH)))) DAY),next_date),
+            UPDATE accounting_invoice_series SET state=?,first_issued=IF(?,1,first_issued),message=?,next_date=?,
               version=version+1 WHERE id=? AND state='PROCESSING' AND last_invoice_id=?
-            """,success,success,success?null:"발급 내역에서 결과를 확인해주세요.",success,id,invoiceId);
+            """,state,success,ended?null:next.warning(),next.date(),id,invoiceId);
     }
 }

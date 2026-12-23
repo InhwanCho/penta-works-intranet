@@ -18,6 +18,8 @@ public class RecurringInvoiceController {
 
     @GetMapping public Object list() { return service.list(); }
 
+    @GetMapping("/calendar") public Object calendar() { return service.calendar(); }
+
     @GetMapping("/sources")
     public Object sources(@RequestParam YearMonth month) { return service.candidates(month.atDay(1)); }
 

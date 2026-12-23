@@ -30,6 +30,8 @@ final class KoreanBusinessCalendar {
 
     private KoreanBusinessCalendar() {}
 
+    static Set<Integer> years() { return HOLIDAYS.keySet(); }
+
     static LocalDate onOrBefore(LocalDate nominal) {
         return nearestBusinessDay(nominal, -1);
     }

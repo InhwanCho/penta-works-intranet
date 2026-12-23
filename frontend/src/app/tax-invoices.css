@@ -302,3 +302,5 @@ html[data-theme] .office-frame .tax-workspace .rc-batch input:is([type=radio],[t
   .rc-batch-row>span {grid-column:2}
   .rc-batch-row>span:not(:first-of-type) {display:flex;flex-wrap:wrap;gap:4px 12px}
 }
+.tax-workspace .repeat .rc-business-day {display:flex;align-items:center;gap:10px;width:fit-content;min-height:44px;cursor:pointer;font-weight:600}
+html[data-theme] .office-frame .tax-workspace .rc-business-day input[type=checkbox] {width:22px;height:22px;min-height:22px;margin:0;flex:none;accent-color:var(--acct-primary)}
