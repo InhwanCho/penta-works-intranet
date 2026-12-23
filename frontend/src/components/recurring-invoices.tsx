@@ -33,10 +33,15 @@ function itemDetails(p:Selection){
           "수량 "+i.quantity+" × "+(i.grossUnitPrice??i.unitPrice)+"원"+(i.grossUnitPrice!=null?" (세금 포함)":"")} {i.specification} {i.note}</span>);
 }
 
+function addressLine(customer:Party){
+  return "주소 · "+(customer.addr?.trim()||"주소 없음");
+}
+
 function summary(b:Bill){
   const d=b.document;
   return <div className="repeat-summary">
     <strong>{d.customer.corpName} · {invoiceMoney(b.total_amount)}</strong>
+    <span>{addressLine(d.customer)}</span>
     <span>{d.customer.corpNum} · {d.purposeType===2?"청구":"영수"} · {["","과세","영세율","면세"][d.taxType]}</span>
     <span>공급가 {invoiceMoney(b.supply_amount)} · 세액 {invoiceMoney(b.tax_amount)}</span>
   </div>;
@@ -143,7 +148,7 @@ export function RecurringInvoices(){
   }
   function action(row:Series,key:string,title:string,description=""){
     return <button type="button" className={key==="approve"?"tax-primary":""} disabled={busy} onClick={()=>{
-      if(window.confirm([row.document.customer.corpName,invoiceMoney(row.total_amount),row.next_date+" "+row.issue_time,description,title+"하시겠습니까?"].filter(Boolean).join("\n")))
+      if(window.confirm([row.document.customer.corpName,addressLine(row.document.customer),invoiceMoney(row.total_amount),row.next_date+" "+row.issue_time,description,title+"하시겠습니까?"].filter(Boolean).join("\n")))
         void post(path+"/"+row.id,{version:row.version,action:key});
     }}>{title}</button>;
   }
@@ -352,7 +357,7 @@ export function RecurringInvoices(){
       {picks.map((p,index)=><article className={editing?"rc-row":"repeat-card repeat-recipient"} key={p.source.id}>
         {manual.has(p.source.id) && <strong className="rc-manual">{manual.get(p.source.id)} · 직접 선택한 내역입니다.</strong>}
         {problems[index].length>0 && <div className="invoice-required-info">거래처 확인 필요 · {problems[index].join(" · ")} · 아래 정보 수정에서 입력하세요.</div>}
-        {preview?<>{summary({...p.source,document:{...p.source.document,customer:p.customer}})}<span>{p.customer.ceoName} · {p.customer.addr} · {p.customer.bizType} / {p.customer.bizClass} {p.customer.taxRegId}</span><span>{p.contact} · {p.email}</span></>:<>
+        {preview?<>{summary({...p.source,document:{...p.source.document,customer:p.customer}})}<span>{p.customer.ceoName} · {p.customer.bizType} / {p.customer.bizClass} {p.customer.taxRegId}</span><span>{p.contact} · {p.email}</span></>:<>
           <div className="rc-edit-line">
             <div className="rc-customer"><strong>{p.customer.corpName}</strong>
               <small>{p.customer.corpNum.replace(/^(...)(..)(.....)$/,"$1-$2-$3")}</small>
