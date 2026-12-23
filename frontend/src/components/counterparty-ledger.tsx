@@ -86,7 +86,7 @@ export function CounterpartyLedger() {
  const ledgerType=mode==="sales"?"외상매출금":"외상매입금 · 미지급금";
  const ledgerColumns=6+(plans?0:3);
  const paymentMonth=quarter===4?`${year+1}년 1월`:`${year}년 ${quarter*3+1}월`;
- return <div className="cash-workspace accounting-office ledger-workspace"><header className="cash-page-heading"><h1>거래처 원장 · 부가세</h1>{!plans&&<button className="cash-create" disabled={!data.data} onClick={()=>setEditor("new")}>거래 등록</button>}</header>
+ return <div className="cash-workspace accounting-office ledger-workspace"><header className="cash-page-heading"><h1>거래처 원장 · 부가세</h1><button className="cash-create" style={{visibility:plans?"hidden":"visible"}} disabled={plans || !data.data} onClick={()=>setEditor("new")}>거래 등록</button></header>
  <div className="ledger-toolbar">
  <div className="accounting-filter-bar"><label>자료 기준<select value={plans?"plans":"manual"} onChange={e=>{setPlans(e.target.value==="plans");setParty("");}}><option value="plans">거래처 원장 (11월까지 원본)</option><option value="manual">수동 등록 원장</option></select></label><label>연도 <input aria-label="원장 연도" type="number" min="2000" max="2100" value={year} onChange={e=>{const n=Number(e.target.value);if(n>=2000&&n<=2100)setYear(n);}} /></label><div className="accounting-month-field"><span>조회 분기</span><div className="cash-month"><button aria-label="이전 분기" disabled={year===2000&&quarter===1} onClick={()=>moveQuarter(-1)}><ChevronLeft /></button><select aria-label="조회 분기" value={quarter} onChange={e=>setQuarter(Number(e.target.value))}>{[1,2,3,4].map(q=><option key={q} value={q}>{q}분기 ({q*3-2}~{q*3}월)</option>)}</select><button aria-label="다음 분기" disabled={year===2100&&quarter===4} onClick={()=>moveQuarter(1)}><ChevronRight /></button></div></div><button onClick={()=>void data.refetch()}>새로고침</button><button disabled={!data.data} onClick={()=>window.print()}>인쇄</button></div>
  {data.data&&<p className="ledger-print-context">
@@ -122,9 +122,9 @@ export function CounterpartyLedger() {
  </div></div>
  <div className="accounting-filter-bar"><label>거래처 검색<span className="ledger-party-search"><SearchField placeholder="거래처명 일부 입력" list="ledger-search-options" value={party} onValueChange={setParty}/><ChevronDown size={17} strokeWidth={1.8} aria-hidden /></span></label>
  <datalist id="ledger-search-options">{ledger.parties.map(p=><option key={p} value={p}/>)}</datalist>
- {party&&<button type="button" onClick={()=>setParty("")}>전체 보기</button>}
- {mode==="sales" && <button type="button" className="cash-create" aria-haspopup="dialog" disabled={data.isFetching}
-   onClick={()=>{setBatchMessage("");setBatch({candidates:recommendations,year,quarter,plans,party});}}>세금계산서 일괄 연결{recommendations.length > 0 && ` (${recommendations.length}건)`}</button>}
+ <button type="button" disabled={!party} onClick={()=>setParty("")}>전체 보기</button>
+ <button type="button" className="cash-create" aria-haspopup="dialog" style={{visibility:mode==="sales"?"visible":"hidden"}} disabled={mode!=="sales" || data.isFetching}
+   onClick={()=>{setBatchMessage("");setBatch({candidates:recommendations,year,quarter,plans,party});}}>세금계산서 일괄 연결<span className="ledger-batch-count"> ({recommendations.length}건)</span></button>
  </div></div>
  {<p className="ledger-invoice-counts ledger-screen-only" aria-live="polite">
    <span>거래처 {ledger.parties.length}곳</span><span>월별 세금계산서</span>

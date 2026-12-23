@@ -186,7 +186,15 @@ export function AccountingTransactions({ compactHeader = false, oneOff = false, 
               <label>종료일<input type="date" value={to} onChange={e => { setTo(e.target.value); setPage(1); }} /></label>
             </div>
           </AccountingMonthNavigation>
-          {!bank && <button className="accounting-history-toggle" onClick={() => setManagement(v => !v)}><History />{management ? "관리 닫기" : "업로드·삭제 관리"}</button>}{!bank && <Link className="accounting-primary-link" href="/accounting/cards/upload"><Upload />카드내역 업로드</Link>}
+          {!bank && <div className="card-upload-actions">
+            <button className="accounting-history-toggle" aria-expanded={management} onClick={() => setManagement(v => !v)}>
+              <History /><span className="history-toggle-label">
+                <span style={{visibility:management?"hidden":"visible"}}>업로드·삭제 관리</span>
+                <span style={{visibility:management?"visible":"hidden"}}>관리 닫기</span>
+              </span>
+            </button>
+            <Link className="accounting-primary-link" href="/accounting/cards/upload"><Upload />카드내역 업로드</Link>
+          </div>}
         </div>
         {oneOff && <p className="cash-muted">계획 없이 확인 완료한 일회성 거래를 적요와 확인 사유로 찾아볼 수 있습니다.</p>}
         {sources.isError && <p role="alert" className="error">{sources.error.message}</p>}

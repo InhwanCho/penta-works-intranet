@@ -259,6 +259,8 @@ html.large-text .cash-calendar-track { font-size:14px; }
 .ledger-controls { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-top:20px; }
 .ledger-controls h2 { margin:0; font-size:18px; }
 .ledger-controls .accounting-filter-bar { margin:0; }
+.ledger-controls .accounting-filter-bar > label { width:224px; }
+.ledger-batch-count { display:inline-block; min-width:4.5em; font-variant-numeric:tabular-nums; }
 .ledger-view,.ledger-invoice-counts { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; }
 .ledger-invoice-counts { margin:0; color:var(--muted); font-size:12px; }
 .ledger-invoice-counts strong { color:var(--ink); font-variant-numeric:tabular-nums; }
@@ -756,6 +758,20 @@ html[data-theme] .office-frame .accounting-office :is(.cash-month,.accounting-mo
 }
 
 .card-workspace .cash-plan-filter-card > .accounting-filter-bar { padding-bottom:14px; }
+/* Match the card bill heading's action row and gap above the first filter. */
+.office-frame .card-workspace .accounting-live > .accounting-section-head > div { display:flex; align-items:center; min-height:30px; }
+@media (max-width:650px) {
+  .office-frame .card-workspace .cash-workspace > .cash-page-heading { flex-direction:row; align-items:center; }
+  .office-frame .card-workspace .accounting-live > .accounting-section-head { flex-direction:row; align-items:center; }
+}
+html.large-text .office-frame .card-workspace .accounting-live > .accounting-section-head > div { min-height:36px; }
+@media (max-width:1024px) {
+  html[data-theme] .office-frame .card-workspace .accounting-live > .accounting-section-head > div { min-height:44px; }
+}
+.office-frame .card-workspace .accounting-live > .accounting-section-head + .accounting-filter-spaced { margin-top:20px; }
+.card-upload-actions { display:flex; flex-wrap:wrap; gap:12px; margin-left:auto; justify-content:flex-end; }
+.history-toggle-label { display:grid; }
+.history-toggle-label > span { grid-area:1/1; }
 .card-workspace .accounting-pagination { margin-top:16px; }
 .card-workspace .accounting-management > .upload-history-row + h3 { margin-top:20px; }
 html[data-theme] .office-frame .card-workspace .accounting-filter-bar :is(.accounting-history-toggle,.accounting-primary-link) {
@@ -930,7 +946,7 @@ html.large-text[data-theme="dark"] .office-frame .bank-dense-table .bank-plan-hi
   position: relative;
   display: block;
 }
-.ledger-workspace .accounting-filter-bar .ledger-party-search input {
+html[data-theme] .office-frame .ledger-workspace .accounting-filter-bar .ledger-party-search input {
   display: block;
   width: 100%;
   padding-right: 36px;
