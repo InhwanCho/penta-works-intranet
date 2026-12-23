@@ -95,7 +95,16 @@
 .documents svg {flex:none}
 .documents a:hover {text-decoration-thickness:2px}
 .documents details {margin-top:5px;border-radius:6px;background:var(--bg);padding:0 12px}
-.documents details a {border-top:1px solid var(--line)}
+.file {display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;border-top:1px solid var(--line);padding:8px 0}
+.file>a:first-child {flex:1 1 15rem;min-width:0}
+.file>a:last-of-type:not(:first-child),.file button {font-size:.85rem;min-height:44px;white-space:nowrap}
+.file button:hover:not(:disabled) {background:var(--accent-soft)}
+.file [role=alert] {flex-basis:100%}
+.documents details small {display:block;padding-bottom:10px;word-break:keep-all}
+@container (max-width:32rem) {
+  .file>a:first-child {flex-basis:100%}
+  .file button {justify-content:center;width:100%}
+}
 .event {grid-template-columns:auto 6em 4em minmax(0,1fr)}
 @container (max-width: 70rem) {
   .event {grid-template-columns:auto 6em 1fr}

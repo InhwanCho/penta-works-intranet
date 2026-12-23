@@ -1,5 +1,11 @@
 package com.pentaworks.intranet.content;
 
+import java.io.IOException;
+import java.net.URI;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import javax.net.ssl.HttpsURLConnection;
+import org.springframework.web.server.ResponseStatusException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import org.springframework.http.*;
@@ -26,6 +32,53 @@ public class MriAuctionController {
             SELECT notice_no AS notice, seq, filename, source_url AS source, content IS NOT NULL AS archived
             FROM mri_attachments ORDER BY notice_no, seq
             """));
+    }
+
+    private record Source(String url, String digest, boolean archived) {}
+
+    @PostMapping("/{notice}/{seq}/archive")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void archive(@PathVariable String notice, @PathVariable int seq) {
+        Source file = jdbc.query("""
+            SELECT source_url, digest, content IS NOT NULL FROM mri_attachments
+            WHERE notice_no=? AND seq=?
+            """, (rs,n) -> new Source(rs.getString(1),rs.getString(2),rs.getBoolean(3)), notice,seq)
+            .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (file.archived()) return;
+        byte[] bytes = fetchOriginal(file.url(), file.digest());
+        int changed = jdbc.update("""
+            UPDATE mri_attachments SET content=?
+            WHERE notice_no=? AND seq=? AND digest=? AND source_url=? AND content IS NULL
+            """, bytes,notice,seq,file.digest(),file.url());
+        if (changed == 0) throw new ResponseStatusException(HttpStatus.CONFLICT);
+    }
+
+    static byte[] fetchOriginal(String url, String digest) {
+        if (!url.matches("https://www[.]onbid[.]co[.]kr/op/cm/syc/filemng/filemngprcs/FileMngPrcsController/dnldFile[.]do[?]atchFileLstNo=[0-9]+&atchSn=[0-9]+&hashCrpsNo=[A-Za-z0-9]+")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        try {
+            var connection = (HttpsURLConnection) URI.create(url).toURL().openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(15000);
+            try {
+                if (connection.getResponseCode()!=200) throw new IOException("Download failed");
+                try (var body = connection.getInputStream()) {
+                    int max = 15 * 1024 * 1024;
+                    byte[] bytes = body.readNBytes(max+1);
+                    if (bytes.length == 0 || bytes.length > max ||
+                            !HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)).equalsIgnoreCase(digest)) {
+                        throw new IOException("Original file mismatch");
+                    }
+                    return bytes;
+                }
+            } finally {
+                connection.disconnect();
+            }
+        } catch (IOException | NoSuchAlgorithmException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "원본 파일을 확인할 수 없습니다.", e);
+        }
     }
 
     @GetMapping("/{notice}/{seq}")

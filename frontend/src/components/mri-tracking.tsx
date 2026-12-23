@@ -18,6 +18,22 @@ const base=(process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080/api/v
 const status=(d:Device,now:number)=>d.result || (Date.parse(d.deadline)>now?"입찰 중":"마감");
 const choices=(items:string[])=>Array.from(new Set(items)).map(item=><option key={item}>{item}</option>);
 export default function MriTracking(){
+  const [busy,setBusy]=useState("");
+  const [failed,setFailed]=useState("");
+  async function archive(file: Data["files"][number]){
+    const id=file.notice+"/"+file.seq;
+    setBusy(id);
+    setFailed("");
+    try {
+      await api("/mri-auctions/"+id+"/archive",{method:"POST"});
+      setData(prev=>prev && {...prev,files:prev.files.map(f=>
+        f.notice===file.notice && f.seq===file.seq ? {...f,archived:1} : f)});
+    } catch {
+      setFailed(id);
+    } finally {
+      setBusy("");
+    }
+  }
   const [data,setData]=useState<Data>();
   const [error,setError]=useState(false);
   const [now,setNow]=useState(Date.now);
@@ -94,9 +110,21 @@ export default function MriTracking(){
               <a href={event.url} target="_blank" rel="noopener noreferrer"><span>공고 원문 ↗</span><small>{event.no}</small></a>
               <details open={index===history.findIndex(e=>e.no!==undefined)}>
                 <summary>첨부파일 {files.length}개</summary>
-                {files.map(file=><a key={file.seq} download={file.filename} href={file.archived?base+"/mri-auctions/"+file.notice+"/"+file.seq:file.source}>
-                  <Download size={16}/><span>{file.filename}</span>
-                </a>)}
+                <small>파일명을 누르면 온비드에서 다운로드합니다. 필요한 파일만 사내 서버에 보관하세요.</small>
+                {files.map(file=>{
+                  const id=file.notice+"/"+file.seq;
+                  return <div className={s.file} key={id}>
+                    <a href={file.source} target="_blank" rel="noopener noreferrer" title="온비드에서 원본 다운로드">
+                      <Download size={16}/><span>{file.filename}</span>
+                    </a>
+                    {file.archived ?
+                      <a download={file.filename} href={base+"/mri-auctions/"+id} aria-label={file.filename+" 보관본 다운로드"}>보관본 다운로드</a> :
+                      <button type="button" disabled={!!busy} onClick={()=>archive(file)} aria-label={file.filename+" 자료 보관"}>
+                        {busy===id?"보관 중…":"자료 보관"}
+                      </button>}
+                    {failed===id&&<span role="alert">보관하지 못했습니다. 원본을 확인한 후 다시 시도해 주세요.</span>}
+                  </div>
+                })}
               </details>
             </div>}
           </div>
