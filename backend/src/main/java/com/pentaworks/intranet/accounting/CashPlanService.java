@@ -642,13 +642,14 @@ public class CashPlanService {
         FROM accounting_bank_transactions w
         JOIN accounting_bank_accounts wa ON wa.id=w.bank_account_id AND wa.currency='KRW'
         JOIN accounting_bank_accounts da ON da.id<>wa.id AND da.currency='KRW'
-          AND ((wa.bank_name='기업은행' AND da.bank_name='하나은행' AND w.description='자금이체하나은행')
-            OR (wa.bank_name='하나은행' AND da.bank_name='기업은행' AND w.description='자금이체기업은행'))
+          AND ((wa.bank_name='기업은행' AND da.bank_name='하나은행')
+            OR (wa.bank_name='하나은행' AND da.bank_name='기업은행'))
+          AND REGEXP_REPLACE(w.description,'[[:space:]]+','') IN (CONCAT('자금이체',da.bank_name),CONCAT(da.bank_name,'자금이체'))
         JOIN accounting_bank_transactions d ON d.bank_account_id=da.id
           AND d.trans_at BETWEEN w.trans_at - INTERVAL 2 MINUTE AND w.trans_at + INTERVAL 2 MINUTE
           AND d.deposit_amount>0 AND w.withdraw_amount>0
-          AND ((w.withdraw_amount=d.deposit_amount AND d.description=CONCAT('자금이체',wa.bank_name))
-            OR (d.description IN ('(주)펜타웍스','㈜펜타웍스') AND w.withdraw_amount-d.deposit_amount IN (0,500)))
+          AND ((w.withdraw_amount=d.deposit_amount AND REGEXP_REPLACE(d.description,'[[:space:]]+','') IN (CONCAT('자금이체',wa.bank_name),CONCAT(wa.bank_name,'자금이체')))
+            OR (REGEXP_REPLACE(d.description,'[[:space:]]+','') IN ('(주)펜타웍스','㈜펜타웍스') AND w.withdraw_amount-d.deposit_amount IN (0,500)))
         """;
     private static String eligibleTransfer(String side) {
         return """

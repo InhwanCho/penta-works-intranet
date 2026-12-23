@@ -472,6 +472,26 @@ class AccountingDatabaseTest {
         cash.allocate(plan,new CashPlanController.Allocation(out,new java.math.BigDecimal("100"),0,UUID.randomUUID().toString()),1);
         assertThrows(IllegalArgumentException.class,()->cash.transfer(new CashPlanController.Transfer(out,in,new java.math.BigDecimal("500")),1));
     }
+    @Test void matchesBothTransferWordOrdersAndSpacesWithoutMatchingExtraWords() {
+        service.refreshAccounts(List.of(
+            new BarobillClient.RemoteAccount("HANA","하나은행","1234567890","하나 테스트",false),
+            new BarobillClient.RemoteAccount("IBK","기업은행","0987654321","기업 테스트",false)),1);
+        long hana=jdbc.queryForObject("SELECT id FROM accounting_bank_accounts WHERE bank_code='HANA'",Long.class);
+        long ibk=jdbc.queryForObject("SELECT id FROM accounting_bank_accounts WHERE bank_code='IBK'",Long.class);
+        var from=LocalDate.of(2026,12,1);
+        var to=LocalDate.of(2026,12,31);
+        String[] out={"하나은행자금이체","하나은행 자금 이체","자금이체 하나은행","하나은행자금이체 대금"};
+        String[] in={"기업은행자금이체","자금 이체 기업은행","기업은행 자금이체","기업은행자금이체"};
+        for(int j=0;j<out.length;j++){
+            String date="202612"+(22+j);
+            service.importBank(hana,"1234567890",from,to,List.of(Map.of("BankAccountNum","1234567890",
+                "TransRefKey","in"+j,"TransDT",date+"120800","Withdraw","0","Deposit","5000000","TransRemark1",in[j])),1);
+            service.importBank(ibk,"0987654321",from,to,List.of(Map.of("BankAccountNum","0987654321",
+                "TransRefKey","out"+j,"TransDT",date+"120813","Withdraw","5000000","Deposit","0","TransRemark1",out[j])),1);
+        }
+        assertEquals(6,jdbc.queryForObject("SELECT COUNT(*) FROM accounting_bank_transactions WHERE classification='INTERNAL_TRANSFER'",Integer.class));
+        assertEquals(3,cash().transfers(from,to).size());
+    }
     @Test void findsAndClassifiesCompanyNameTransfersWithFee() {
         service.refreshAccounts(List.of(
             new BarobillClient.RemoteAccount("HANA","하나은행","1234567890","하나 테스트",false),
