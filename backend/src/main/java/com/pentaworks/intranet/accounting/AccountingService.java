@@ -263,6 +263,12 @@ public class AccountingService {
                         insert.put("review_version",1);
                     }
                     insert("accounting_bank_transactions",insert);added++;
+                    BigDecimal deposit=(BigDecimal)f.get("deposit_amount");
+                    if (deposit.signum()>0 && "환급인천남동구".equals(String.valueOf(f.get("description")).replaceAll("(?U)\\s+", ""))) {
+                        long refundId=jdbc.queryForObject("SELECT LAST_INSERT_ID()",Long.class);
+                        cashPlans.confirmBankWithoutPlan(refundId,
+                            new CashPlanService.BankReviewInput(0,true,"인천 남동구 환급금 자동분류",deposit,null),user);
+                    }
                     if (transferRemark(f.get("description")))
                         newTransfers.put(jdbc.queryForObject("SELECT LAST_INSERT_ID()",Long.class),((BigDecimal)f.get("withdraw_amount")).signum()>0);
                 }

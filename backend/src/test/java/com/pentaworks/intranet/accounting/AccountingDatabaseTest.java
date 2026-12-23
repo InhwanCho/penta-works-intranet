@@ -472,6 +472,24 @@ class AccountingDatabaseTest {
         cash.allocate(plan,new CashPlanController.Allocation(out,new java.math.BigDecimal("100"),0,UUID.randomUUID().toString()),1);
         assertThrows(IllegalArgumentException.class,()->cash.transfer(new CashPlanController.Transfer(out,in,new java.math.BigDecimal("500")),1));
     }
+    @Test void classifiesOnlyNamdongRefundDepositsAndPreservesManualUndo() {
+        service.refreshAccounts(List.of(new BarobillClient.RemoteAccount("HANA","하나은행","1234567890","하나 테스트",false)),1);
+        long account=jdbc.queryForObject("SELECT id FROM accounting_bank_accounts WHERE bank_code='HANA'",Long.class);
+        var date=LocalDate.of(2026,12,11);
+        var rows=new java.util.ArrayList<Map<String,String>>();
+        for(String memo:List.of("환급인천남동구","환급 인천 남동구","거래처 환급","환급인천남동구 추가","환급인천남동구")){
+            boolean out=rows.size()==4;
+            rows.add(Map.of("BankAccountNum","1234567890","TransRefKey","refund"+rows.size(),"TransDT","20261211123100",
+                "Withdraw",out?"39610":"0","Deposit",out?"0":"39610","TransRemark1",memo));
+        }
+        service.importBank(account,"1234567890",date,date,rows,1);
+        assertEquals(2,jdbc.queryForObject("SELECT COUNT(*) FROM accounting_bank_transactions WHERE reviewed_without_plan=TRUE AND reviewed_by=1",Integer.class));
+        assertEquals(3,((List<?>)cash().review(date,date).get("unlinked")).size());
+        long id=jdbc.queryForObject("SELECT id FROM accounting_bank_transactions WHERE trans_ref_key='refund0'",Long.class);
+        cash().confirmBankWithoutPlan(id,new CashPlanService.BankReviewInput(1,false,"",new java.math.BigDecimal("39610"),null),1);
+        service.importBank(account,"1234567890",date,date,rows,1);
+        assertEquals(4,((List<?>)cash().review(date,date).get("unlinked")).size());
+    }
     @Test void matchesBothTransferWordOrdersAndSpacesWithoutMatchingExtraWords() {
         service.refreshAccounts(List.of(
             new BarobillClient.RemoteAccount("HANA","하나은행","1234567890","하나 테스트",false),
