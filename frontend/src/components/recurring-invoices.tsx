@@ -121,7 +121,6 @@ export function RecurringInvoices(){
   const [month,setMonth]=useState(shiftMonth(current,-1));
   const [start,setStart]=useState(current),[end,setEnd]=useState("");
   const [time,setTime]=useState("09:00"),[day,setDay]=useState(31);
-  const [changeSchedule,setChangeSchedule]=useState(false);
   const [search,setSearch]=useState("");
   const [onlyPicked,setOnlyPicked]=useState(false);
   const [expanded,setExpanded]=useState<number[]>([]);
@@ -133,7 +132,7 @@ export function RecurringInvoices(){
     setPicks(old=>old.map(item=>item===p?{...item,...change}:item));
   }
   function move(to:typeof stage){
-    setChangeSchedule(false);setStage(to);setError("");setNotice("");
+    setStage(to);setError("");setNotice("");
     requestAnimationFrame(()=>alignInTab(document.getElementById("repeat-top"),8));
   }
   async function post(url:string,body:object){
@@ -312,11 +311,15 @@ export function RecurringInvoices(){
       <section className="rc-schedule">
         <div className="rc-title">
           <CalendarDays size={18}/><h3>발행 일정</h3>
-          {scheduleValid && <strong className="rc-rule">{scheduleLabel} (한국 시간) · {end?end+"까지":"종료일 없음"}</strong>}
-          {editing && <button type="button" aria-expanded={changeSchedule} onClick={()=>setChangeSchedule(!changeSchedule)}>
-            {changeSchedule?"접기":"일정 변경"}</button>}
+          {preview && <strong className="rc-rule">{scheduleLabel} (한국 시간) · {end?end+"까지":"종료일 없음"}</strong>}
+          {scheduleValid && <div className="repeat-timeline" aria-live="polite">
+            {months.map((m,index)=><div key={m}>
+              <b>{index?"자동발행 시작":"승인 후 첫 발행"}</b>
+              <strong>{issueDate(m)}</strong>
+            </div>)}
+          </div>}
         </div>
-        {editing && changeSchedule && <div className="rc-dates">
+        {editing && <div className="rc-dates">
           <label>매월 발행일<select value={day} onChange={e=>setDay(Number(e.target.value))}>
             <option value={31}>매월 말일</option>
             {Array.from({length:30},(_,i)=><option key={i} value={i+1}>{i+1}일</option>)}
@@ -326,19 +329,14 @@ export function RecurringInvoices(){
           <label>종료 월 (선택)<input type="month" min={start} value={end} onChange={e=>setEnd(e.target.value)}/></label>
         </div>}
         {scheduleValid ? <>
-          <div className="repeat-timeline" aria-live="polite">
-            {months.map((m,index)=><div key={m}>
-              <b>{index?"자동발행 시작":"승인 후 첫 발행"}</b>
-              <strong>{issueDate(m)} · {time}</strong>
-            </div>)}
-          </div>
           {new Date(issueDate(start)+"T"+time+"+09:00").getTime()<=Date.now() &&
             <strong role="alert">첫 예정 시각이 지났습니다. 이번 달에 승인하면 곧바로 발급을 요청합니다.</strong>}
         </>:<span role="alert">첫 발행 월과 종료 월의 순서, 발행 시간을 확인해주세요.</span>}
         <div className="rc-help">
           <div><b>바로빌 발급</b> 첫 달은 직접 승인한 뒤 예정 시각에 발급을 요청합니다.{(!end || end>start) && " 첫 발급이 성공하면 다음 달부터 자동 발급합니다."}</div>
           <div><b>국세청 전송</b> 바로빌이 실제 발급일의 다음 영업일 14시부터 순차 전송할 예정입니다. 전송 결과는 매출 탭에서 확인하세요.</div>
-          {(changeSchedule || preview) && <div>작성일과 공급일은 발행 예정일과 같습니다.{day>=29 && day<31?" 해당 날짜가 없는 달은 말일에 발행합니다.":""}</div>}
+          {preview && <div>작성일과 공급일은 발행 예정일과 같습니다.</div>}
+          {day>=29 && day<31 && <div>해당 날짜가 없는 달은 말일에 발행합니다.</div>}
         </div>
       </section>
       <div className="rc-recipients">

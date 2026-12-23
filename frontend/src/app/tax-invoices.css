@@ -105,13 +105,13 @@ html[data-theme=dark] .office-frame .repeat [role=alert] {color:#ffaaa2}
 .rc-help {line-height:1.65;word-break:keep-all}
 .rc-help b {color:var(--tax-ink);margin-right:6px}
 .rc-title svg {color:#4985dd}
-.rc-title button,.repeat-recipient-heading button {margin-left:auto}
+.repeat-recipient-heading button {margin-left:auto}
 .rc-dates {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .rc-dates label {display:grid;gap:4px}
 html[data-theme] .office-frame .repeat .rc-dates :is(input,select) {width:100%;min-width:0;padding-inline:6px;min-height:36px;border-radius:5px}
-.repeat-timeline {display:flex;flex-wrap:wrap;gap:8px 32px;padding:10px 12px;background:var(--tax-soft);border-radius:4px}
+.repeat-timeline {display:flex;flex-wrap:wrap;margin-left:auto;gap:6px 24px}
 .repeat-timeline>div {flex-wrap:wrap;gap:4px 10px}
-.repeat-timeline b {font-weight:500}
+.repeat-timeline b {font-weight:500;color:var(--tax-muted)}
 .repeat-timeline strong,.rc-price {font-variant-numeric:tabular-nums}
 .rc-help,.rc-customer small,.rc-items small,.rc-labels {color:var(--tax-muted);font-size:.93em}
 .rc-customer small,.rc-items small {display:block}
@@ -143,7 +143,7 @@ html[data-theme=dark] .office-frame .repeat-config .repeat-recipient-heading but
   .rc-items {grid-area:2/1}
   .rc-expand {grid-area:2/2;justify-self:end}
   .repeat-recipient-heading {padding:9px 12px;gap:6px}
-  .repeat-timeline {flex-direction:column;padding:8px}
+  .repeat-timeline {order:2;width:100%;gap:4px 16px}
   .rc-body {padding:10px}
   .tax-workspace .repeat-config button {padding-inline:8px}
 }
