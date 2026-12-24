@@ -21,7 +21,7 @@ export function CashPlanDetail({ plan, accounts, initialTab, transaction, focusT
   onBack, backLabel, onSaved, children }: Props) {
   const today = seoulToday();
   const date = plan.planned_date ?? today;
-  const [tab, setTab] = useState(initialTab ?? (plan.execution_confirmed || date <= shiftDate(today, 7) ? "confirm" : "info"));
+  const [tab, setTab] = useState(initialTab ?? (plan.execution_confirmed || date <= shiftDate(today, plan.match_days ?? 10) ? "confirm" : "info"));
   const info = useApiQuery<{plan: CashPlan | UndatedPlan}>(`/accounting/cash/plans/${plan.id}/match-rule`);
   const current = info.data?.plan ?? plan;
   const canConfirm = current.planned_date !== null && current.status !== "VOID";

@@ -83,7 +83,7 @@ export function ExecutionReview() {
   const showSelection = tab !== "undated" && tab !== "bank" && tab !== "cancelled";
   function openPlanOnDoubleClick(event: React.MouseEvent<HTMLTableRowElement>, plan: CashPlan | UndatedPlan) {
     if (!workspace.data || (event.target instanceof Element && event.target.closest("button, a, input, label, select"))) return;
-    if (plan.planned_date && plan.status !== "VOID" && (plan.execution_confirmed || plan.planned_date <= shiftDate(seoulToday(),7))) setEditing({plan:plan as CashPlan});
+    if (plan.planned_date && plan.status !== "VOID" && (plan.execution_confirmed || plan.planned_date <= shiftDate(seoulToday(), (plan as CashPlan).match_days ?? 10))) setEditing({plan:plan as CashPlan});
     else setEditor(plan);
   }
   const saved = (message: string) => { setEditor(null); setSelected([]); setNotice(message); void data.refetch(); void workspace.refetch(); void undated.refetch(); };
@@ -164,7 +164,7 @@ export function ExecutionReview() {
         <input disabled={tab==="undated"} aria-label="기준월" type="month" value={month} onChange={event => changeMonth(event.target.value)} />
         <button type="button" disabled={tab==="undated"} aria-label="다음 달" onClick={() => changeMonth(shiftMonth(arrowMonth, 1))}><ChevronRight /></button>
       </div>
-    </div><label>검색<SearchField aria-label="검색" value={searchInput} placeholder="계획명 또는 통장 적요" onValueChange={value => {setSearch(value);setSelected([]);}} /></label><label>계좌<select value={account} onChange={e => {setAccount(e.target.value);setSelected([]);}}><option value="">전체 계좌</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.alias}</option>)}</select></label><small style={{visibility:tab==="undated"?"hidden":"visible"}}>전후 7일 기본 · ±20% 또는 차액 1만 원 이하 정상</small></div>
+    </div><label>검색<SearchField aria-label="검색" value={searchInput} placeholder="계획명 또는 통장 적요" onValueChange={value => {setSearch(value);setSelected([]);}} /></label><label>계좌<select value={account} onChange={e => {setAccount(e.target.value);setSelected([]);}}><option value="">전체 계좌</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.alias}</option>)}</select></label><small style={{visibility:tab==="undated"?"hidden":"visible"}}>전후 10일 기본 · ±20% 또는 차액 1만 원 이하 정상</small></div>
     <nav className="review-tabs" aria-label="목록 필터"><button aria-pressed={tab === "all"} onClick={() => {setSelected([]);setTab("all");}}>전체 계획 <b>{plans.length}</b></button><button aria-pressed={tab === "plans"} onClick={() => {setSelected([]);setTab("plans");}}>확인할 계획 <b>{pending.length}</b></button><button aria-pressed={tab === "recommended"} onClick={() => {setSelected([]);setTab("recommended");}}>추천 거래만 <b>{recommended.length}</b></button><button aria-pressed={tab === "bank"} onClick={() => {setSelected([]);setTab("bank");}}>계획 외 거래(은행) <b>{data.data?.unlinked.length ?? 0}</b></button><button aria-pressed={tab === "done"} onClick={() => {setSelected([]);setTab("done");}}>완료 내역 <b>{completed.length + standalone.length}</b></button>
       <button aria-pressed={tab==="undated"} onClick={()=>{setSelected([]);setTab("undated");}}>날짜 미정 <b>{undated.data?.length ?? 0}</b></button><button aria-pressed={tab==="cancelled"} onClick={()=>{setSelected([]);setStatusFilter(emptyColumnFilter);setTab("cancelled");}}>취소 <b>{cancelled.length}</b></button></nav>
     {tab==="undated" && <section className="review-plan-list" aria-label="날짜 미정 일회성 계획">
