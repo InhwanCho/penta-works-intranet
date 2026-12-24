@@ -50,8 +50,8 @@ function ActionHelp({ label, children }: { label: string; children: string }) {
   return <details ref={ref} className="execution-action-help"><summary aria-label={label}><CircleHelp aria-hidden /></summary><p>{children}</p></details>;
 }
 export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusInitialDate = true }: { plan: CashPlan; onCompleted: () => void; focusInitialDate?: boolean; initialTransaction?: { id: number; available: number; trans_at: string } }) {
-  const [from, setFrom] = useState(focusInitialDate && initialTransaction ? initialTransaction.trans_at.slice(0, 10) : shiftDate(plan.planned_date, -(plan.match_days ?? 7)));
-  const [to, setTo] = useState(focusInitialDate && initialTransaction ? initialTransaction.trans_at.slice(0, 10) : shiftDate(plan.planned_date, plan.match_days ?? 7));
+  const [from, setFrom] = useState(focusInitialDate && initialTransaction ? initialTransaction.trans_at.slice(0, 10) : shiftDate(plan.planned_date, -(plan.match_days ?? 10)));
+  const [to, setTo] = useState(focusInitialDate && initialTransaction ? initialTransaction.trans_at.slice(0, 10) : shiftDate(plan.planned_date, plan.match_days ?? 10));
   const [selection, setSelection] = useState<Record<number, number>>(initialTransaction && !plan.execution_confirmed && Number(initialTransaction.available) > 0 ? { [initialTransaction.id]: Number(initialTransaction.available) } : {});
   const [editingAmount, setEditingAmount] = useState<number | null>(null);
   const [reason, setReason] = useState(() => reviewReasons.includes(plan.review_note ?? "") ? plan.review_note! : plan.review_note ? "기타" : "");
@@ -70,12 +70,12 @@ export function ExecutionEditor({ plan, initialTransaction, onCompleted, focusIn
   const {data:ruleData} = useApiQuery<{effectiveKeywords: string[]}>(`${path}/match-rule`);
   const current = data.data?.plan ?? plan;
   const candidates = data.data?.candidates ?? [];
-  const rule = JSON.stringify([plan.id,plan.planned_date,plan.match_days ?? 7,plan.match_keywords ?? ""]);
+  const rule = JSON.stringify([plan.id,plan.planned_date,plan.match_days ?? 10,plan.match_keywords ?? ""]);
   const [previousRule,setPreviousRule] = useState(rule);
   if (rule !== previousRule) {
     setPreviousRule(rule);
-    setFrom(shiftDate(plan.planned_date,-(plan.match_days ?? 7)));
-    setTo(shiftDate(plan.planned_date,plan.match_days ?? 7));
+    setFrom(shiftDate(plan.planned_date,-(plan.match_days ?? 10)));
+    setTo(shiftDate(plan.planned_date,plan.match_days ?? 10));
     setSearch("");
     setSelection({});
     setEditingAmount(null);

@@ -97,7 +97,7 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
   const monthPlans = useMemo(() => plans.filter(p => p.planned_date >= bounds.from && p.planned_date <= bounds.to), [plans, bounds.from, bounds.to]);
   const open = useMemo(() => view === "overview" ? monthPlans.filter(isOpenPlan) : [], [monthPlans, view]);
   const reviewPlans = useMemo(() => [...earlier, ...monthPlans].filter(p => view !== "overview" || !p.planned_date.startsWith("2026-10-")), [earlier, monthPlans, view]);
-  const dueInMonth = useMemo(() => view === "overview" ? reviewPlans.filter(p => isOpenPlan(p) && shiftDate(p.planned_date, p.match_days ?? 7) < today) : [], [reviewPlans, view, today]);
+  const dueInMonth = useMemo(() => view === "overview" ? reviewPlans.filter(p => isOpenPlan(p) && shiftDate(p.planned_date, p.match_days ?? 10) < today) : [], [reviewPlans, view, today]);
   const incomeAttention = useMemo(() => view === "overview" || view === "plans" ? reviewPlans.filter(p => needsIncomeCheck(p, today)) : [], [reviewPlans, view, today]);
   const listFilter = useCallback((p: CashPlan) => {
     if (view === "plans" && p.planned_date.startsWith("2026-10-")) return false;
@@ -108,7 +108,7 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
     switch (filter) {
       case "income-attention": return needsIncomeCheck(p, today);
       case "open": return isOpenPlan(p);
-      case "late": return isOpenPlan(p) && shiftDate(p.planned_date, p.match_days ?? 7) < today;
+      case "late": return isOpenPlan(p) && shiftDate(p.planned_date, p.match_days ?? 10) < today;
       case "done": return planStatus(p, today) === "완료";
       default: return true;
     }

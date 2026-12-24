@@ -14,7 +14,7 @@ export function MatchRuleEditor({ plan, effectiveKeywords, disabled, onSave }: {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
   const tags = effectiveKeywords;
-  const days = plan.match_days ?? 7;
+  const days = plan.match_days ?? 10;
   async function add(value: string, clearDraft = false) {
     const additions = split(value);
     if (!additions.length || additions.some(word => word.replace(/[^\p{L}\p{N}]/gu, "").length < 2)) {
