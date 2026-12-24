@@ -39,7 +39,7 @@
 .hero{background:var(--accent-soft);padding:14px 22px;gap:20px;border-radius:7px;margin:16px 0}
 .hero h2{margin:5px 0}
 .detail dl{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:5px 0 20px;border-bottom:1px solid var(--line)}
-.detail dl div{display:grid;grid-template-columns:6em 1fr}
+.detail dl div{display:grid;grid-template-columns:6em minmax(0,1fr);align-items:baseline}
 .event{display:grid;align-items:baseline;grid-template-columns:auto 7em 5em 1fr;gap:10px;margin-top:14px}
 .event:before{content:'';background:var(--accent);width:7px;height:7px;border-radius:50%}
 .empty{padding:36px;justify-content:center;flex-wrap:wrap}
