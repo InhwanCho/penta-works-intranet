@@ -1,7 +1,7 @@
 "use client";
 import {api} from "../lib/api";
 import {useEffect,useState,useRef} from "react";
-import {ChevronRight, Download, Search} from "lucide-react";
+import {ChevronRight, Download, Search, SlidersHorizontal, X} from "lucide-react";
 import s from "./mri-tracking.module.css";
 
 function Scanner(){
@@ -67,16 +67,59 @@ export default function MriTracking(){
   const [kind,setKind]=useState("");
   const [brand,setBrand]=useState("");
   const [search,setSearch]=useState("");
-  const rows=devices.filter(d=>(!kind||d.modality===kind)&&(!region||d.region===region)&&(!brand||d.brand===brand)&&
-    [d.name,d.model,d.brand,d.modality,d.id,d.history].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
-  const forTab=(t:string)=>t==="낙찰가"
-    ?rows.filter(d=>d.result==="낙찰"&&d.amount!=null).sort((a,b)=>(b.awardedOn??"").localeCompare(a.awardedOn??""))
-    :rows.filter(d=>(t==="진행 중")===(status(d,now)==="입찰 중"));
+  const dialog=useRef<HTMLDialogElement>(null);
+  const [draft,setDraft]=useState({kind:"",brand:"",region:""});
+  const text=search.trim().toLowerCase();
+  const matches=devices.filter(d=>[d.name,d.model,d.brand,d.modality,d.id,d.history].join(" ").toLowerCase().includes(text));
+  function filterBy(filters:typeof draft){
+    return matches.filter(d=>(!filters.kind||d.modality===filters.kind)&&
+      (!filters.region||d.region===filters.region)&&(!filters.brand||d.brand===filters.brand));
+  }
+  const applied={kind,brand,region};
+  const rows=filterBy(applied);
+  const forTab=(t:string,items=rows)=>t==="낙찰가"
+    ?items.filter(d=>d.result==="낙찰"&&d.amount!=null).sort((a,b)=>(b.awardedOn??"").localeCompare(a.awardedOn??""))
+    :items.filter(d=>(t==="진행 중")===(status(d,now)==="입찰 중"));
+  const tabs=<div className={s.bar} role="group" aria-label="공고 상태">
+    {["진행 중","종료","낙찰가"].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t} {forTab(t).length}</button>)}
+  </div>;
+  const searchBox=<label className={s.search}><Search/><input aria-label="장비 검색" type="search" placeholder="병원명, 모델명, 공고번호" value={search} onChange={e=>setSearch(e.target.value)}/></label>;
+  function controls(mobile:boolean){
+    const values=mobile?draft:applied;
+    function update(field:keyof typeof draft,value:string){
+      if(mobile) setDraft(prev=>({...prev,[field]:value}));
+      else ({kind:setKind,brand:setBrand,region:setRegion})[field](value);
+    }
+    return <>
+      {(["kind","brand"] as const).map(field=>{
+        const label=field==="kind"?"장비":"제조사";
+        return <div key={field} role="group" aria-label={label} className={s.options}>
+          {mobile&&<strong>{label}</strong>}
+          {["",...(field==="kind"?modalities:brands)].map(value=>
+            <button type="button" key={value} aria-pressed={values[field]===value}
+              onClick={()=>update(field,value)}>{value||"전체 "+label}</button>)}
+        </div>;
+      })}
+      <select aria-label="지역" value={values.region} onChange={e=>update("region",e.target.value)}>
+        <option value="">전체 지역</option>{choices(devices.map(d=>d.region))}
+      </select>
+    </>;
+  }
+  const activeFilters=[kind,brand,region].filter(Boolean);
+  const mobileBar=<div className={s.mobileBar}>
+    {tabs}
+    <button className={s.trigger} aria-label="필터" aria-haspopup="dialog" onClick={()=>{setDraft(applied);dialog.current?.showModal()}}>
+      <SlidersHorizontal/><span>필터</span>{activeFilters.length||""}
+    </button>
+    {activeFilters.length>0&&<small>{activeFilters.join(" · ")}</small>}
+  </div>;
   const filtered=forTab(tab);
   const current=filtered.find(d=>d.id===selected)??filtered[0];
   const history:Notice[]=current?JSON.parse(current.history):[];
   return <div className={s.page}>
     <div className={`${s.head} office-page-heading`}><h1>국내 영상장비 추적</h1>
+      {tabs}
+      {searchBox}
       <button className={s.scope} aria-expanded={sourcesOpen} aria-controls="auction-sources" onClick={()=>setSourcesOpen(open=>!open)}>
         <span>공고 조사 범위<span className={s.scopeHint}> · 온비드, 나라장터, 대학병원</span></span>
         <ChevronRight aria-hidden="true"/>
@@ -90,27 +133,27 @@ export default function MriTracking(){
       <p><strong>추가 조사 대상</strong> 삼성서울병원 · 부산대병원 · 충남대병원 · 제주대병원 등</p>
       <small>2026.12.24 기준 · 게시판 확인은 전체 공고 조사를 의미하지 않습니다.</small>
     </div>
-    <div className={s.filters}>
-      <div role="group" aria-label="장비 종류">
-        {["",...modalities].map(value=><button type="button" key={value} aria-pressed={kind===value}
-          onClick={()=>setKind(value)}>{value||"전체 장비"}</button>)}
+    <div className={s.filters}>{controls(false)}{searchBox}</div>
+    <dialog ref={dialog} className={s.dialog} aria-label="상세 필터" onClick={event=>{
+      if(event.target===event.currentTarget) dialog.current?.close();
+    }}>
+      <div className={s.sheet}>
+        <header><h3>상세 필터</h3><button aria-label="닫기" onClick={()=>dialog.current?.close()}><X/></button></header>
+        <div className={s.fields}>{controls(true)}</div>
+        <footer>
+          <button onClick={()=>setDraft({kind:"",brand:"",region:""})}>초기화</button>
+          <button onClick={()=>{
+            setKind(draft.kind);setBrand(draft.brand);setRegion(draft.region);dialog.current?.close();
+          }}>{forTab(tab,filterBy(draft)).length}건 보기</button>
+        </footer>
       </div>
-      <div role="group" aria-label="제조사">
-        {["",...brands].map(value=><button type="button" key={value} aria-pressed={brand===value}
-          onClick={()=>setBrand(value)}>{value==="Canon (Toshiba)"?<span>Canon <small>(Toshiba)</small></span>:value||"전체 제조사"}</button>)}
-      </div>
-    </div>
-    <div className={s.bar}>
-      {["진행 중","종료","낙찰가"].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t} {forTab(t).length}</button>)}
-      <div className={s.tools}>
-        <select aria-label="지역" value={region} onChange={e=>setRegion(e.target.value)}><option value="">전체 지역</option>{choices(devices.map(d=>d.region))}</select>
-        <label><Search/><input aria-label="장비 검색" type="search" placeholder="병원명, 모델명, 공고번호" value={search} onChange={e=>setSearch(e.target.value)}/></label>
-      </div>
-    </div>
+    </dialog>
+    {!current&&mobileBar}
     {!data ? <div className={s.empty}>{error?"공고를 불러오지 못했습니다.":"공고를 불러오는 중입니다."}</div> : !current?<div className={s.empty}>{region||brand||kind||search?"조건에 맞는 장비가 없습니다.":tab==="낙찰가"?"확인된 낙찰가가 없습니다.":tab+" 공고가 없습니다."}{(region||brand||kind||search)&&<button onClick={()=>{setRegion("");setKind("");setBrand("");setSearch("")}}>필터 초기화</button>}</div>:
     <div className={s.split}>
       <div ref={list} className={s.list}>
-        <div><b>{tab==="낙찰가"?"낙찰가 비교":"의료기관별 장비"}</b><small>{tab==="낙찰가"?"최근 낙찰순":"최근 마감순"}</small></div>
+        {mobileBar}
+        <div className={s.caption}><b>{tab==="낙찰가"?"낙찰가 비교":"의료기관별 장비"}</b><small>{tab==="낙찰가"?"최근 낙찰순":"최근 마감순"}</small></div>
         {filtered.map(d=><button key={d.id} aria-pressed={d===current} onClick={()=>showDevice(d.id)}>
           <span><b>{d.name}</b><small>{d.modality} · {d.brand} · {d.model}</small>
             <strong className={s.price}>{price(d)}</strong>
@@ -119,7 +162,7 @@ export default function MriTracking(){
         </button>)}
       </div>
       <div ref={detail} key={current.id} className={s.detail} tabIndex={-1} aria-label={current.name+" 상세"}>
-        <button className={s.back} onClick={()=>{list.current?.scrollIntoView({block:"start"});list.current?.querySelector<HTMLButtonElement>('button[aria-pressed=true]')?.focus({preventScroll:true})}}>↑ 장비 목록</button>
+        <button className={s.back} onClick={()=>{list.current?.scrollIntoView({block:"start"});list.current?.querySelector<HTMLButtonElement>(':scope > button[aria-pressed=true]')?.focus({preventScroll:true})}}>↑ 장비 목록</button>
         <div className={s.line}><h2>{current.name}</h2><em>{status(current,now)}</em></div>
         <div className={s.hero}><Scanner/><div><small>{current.modality} · {current.brand} · {current.vintage}</small><h2>{current.model}</h2>
           <strong>{price(current)}</strong>
