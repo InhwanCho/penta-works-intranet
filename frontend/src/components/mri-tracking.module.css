@@ -148,7 +148,13 @@
 .sheet button,.sheet select {min-height:44px;justify-content:center}
 .fields button {flex:auto}
 .fields button[aria-pressed=true] {border-color:var(--accent)}
-@container (max-width: 65rem) {
+@container (max-width: 67rem) {
+  .filters,.filters .options {gap:3px}
+  .filters button {padding-inline:5px}
+  .filters .options+.options {padding-left:5px}
+  .filters select {margin-right:5px}
+}
+@container (max-width: 60rem) {
   .page .head .bar,.filters,.page .caption,.scopeHint {display:none}
   .page .head>.search {display:flex;margin-left:auto}
   .head .scope {margin-left:0}
