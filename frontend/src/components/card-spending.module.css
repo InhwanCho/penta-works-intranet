@@ -1,0 +1,14 @@
+.tabs,.filters{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.tabs button,.report button,.filters select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px;min-height:40px;cursor:pointer;max-width:100%}
+.tabs button[aria-pressed=true],.report button[aria-pressed=true],.tabs button:hover,.report button:hover{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.report{font-size:.92rem;color:var(--ink);font-variant-numeric:tabular-nums}
+.report p{color:var(--muted);margin:12px 0;line-height:1.6}
+.months{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9em),1fr));gap:6px;margin:16px 0}
+.months button{display:grid;gap:6px;text-align:left;height:auto;white-space:normal;overflow-wrap:anywhere;padding:10px}
+.report i{display:block;height:5px;border-radius:4px;background:var(--accent);margin-top:6px}
+.report details{border-bottom:1px solid var(--line);padding:10px 0}
+.report summary{cursor:pointer;line-height:1.8}
+.report summary strong{float:right}
+.report summary i{clear:both}
+.report details div{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 12px;background:var(--accent-soft);overflow-wrap:anywhere}
+@media(max-width:650px){.report summary strong{display:block;float:none}.report button,.tabs button,.filters select{min-height:44px}.months{grid-template-columns:1fr 1fr}}

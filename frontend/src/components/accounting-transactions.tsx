@@ -1,4 +1,5 @@
 "use client";
+import sp from "./card-spending.module.css";
 import { FilePicker } from "@/components/file-picker";
 import { AccountingRecordTable } from "./accounting-record-table";
 import { CashPlanDetail } from "./cash-plan-detail";
@@ -40,6 +41,7 @@ export function AccountingTransactions({ compactHeader = false, oneOff = false, 
   const path = useOfficePathname();
   const bank = !path.startsWith("/accounting/cards");
   const upload = path === "/accounting/cards/upload";
+  const [analysis, setAnalysis] = useState(false);
   const fieldId = useId();
   const [defaultDates] = useState(() => {
     const date = seoulToday();
@@ -154,6 +156,11 @@ export function AccountingTransactions({ compactHeader = false, oneOff = false, 
       {status.data && !enabled && <p role="alert">회계 DB 업데이트가 필요합니다.</p>}
       {upload ? <CardUpload enabled={enabled} /> : <>
         {!compactHeader && <header className="accounting-section-head"><div><h2>{bank ? "은행거래" : "카드내역"}</h2></div>{bank && <Link className="accounting-back" href="/accounting/plans">입출금 확인 →</Link>}</header>}
+        {!bank && <nav className={sp.tabs} aria-label="카드 보기">
+          <button aria-pressed={!analysis} onClick={()=>setAnalysis(false)}>카드내역</button>
+          <button aria-pressed={analysis} onClick={()=>setAnalysis(true)}>지출 분석</button>
+        </nav>}
+        {!bank && analysis ? <Spending cards={cards.data ?? []} enabled={active && enabled}/> : <>
         <div className="accounting-filter-bar accounting-filter-spaced">
           <div className={bank ? "accounting-source-field bank-source-field" : "accounting-source-field"}>
             <label htmlFor={sourceId}>{bank ? "조회 계좌" : "조회 카드"}</label>
@@ -219,6 +226,7 @@ export function AccountingTransactions({ compactHeader = false, oneOff = false, 
           {transactions.data.total > 50 && <div className="accounting-pagination list-pagination"><button disabled={page <= 1 || busy} onClick={() => setPage(p => p - 1)}>이전</button><span>{page} / {Math.ceil(transactions.data.total / 50)}</span><button disabled={page * 50 >= transactions.data.total || busy} onClick={() => setPage(p => p + 1)}>다음</button></div>}
         </>}
         {bank && !oneOff && <BankCollectionHelp accounts={accounts.data} />}
+        </>}
       </>}
     </main></div>{detailPlanId !== null && <CashDialog title="입출금 상세" onClose={()=>setDetailPlanId(null)}>
       {detail.data ? <CashPlanDetail plan={detail.data.plan} initialTab="confirm" onSaved={()=>setDetailPlanId(null)}/>
@@ -320,4 +328,62 @@ function CardUpload({ enabled }: { enabled: boolean }) {
       <div className="finance-upload-actions"><button className="primary" disabled={!enabled || !files.length || busy || (newCards.length>0 && !register)} onClick={() => void process(!!preview)}>{preview ? <Check /> : <FileSpreadsheet />}{preview ? register ? "신규카드와 내역 저장" : "확인한 내역 저장" : "파일 내용 확인"}</button></div>
     </>}
   </>;
+}
+
+const spendGroups = [
+  ["차량·교통", /하이패스|차지비|주유|석유|충전|주차|택시|철도|고속도로|통행료|렌터카|자동차|카센터|세차|자연에너지|도로공사|모빌리티|에쓰오일/],
+  ["식사·카페", /식당|커피|카페|치킨|국밥|한식|분식|갈비|삼겹|순대|김밥|버거|밥집|해장|국수|중화|식품|베이커리|김치|찌개|우동|칼국|냉면|초밥|샤브|도시락|맥도날드|스타벅스|파리바게|봄봄|배달|디저트|제과|피자|족발|푸드/],
+  ["쇼핑·물품", /마트|편의점|쿠팡|네이버|다이소|이마트|세븐일레븐|지에스25|GS25|CU |씨유|코스트코|문구|철물|상사|공구|유통|스토어|전자상가|11번가|옥션|지마켓/i],
+  ["출장·숙박", /호텔|모텔|숙박|야놀자|여기어때|항공|에어비앤비|여행|리조트|펜션|아고다|콘도/],
+  ["통신·정기비", /메시지|통신|텔레콤|SKT|연회비|보험|인터넷|도시가스|한국전력|OPENAI|GOOGLE|MICROSOFT|AWS|ADOBE|유플러스/i],
+  ["기타", /.*/]
+] as const;
+type SpendRow={merchant:string;periodMonth:number;cardId:number;qty:number;spend:number};
+function Spending({cards,enabled}:{cards:Source[];enabled:boolean}){
+  const [year,setYear]=useState(Number(seoulToday().slice(0,4)));
+  const [month,setMonth]=useState(0);
+  const [card,setCard]=useState("");
+  const data=useApiQuery<SpendRow[]>("/accounting/card-spending?year="+year,enabled);
+  const rows=(data.data??[]).filter(r=>!card||String(r.cardId)===card);
+  const groups=spendGroups.map(([name])=>({name,total:0,count:0,shops:new Map<string,number>()}));
+  const months=Array<number>(12).fill(0);
+  let total=0,count=0;
+  for(const r of rows){
+    const amount=Number(r.spend);
+    months[r.periodMonth-1]+=amount;
+    if(month&&Number(r.periodMonth)!==month)continue;
+    const group=groups[spendGroups.findIndex(([,pattern])=>pattern.test(r.merchant.replace(/\s+/g," ")))];
+    total+=amount;count+=Number(r.qty);
+    group.total+=amount;group.count+=Number(r.qty);
+    group.shops.set(r.merchant,(group.shops.get(r.merchant)??0)+amount);
+  }
+  const max=Math.max(1,...months.map(Math.abs));
+  const scale=Math.max(1,...groups.map(g=>Math.abs(g.total)));
+  return <section className={sp.report}>
+    <div className={sp.filters}>
+      <button disabled={year<=1900} onClick={()=>setYear(year-1)} aria-label="이전 연도">‹</button>
+      <strong>{year}년</strong>
+      <button disabled={year>=9998} onClick={()=>setYear(year+1)} aria-label="다음 연도">›</button>
+      <select aria-label="분석 기간" value={month} onChange={e=>setMonth(Number(e.target.value))}>
+        <option value={0}>연간 전체</option>{months.map((_,i)=><option key={i} value={i+1}>{i+1}월</option>)}
+      </select>
+      <select aria-label="분석 카드" value={card} onChange={e=>setCard(e.target.value)}>
+        <option value="">전체 카드</option>{cards.map(c=><option key={c.id} value={c.id}>{c.issuer} · {c.card_num_masked?.slice(-4)}</option>)}
+      </select>
+    </div>
+    <p>청구월 기준 · 청구월이 없으면 승인월, 청구액이 없으면 순매입액 또는 순승인액으로 집계합니다.</p>
+    {data.isError?<p role="alert">{data.error.message}</p>:!data.data?<AccountingLoader/>:!rows.length?<p>이 연도에 등록된 카드내역이 없습니다.</p>:<>
+      <h3>{month?month+"월":"연간"} 지출 · {count.toLocaleString()}건　{money(total)}</h3>
+      <div className={sp.months}>{months.map((v,i)=><button key={i} aria-pressed={month===i+1} onClick={()=>setMonth(month===i+1?0:i+1)}>
+        <span>{i+1}월</span><b>{money(v)}</b><i style={{width:Math.abs(v)/max*100+"%"}}/>
+      </button>)}</div>
+      <p>월을 누르면 해당 월만 표시됩니다. 가맹점명으로 자동 분류하며 항목을 열면 가맹점별 금액을 볼 수 있습니다.</p>
+      {groups.sort((a,b)=>b.total-a.total).map(g=><details key={g.name+year+month+card}>
+        <summary>{g.name} · {g.count}건 <strong>{money(g.total)} {total>0?"("+ (100*g.total/total).toFixed(1)+"%)":""}</strong>
+        <i style={{width:100*Math.abs(g.total)/scale+"%"}}/></summary>
+        {!g.count&&<p>이 항목에 거래가 없습니다.</p>}
+        {[...g.shops].sort((a,b)=>b[1]-a[1]).map(([name,v])=><div key={name}><span>{name}</span><b>{money(v)}</b></div>)}
+      </details>)}
+    </>}
+  </section>
 }

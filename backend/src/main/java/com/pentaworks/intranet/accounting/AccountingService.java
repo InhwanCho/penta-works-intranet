@@ -13,6 +13,22 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class AccountingService {
+    public List<Map<String,Object>> cardSpending(int year) {
+        requireSchema();
+        if(year < 1900 || year > 9998) throw new IllegalArgumentException("연도를 확인해주세요.");
+        var start = LocalDate.of(year, 1, 1);
+        return jdbc.queryForList("""
+            SELECT MONTH(COALESCE(d.billing_month,t.approval_date)) AS periodMonth,
+                   t.merchant_name AS merchant, t.card_id AS cardId, COUNT(*) AS qty,
+                   SUM(COALESCE(t.billed_amount,t.net_purchase_amount,t.net_approval_amount,0)) AS spend
+            FROM accounting_card_transactions t
+            LEFT JOIN accounting_card_cash_details d ON d.card_transaction_id=t.id
+            WHERE t.removed_at IS NULL AND COALESCE(d.billing_month,t.approval_date) >= ?
+              AND COALESCE(d.billing_month,t.approval_date) < ?
+            GROUP BY 1,2,3
+            """, start, start.plusYears(1));
+    }
+
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final AccountCrypto crypto;

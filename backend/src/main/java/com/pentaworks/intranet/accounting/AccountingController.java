@@ -50,6 +50,11 @@ public class AccountingController {
         @RequestParam(required=false) BigDecimal minAmount,@RequestParam(required=false) BigDecimal maxAmount,@RequestParam java.util.Map<String,String> filters) {
         return service.transactions(false,from,to,source,page,description,accounts,direction,ascending,review,null,minAmount,maxAmount,filters);
     }
+    @GetMapping("/card-spending")
+    public Object cardSpending(@RequestParam int year) {
+        return service.cardSpending(year);
+    }
+
     @GetMapping("/card-transactions") public Object cardTransactions(
         @RequestParam LocalDate from,@RequestParam LocalDate to,@RequestParam(required=false) Long source,
         @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="") String description,
