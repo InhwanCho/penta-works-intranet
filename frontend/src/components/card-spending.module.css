@@ -12,3 +12,8 @@
 .report summary i{clear:both}
 .report details div{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 12px;background:var(--accent-soft);overflow-wrap:anywhere}
 @media(max-width:650px){.report summary strong{display:block;float:none}.report button,.tabs button,.filters select{min-height:44px}.months{grid-template-columns:1fr 1fr}}
+.report .months button{display:block!important;height:auto!important;white-space:normal!important;min-width:0;padding:8px!important}
+.months button span,.months button b{display:block;line-height:1.55}
+.months button i{height:4px;margin-block:6px 2px}
+.report{container-type:inline-size}
+@container (max-width:17em){.months{grid-template-columns:1fr}}
