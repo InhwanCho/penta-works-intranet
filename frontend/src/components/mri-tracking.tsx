@@ -11,7 +11,7 @@ function Scanner(){
 type Notice = {date:string;status:string;note:string;no?:string;url?:string};
 type Device = {
   id:string;name:string;region:string;brand:string;model:string;vintage:string;
-  deadline:string;result:string|null;amount:number|null;modality:string;sourceName:string;awardedOn:string|null;finalFloor:number|null;bundled:number;priceLabel:string;history:string;
+  deadline:string;result?:string|null;amount?:number|null;modality:string;sourceName:string;awardedOn?:string|null;finalFloor?:number|null;bundled:number;priceLabel:string;history:string;
 };
 type Data = {items:Device[];files:{notice:string;seq:number;filename:string;source:string;archived:number}[]};
 const base=(process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080/api/v1").replace(/\/$/,"");
@@ -19,7 +19,7 @@ const status=(d:Device,now:number)=>d.result || (Date.parse(d.deadline)>now?"입
 const brands=["GE","Philips","Siemens","Canon (Toshiba)"];
 const modalities=["MRI","CT","PET-CT"];
 const won=(value:number)=>value.toLocaleString("ko-KR")+"원";
-const price=(d:Device)=>d.amount===null?"낙찰가 미확인":d.priceLabel+" "+won(d.amount);
+const price=(d:Device)=>d.amount==null?"낙찰가 미확인":d.priceLabel+" "+won(d.amount);
 const choices=(items:string[])=>Array.from(new Set(items)).map(item=><option key={item}>{item}</option>);
 export default function MriTracking(){
   const [busy,setBusy]=useState("");
@@ -60,6 +60,7 @@ export default function MriTracking(){
       }
     });
   }
+  const [sourcesOpen,setSourcesOpen]=useState(false);
   const [selected,select]=useState("");
   const [tab,setTab]=useState("진행 중");
   const [region,setRegion]=useState("");
@@ -69,29 +70,40 @@ export default function MriTracking(){
   const rows=devices.filter(d=>(!kind||d.modality===kind)&&(!region||d.region===region)&&(!brand||d.brand===brand)&&
     [d.name,d.model,d.brand,d.modality,d.id,d.history].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
   const forTab=(t:string)=>t==="낙찰가"
-    ?rows.filter(d=>d.result==="낙찰"&&d.amount!==null).sort((a,b)=>(b.awardedOn??"").localeCompare(a.awardedOn??""))
+    ?rows.filter(d=>d.result==="낙찰"&&d.amount!=null).sort((a,b)=>(b.awardedOn??"").localeCompare(a.awardedOn??""))
     :rows.filter(d=>(t==="진행 중")===(status(d,now)==="입찰 중"));
   const filtered=forTab(tab);
   const current=filtered.find(d=>d.id===selected)??filtered[0];
   const history:Notice[]=current?JSON.parse(current.history):[];
   return <div className={s.page}>
     <div className={`${s.head} office-page-heading`}><h1>국내 영상장비 추적</h1>
-      <span>MRI · CT · PET-CT　|　수동 조사</span>
+      <button className={s.scope} aria-expanded={sourcesOpen} aria-controls="auction-sources" onClick={()=>setSourcesOpen(open=>!open)}>
+        <span>공고 조사 범위<span className={s.scopeHint}> · 온비드, 나라장터, 대학병원</span></span>
+        <ChevronRight aria-hidden="true"/>
+      </button>
     </div>
-    <details className={s.sources}>
-      <summary>공고 조사 범위 · 온비드, 나라장터, 대학병원</summary>
+    <div className={s.sources} id="auction-sources" hidden={!sourcesOpen}>
+      <p className={s.mobileScope}>온비드 · 나라장터 · 대학병원</p>
       <p><strong>추적 제조사</strong> GE · Philips · Siemens · Canon (Toshiba)</p>
       <p><strong>수동 조사</strong> 온비드 · 나라장터 · 연세의료원(세브란스)</p>
       <p><strong>입찰 게시판 확인</strong> 서울대병원 · 분당서울대병원 · 서울아산병원 · 고려대의료원 · 전북대병원</p>
       <p><strong>추가 조사 대상</strong> 삼성서울병원 · 부산대병원 · 충남대병원 · 제주대병원 등</p>
       <small>2026.12.24 기준 · 게시판 확인은 전체 공고 조사를 의미하지 않습니다.</small>
-    </details>
+    </div>
+    <div className={s.filters}>
+      <div role="group" aria-label="장비 종류">
+        {["",...modalities].map(value=><button type="button" key={value} aria-pressed={kind===value}
+          onClick={()=>setKind(value)}>{value||"전체 장비"}</button>)}
+      </div>
+      <div role="group" aria-label="제조사">
+        {["",...brands].map(value=><button type="button" key={value} aria-pressed={brand===value}
+          onClick={()=>setBrand(value)}>{value==="Canon (Toshiba)"?<span>Canon <small>(Toshiba)</small></span>:value||"전체 제조사"}</button>)}
+      </div>
+    </div>
     <div className={s.bar}>
       {["진행 중","종료","낙찰가"].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t} {forTab(t).length}</button>)}
       <div className={s.tools}>
-        <select aria-label="장비 종류" value={kind} onChange={e=>setKind(e.target.value)}><option value="">전체 장비</option>{choices(modalities)}</select>
         <select aria-label="지역" value={region} onChange={e=>setRegion(e.target.value)}><option value="">전체 지역</option>{choices(devices.map(d=>d.region))}</select>
-        <select aria-label="제조사" value={brand} onChange={e=>setBrand(e.target.value)}><option value="">제조사</option>{choices(brands)}</select>
         <label><Search/><input aria-label="장비 검색" type="search" placeholder="병원명, 모델명, 공고번호" value={search} onChange={e=>setSearch(e.target.value)}/></label>
       </div>
     </div>
@@ -113,7 +125,7 @@ export default function MriTracking(){
           <strong>{price(current)}</strong>
           {current.bundled===1&&<p>다른 장비를 포함한 일괄 금액입니다.</p>}
           </div></div>
-        {current.result==="낙찰"&&current.finalFloor!==null&&current.amount!==null&&
+        {current.result==="낙찰"&&current.finalFloor!=null&&current.amount!=null&&
           <div className={s.compare}>
             <div>최종 최저입찰가 <b>{won(current.finalFloor)}</b></div>
             <div>낙찰가 차이 <b>{current.amount>=current.finalFloor?"+":""}{won(current.amount-current.finalFloor)}</b></div>

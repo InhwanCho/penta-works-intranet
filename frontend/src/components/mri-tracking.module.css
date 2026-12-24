@@ -13,7 +13,30 @@
 .head{border-bottom:1px solid var(--line);padding-bottom:17px}
 .head strong{color:var(--accent);background:var(--accent-soft);padding:4px 9px;border-radius:4px;font-size:.85rem}
 .tools,.line button,.list small:last-child{margin-left:auto}
-.head button:last-child{color:white;background:#215ab1}
+.page .scope {margin-left:auto;background:transparent;color:var(--muted);border:0;padding-inline:0;font-size:.85rem}
+.scope[aria-expanded=true] svg {transform:rotate(90deg)}
+.page .scope:hover,.page .scope[aria-expanded=true] {color:var(--accent)}
+.mobileScope {display:none}
+.filters {margin-top:14px;display:grid;gap:8px}
+.filters>div {display:flex;flex-wrap:wrap;gap:6px}
+.filters button {justify-content:center;min-width:6.5rem;line-height:1.35;word-break:keep-all}
+.filters button:hover {background:var(--accent-soft)}
+.filters button[aria-pressed=true] {border-color:var(--accent);color:var(--accent);background:var(--accent-soft);font-weight:700}
+.filters button small {color:inherit;font-size:.84em}
+@container (max-width: 46rem) {
+  .scopeHint {display:none}
+  .sources .mobileScope {display:block}
+  .filters>div {display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .filters>div:last-child {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .filters>div:last-child button:last-child {grid-column:span 2}
+  .filters button {min-width:0;min-height:44px;padding:6px 2px;font-size:.9em;overflow-wrap:anywhere}
+
+}
+@container (max-width: 25rem) {
+  .filters>div {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .filters>div:last-child {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .page .tools {grid-template-columns:minmax(0,1fr)}
+}
 .bar{margin:15px 0}
 .tools label{border:1px solid var(--line);background:var(--panel);border-radius:5px;padding:0 10px}
 .tools label input{border:0;background:none;padding:0;width:225px;height:36px;max-width:100%}
@@ -62,7 +85,7 @@
 }
 
 .sources {margin:6px 0;word-break:keep-all}
-.sources summary {cursor:pointer;padding:11px 0}
+
 .sources p {margin:0 0 6px;line-height:1.7}
 .sources strong {margin-right:8px}
 .page .back {display:none}
@@ -132,7 +155,7 @@
 .bar .tools {flex-wrap:wrap;min-width:0;max-width:100%}
 .bar>button {white-space:nowrap}
 @container (max-width:880px) {
-  .tools select[aria-label="제조사"] {grid-column:1/-1}
+  .tools select {grid-column:1/-1}
   .bar {column-gap:6px}
 }
 @container (max-width:32rem) {
