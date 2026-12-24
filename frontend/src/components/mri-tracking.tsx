@@ -64,8 +64,8 @@ export default function MriTracking(){
   const [selected,select]=useState("");
   const [tab,setTab]=useState("진행 중");
   const [region,setRegion]=useState("");
-  const [kind,setKind]=useState("");
-  const [brand,setBrand]=useState("");
+  const [kind,setKind]=useState("MRI");
+  const [brand,setBrand]=useState("GE");
   const [search,setSearch]=useState("");
   const dialog=useRef<HTMLDialogElement>(null);
   const [draft,setDraft]=useState({kind:"",brand:"",region:""});
