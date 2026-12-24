@@ -24,10 +24,16 @@ public class MriAuctionController {
     @GetMapping
     public Map<String, Object> list() {
         return Map.of("items", jdbc.queryForList("""
-            SELECT item_no AS id, facility AS name, region, manufacturer AS brand, model, vintage,
+            SELECT item_no AS id, facility AS name, region, model, vintage, modality, source_name AS sourceName,
+                   CASE WHEN manufacturer IN ('Canon','Canon Medical','Canon Medical Systems','Toshiba','Toshiba Medical','Toshiba Medical Systems','캐논','도시바') THEN 'Canon (Toshiba)'
+                        WHEN manufacturer IN ('GE','GE Healthcare','지이') THEN 'GE'
+                        WHEN manufacturer IN ('Philips','Philips Healthcare','필립스') THEN 'Philips'
+                        WHEN manufacturer IN ('Siemens','Siemens Healthineers','지멘스') THEN 'Siemens'
+                        WHEN manufacturer='Canon (Toshiba)' THEN manufacturer END AS brand,
+                   DATE_FORMAT(awarded_on,'%Y-%m-%d') AS awardedOn, final_floor AS finalFloor, bundled+0 AS bundled,
                    DATE_FORMAT(deadline_kst,'%Y-%m-%dT%H:%i:00+09:00') AS deadline,
                    result_label AS result, price_label AS priceLabel, amount, CAST(events AS CHAR) AS history
-            FROM mri_auctions ORDER BY deadline_kst DESC
+            FROM mri_auctions WHERE modality IN ('MRI','CT','PET-CT') HAVING brand IS NOT NULL ORDER BY deadline_kst DESC
             """), "files", jdbc.queryForList("""
             SELECT notice_no AS notice, seq, filename, source_url AS source, content IS NOT NULL AS archived
             FROM mri_attachments ORDER BY notice_no, seq
@@ -54,12 +60,14 @@ public class MriAuctionController {
     }
 
     static byte[] fetchOriginal(String url, String digest) {
-        if (!url.matches("https://www[.]onbid[.]co[.]kr/op/cm/syc/filemng/filemngprcs/FileMngPrcsController/dnldFile[.]do[?]atchFileLstNo=[0-9]+&atchSn=[0-9]+&hashCrpsNo=[A-Za-z0-9]+")) {
+        if (!url.matches("https://www[.]onbid[.]co[.]kr/op/cm/syc/filemng/filemngprcs/FileMngPrcsController/dnldFile[.]do[?]atchFileLstNo=[0-9]+&atchSn=[0-9]+&hashCrpsNo=[A-Za-z0-9]+")
+                && !url.matches("https://sevit[.]yuhs[.]ac/rest/api/download[.]do[?]id=[0-9a-f-]{36}-file")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         try {
             var connection = (HttpsURLConnection) URI.create(url).toURL().openConnection();
             connection.setInstanceFollowRedirects(false);
+            connection.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
             connection.setConnectTimeout(5000);
             connection.setReadTimeout(15000);
             try {

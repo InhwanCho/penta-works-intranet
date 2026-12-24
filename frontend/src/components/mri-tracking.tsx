@@ -11,11 +11,15 @@ function Scanner(){
 type Notice = {date:string;status:string;note:string;no?:string;url?:string};
 type Device = {
   id:string;name:string;region:string;brand:string;model:string;vintage:string;
-  deadline:string;result:string|null;amount:number;priceLabel:string;history:string;
+  deadline:string;result:string|null;amount:number|null;modality:string;sourceName:string;awardedOn:string|null;finalFloor:number|null;bundled:number;priceLabel:string;history:string;
 };
 type Data = {items:Device[];files:{notice:string;seq:number;filename:string;source:string;archived:number}[]};
 const base=(process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080/api/v1").replace(/\/$/,"");
 const status=(d:Device,now:number)=>d.result || (Date.parse(d.deadline)>now?"입찰 중":"마감");
+const brands=["GE","Philips","Siemens","Canon (Toshiba)"];
+const modalities=["MRI","CT","PET-CT"];
+const won=(value:number)=>value.toLocaleString("ko-KR")+"원";
+const price=(d:Device)=>d.amount===null?"낙찰가 미확인":d.priceLabel+" "+won(d.amount);
 const choices=(items:string[])=>Array.from(new Set(items)).map(item=><option key={item}>{item}</option>);
 export default function MriTracking(){
   const [busy,setBusy]=useState("");
@@ -59,48 +63,62 @@ export default function MriTracking(){
   const [selected,select]=useState("");
   const [tab,setTab]=useState("진행 중");
   const [region,setRegion]=useState("");
+  const [kind,setKind]=useState("");
   const [brand,setBrand]=useState("");
   const [search,setSearch]=useState("");
-  const rows=devices.filter(d=>(!region||d.region===region)&&(!brand||d.brand===brand)&&
-    [d.name,d.model,d.brand,d.id,d.history].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
-  const forTab=(t:string)=>rows.filter(d=>(t==="진행 중")===(status(d,now)==="입찰 중"));
+  const rows=devices.filter(d=>(!kind||d.modality===kind)&&(!region||d.region===region)&&(!brand||d.brand===brand)&&
+    [d.name,d.model,d.brand,d.modality,d.id,d.history].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
+  const forTab=(t:string)=>t==="낙찰가"
+    ?rows.filter(d=>d.result==="낙찰"&&d.amount!==null).sort((a,b)=>(b.awardedOn??"").localeCompare(a.awardedOn??""))
+    :rows.filter(d=>(t==="진행 중")===(status(d,now)==="입찰 중"));
   const filtered=forTab(tab);
   const current=filtered.find(d=>d.id===selected)??filtered[0];
   const history:Notice[]=current?JSON.parse(current.history):[];
   return <div className={s.page}>
-    <div className={`${s.head} office-page-heading`}><h1>국내 MRI 장비 추적</h1>
-      <span>자동 수집 미연결</span>
+    <div className={`${s.head} office-page-heading`}><h1>국내 영상장비 추적</h1>
+      <span>MRI · CT · PET-CT　|　수동 조사</span>
     </div>
     <details className={s.sources}>
       <summary>공고 조사 범위 · 온비드, 나라장터, 대학병원</summary>
+      <p><strong>추적 제조사</strong> GE · Philips · Siemens · Canon (Toshiba)</p>
       <p><strong>수동 조사</strong> 온비드 · 나라장터 · 연세의료원(세브란스)</p>
       <p><strong>입찰 게시판 확인</strong> 서울대병원 · 분당서울대병원 · 서울아산병원 · 고려대의료원 · 전북대병원</p>
       <p><strong>추가 조사 대상</strong> 삼성서울병원 · 부산대병원 · 충남대병원 · 제주대병원 등</p>
-      <small>2026.12.23 기준 · 게시판 확인은 전체 공고 조사를 의미하지 않습니다.</small>
+      <small>2026.12.24 기준 · 게시판 확인은 전체 공고 조사를 의미하지 않습니다.</small>
     </details>
     <div className={s.bar}>
-      {["진행 중","종료"].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t} {forTab(t).length}</button>)}
+      {["진행 중","종료","낙찰가"].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t} {forTab(t).length}</button>)}
       <div className={s.tools}>
+        <select aria-label="장비 종류" value={kind} onChange={e=>setKind(e.target.value)}><option value="">전체 장비</option>{choices(modalities)}</select>
         <select aria-label="지역" value={region} onChange={e=>setRegion(e.target.value)}><option value="">전체 지역</option>{choices(devices.map(d=>d.region))}</select>
-        <select aria-label="제조사" value={brand} onChange={e=>setBrand(e.target.value)}><option value="">제조사</option>{choices(devices.map(d=>d.brand))}</select>
+        <select aria-label="제조사" value={brand} onChange={e=>setBrand(e.target.value)}><option value="">제조사</option>{choices(brands)}</select>
         <label><Search/><input aria-label="장비 검색" type="search" placeholder="병원명, 모델명, 공고번호" value={search} onChange={e=>setSearch(e.target.value)}/></label>
       </div>
     </div>
-    {!data ? <div className={s.empty}>{error?"공고를 불러오지 못했습니다.":"공고를 불러오는 중입니다."}</div> : !current?<div className={s.empty}>{region||brand||search?"조건에 맞는 장비가 없습니다.":tab+" 공고가 없습니다."}{(region||brand||search)&&<button onClick={()=>{setRegion("");setBrand("");setSearch("")}}>필터 초기화</button>}</div>:
+    {!data ? <div className={s.empty}>{error?"공고를 불러오지 못했습니다.":"공고를 불러오는 중입니다."}</div> : !current?<div className={s.empty}>{region||brand||kind||search?"조건에 맞는 장비가 없습니다.":tab==="낙찰가"?"확인된 낙찰가가 없습니다.":tab+" 공고가 없습니다."}{(region||brand||kind||search)&&<button onClick={()=>{setRegion("");setKind("");setBrand("");setSearch("")}}>필터 초기화</button>}</div>:
     <div className={s.split}>
       <div ref={list} className={s.list}>
-        <div><b>의료기관별 장비</b><small>마감일 내림차순</small></div>
+        <div><b>{tab==="낙찰가"?"낙찰가 비교":"의료기관별 장비"}</b><small>{tab==="낙찰가"?"최근 낙찰순":"최근 마감순"}</small></div>
         {filtered.map(d=><button key={d.id} aria-pressed={d===current} onClick={()=>showDevice(d.id)}>
-          <span><b>{d.name}</b><small>{d.model}</small></span>
+          <span><b>{d.name}</b><small>{d.modality} · {d.brand} · {d.model}</small>
+            <strong className={s.price}>{price(d)}</strong>
+            {d.awardedOn&&<small>{d.awardedOn} 낙찰{d.bundled?" · 여러 장비 합산":""}</small>}</span>
           <em data-status={status(d,now)}>{status(d,now)}</em><ChevronRight/>
         </button>)}
       </div>
       <div ref={detail} key={current.id} className={s.detail} tabIndex={-1} aria-label={current.name+" 상세"}>
         <button className={s.back} onClick={()=>{list.current?.scrollIntoView({block:"start"});list.current?.querySelector<HTMLButtonElement>('button[aria-pressed=true]')?.focus({preventScroll:true})}}>↑ 장비 목록</button>
         <div className={s.line}><h2>{current.name}</h2><em>{status(current,now)}</em></div>
-        <div className={s.hero}><Scanner/><div><small>{current.brand} · {current.vintage}</small><h2>{current.model}</h2>
-          <strong>{current.priceLabel} {current.amount.toLocaleString("ko-KR")}원</strong></div></div>
-        <dl>{[["입찰 마감",current.deadline.slice(0,16).replace("T"," ")],["물건번호",current.id],["지역",current.region],["출처","온비드"]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+        <div className={s.hero}><Scanner/><div><small>{current.modality} · {current.brand} · {current.vintage}</small><h2>{current.model}</h2>
+          <strong>{price(current)}</strong>
+          {current.bundled===1&&<p>다른 장비를 포함한 일괄 금액입니다.</p>}
+          </div></div>
+        {current.result==="낙찰"&&current.finalFloor!==null&&current.amount!==null&&
+          <div className={s.compare}>
+            <div>최종 최저입찰가 <b>{won(current.finalFloor)}</b></div>
+            <div>낙찰가 차이 <b>{current.amount>=current.finalFloor?"+":""}{won(current.amount-current.finalFloor)}</b></div>
+          </div>}
+        <dl>{[["입찰 마감",current.deadline.slice(0,16).replace("T"," ")],[current.sourceName==="온비드"?"물건번호":"입찰번호",current.id],["공고 지역",current.region],["출처",current.sourceName]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         <h3>매각 이력</h3>
         {history.map((event,index)=>{
           const files=data.files.filter(file=>file.notice===event.no);
@@ -108,13 +126,13 @@ export default function MriTracking(){
             <small>{event.date}</small><b>{event.status}</b><span>{event.note}</span>
             {event.url&&<div className={s.documents}>
               <a href={event.url} target="_blank" rel="noopener noreferrer"><span>공고 원문 ↗</span><small>{event.no}</small></a>
-              <details open={index===history.findIndex(e=>e.no!==undefined)}>
+              {files.length>0&&<details open={index===history.findIndex(e=>e.no!==undefined)}>
                 <summary>첨부파일 {files.length}개</summary>
-                <small>파일명을 누르면 온비드에서 다운로드합니다. 필요한 파일만 사내 서버에 보관하세요.</small>
+                <small>파일명을 누르면 공고 사이트에서 다운로드합니다. 필요한 파일만 사내 서버에 보관하세요.</small>
                 {files.map(file=>{
                   const id=file.notice+"/"+file.seq;
                   return <div className={s.file} key={id}>
-                    <a href={file.source} target="_blank" rel="noopener noreferrer" title="온비드에서 원본 다운로드">
+                    <a href={file.source} target="_blank" rel="noopener noreferrer" title={current.sourceName+" 원본 다운로드"}>
                       <Download size={16}/><span>{file.filename}</span>
                     </a>
                     {file.archived ?
@@ -125,7 +143,7 @@ export default function MriTracking(){
                     {failed===id&&<span role="alert">보관하지 못했습니다. 원본을 확인한 후 다시 시도해 주세요.</span>}
                   </div>
                 })}
-              </details>
+              </details>}
             </div>}
           </div>
         })}

@@ -7,7 +7,7 @@ export const officeNavigation: { id: OfficeSection; href: string; label: string;
   { id: "notices", href: "/notices", label: "공지사항", icon: Megaphone },
   { id: "meetings", href: "/meetings", label: "주간 회의록", icon: NotebookTabs },
   { id: "workshop-repairs", href: "/workshop-repairs", label: "수리 기록", icon: Wrench },
-  { id: "mri-tracking", href: "/mri-tracking", label: "국내 MRI 장비 추적", icon: ScanLine },
+  { id: "mri-tracking", href: "/mri-tracking", label: "국내 영상장비 추적", icon: ScanLine },
   { id: "research-notes", href: "/research-notes", label: "연구개발 관리", icon: NotebookTabs },
   { id: "manuals", href: "/manuals", label: "업무 매뉴얼", icon: BookOpenText },
   { id: "accounting", href: "/accounting", label: "회계", icon: WalletCards },

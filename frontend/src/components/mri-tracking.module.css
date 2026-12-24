@@ -125,3 +125,19 @@
   .page .list button b {word-break:keep-all}
   .head {gap:4px 12px;padding-bottom:8px}
 }
+.price { display:block; margin-top:6px; font-variant-numeric:tabular-nums; }
+.compare { display:flex;flex-wrap:wrap;gap:6px 24px;color:var(--muted); }
+.compare b { color:var(--ink);white-space:nowrap; }
+.hero p { margin:6px 0 0;font-size:.88rem; }
+.bar .tools {flex-wrap:wrap;min-width:0;max-width:100%}
+.bar>button {white-space:nowrap}
+@container (max-width:880px) {
+  .tools select[aria-label="제조사"] {grid-column:1/-1}
+  .bar {column-gap:6px}
+}
+@container (max-width:32rem) {
+  .bar {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  .bar>button {justify-content:center;padding:6px 0;white-space:normal;word-break:keep-all}
+  .bar .tools {grid-column:1/-1}
+  .price {word-break:keep-all}
+}
