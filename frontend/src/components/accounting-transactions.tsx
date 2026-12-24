@@ -379,9 +379,11 @@ function Spending({cards,enabled}:{cards:Source[];enabled:boolean}){
   const peak=months.indexOf(Math.max(...months))+1;
   return <section className={sp.report}>
     <div className={sp.filters}>
+      <div className={sp.year}>
       <button disabled={year<=1900} onClick={()=>setYear(year-1)} aria-label="이전 연도">‹</button>
       <strong>{year}년</strong>
       <button disabled={year>=9998} onClick={()=>setYear(year+1)} aria-label="다음 연도">›</button>
+      </div>
       <select aria-label="분석 기간" value={month} onChange={e=>setMonth(Number(e.target.value))}>
         <option value={0}>연간 전체</option>{months.map((_,i)=><option key={i} value={i+1}>{i+1}월</option>)}
       </select>
@@ -391,7 +393,7 @@ function Spending({cards,enabled}:{cards:Source[];enabled:boolean}){
     </div>
     <p>청구월 기준 · 청구월이 없으면 승인월, 청구액이 없으면 순매입액 또는 순승인액으로 집계합니다.</p>
     {data.isError?<p role="alert">{data.error.message}</p>:!data.data?<AccountingLoader/>:!rows.length?<p>이 연도에 등록된 카드내역이 없습니다.</p>:<>
-      <div className={sp.metrics}>
+      <div key={[year,month,card].join(":")} className={sp.metrics}>
         <div><span>{month?month+"월":"연간"} 지출 · {count.toLocaleString()}건</span><strong>{money(total)}</strong></div>
         <div><span>가장 큰 지출 · {count?ranked[0].name:"—"}</span><strong>{money(ranked[0].total)}</strong></div>
         <div><span>연중 최대 · {peak}월</span><strong>{money(months[peak-1])}</strong></div>
@@ -399,7 +401,7 @@ function Spending({cards,enabled}:{cards:Source[];enabled:boolean}){
       <div className={sp.charts}>
         <div className={sp.panel}>
           <h3>항목별 비중</h3>
-          <div className={sp.ring} aria-hidden style={{background:positive?"conic-gradient("+stops.join(",")+")":"var(--line)"}}>
+          <div key={[year,month,card].join(":")} className={sp.ring} aria-hidden style={{background:positive?"conic-gradient("+stops.join(",")+")":"var(--line)"}}>
             <strong>{month?month+"월":year+"년"}</strong>
           </div>
           {ranked.map(g=><div className={sp.legend} key={g.name}>

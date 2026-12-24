@@ -29,3 +29,22 @@
 .report summary:before{content:"＋ ";color:var(--muted)}
 .report details[open] summary:before{content:"－ "}
 @container (max-width:48rem){.charts,.metrics{grid-template-columns:1fr}.metrics div{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;padding:10px}.metrics strong{font-size:1.1em;margin:0}.panel{padding:12px}.report .panel .bar{min-height:44px;gap:4px;padding:3px}}
+.year{display:inline-flex;align-items:center;gap:10px;white-space:nowrap}
+.report .filters select{width:9em!important;flex:0 0 auto;min-width:0!important;padding-inline:10px 30px}
+.report .filters select:last-child{width:12em!important}
+.report .filters :is(button,select){height:40px!important;min-height:40px}
+.report .year button{width:38px;justify-content:center;padding:0;font-size:1.25em}
+@container (max-width:34rem){
+  .report .filters select:last-child{width:100%!important}
+  .report .filters select:first-of-type{flex:1 0 8em}
+  .report .filters :is(button,select){min-height:44px}
+  .year{gap:6px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .metrics strong{animation:amountIn .2s ease-out}
+  .ring{animation:ringIn .28s ease-out}
+  .bar span i{transition:width .32s ease-out}
+  .report .bar,.filters button{transition:background-color .18s,border-color .18s}
+}
+@keyframes amountIn{from{opacity:.55;transform:translateY(3px)}}
+@keyframes ringIn{from{opacity:.55;transform:scale(.96)}}
