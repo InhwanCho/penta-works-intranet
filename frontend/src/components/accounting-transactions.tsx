@@ -340,11 +340,14 @@ function IssuerOptions(){
   return <><option value="BC">BC카드 전체</option><option value="HANA">하나카드 전체</option></>;
 }
 const spendGroups = [
-  ["차량·교통", /하이패스|차지비|주유|석유|충전|주차|택시|철도|고속도로|통행료|렌터카|자동차|카센터|세차|현대써비스|현대서비스|블루핸즈|자연에너지|도로공사|모빌리티|에쓰오일|오일뱅크|카카오\s*T\s*대리|하이플러스|광택|카서비스|공임나라|모터스|덴트|비케이에너지|KH에너지|에스제이에너지/i],
-  ["식사·카페", /식당|급식|커피|카페|치킨|국밥|한식|분식|갈비|삼겹|순대|김밥|버거|밥집|해장|국수|중화|식품|베이커리|김치|찌개|우동|칼국|냉면|초밥|샤브|도시락|맥도날드|스타벅스|파리바게|봄봄|배달|디저트|제과|피자|족발|푸드|짬뽕|짬봉|반점|중식|차이나|락차이|양꼬치|장어|횟집|봉포회가|일만수산|참치|매운탕|코다리|생선구이|해물|낙지|해산물|쭈꾸미|복랭삼|거궁송도|맛사랑|돈소금|설렁탕|감자탕|추어탕|곰탕|삼계탕|두부|만두|면옥|쌀국수|우렁|한우|화로|구이|고깃집|고기집|뒷고기|곱창|갈매기살|송도갈매기|스테이크|오리고기|닭강정|닭볶음|떡집|떡볶이|돈까스|돈카츠|스시|라멘|덮밥|정식|쌈밥|들밥|백반|식탁|맛집|양식당|파스타|샌드위치|샐러드|브런치|토스트|빵집|빵방|다방|투썸|더벤티|이디야|엔제리너스|할리스|빽다방|공차|배스킨|뚜레쥬르|베이글|할매집|맷돌로만|롯데리아|COFFEE|CAFE|BAKERY/i],
+  ["운송비", /택배|퀵서비스|퀵배송|퀵로지|용달|화물|특송|로젠|한진택배|대한통운|경동물류|경동합동|일양로지스|우체국소포|배송비|운송비|DHL|FEDEX/i],
+  ["레저", /골프|컨트리\s*클럽|컨트리구락부|스크린골|시네마|메가박스|CGV|극장|영화관|볼링|당구|노래연습장|노래방|테마파크|놀이공원|뮤지컬|박물관|레저|레져|실크밸리|낚시|피싱/i],
+  ["차량정비", /타이어|카센[타터]|자동차.*(공업|정비|수리|검사)|차량정비|오토큐|애니오토|블루핸즈|현대써비스|현대서비스|스피드메이트|공임나라|모터스|덴트|광택|카서비스|엔진오일|판금|휠얼라인/],
+  ["차량·교통", /하이패스|차지비|주유|석유|충전|주차|택시|철도|고속도로|통행료|렌터카|자동차|세차|파킹|한울에너지|랜스타오일|자연에너지|도로공사|모빌리티|에쓰오일|오일뱅크|카카오\s*T\s*대리|하이플러스|비케이에너지|KH에너지|에스제이에너지/i],
+  ["식사·카페", /쿠팡이츠|청담미역|만다복|단팥빵|묵밥|불백|곤드레밥|식당|급식|커피|카페|치킨|국밥|한식|분식|갈비|삼겹|순대|김밥|버거|밥집|해장|국수|중화|식품|베이커리|김치|찌개|우동|칼국|냉면|초밥|샤브|도시락|맥도날드|스타벅스|파리바게|봄봄|배달|디저트|제과|피자|족발|푸드|짬뽕|짬봉|반점|중식|차이나|락차이|양꼬치|장어|횟집|봉포회가|일만수산|참치|매운탕|코다리|생선구이|해물|낙지|해산물|쭈꾸미|복랭삼|거궁송도|맛사랑|돈소금|설렁탕|감자탕|추어탕|곰탕|삼계탕|두부|만두|면옥|쌀국수|우렁|한우|화로|구이|고깃집|고기집|뒷고기|곱창|갈매기살|송도갈매기|스테이크|오리고기|닭강정|닭볶음|떡집|떡볶이|돈까스|돈카츠|스시|라멘|덮밥|정식|쌈밥|들밥|백반|식탁|맛집|양식당|파스타|샌드위치|샐러드|브런치|토스트|빵집|빵방|다방|투썸|더벤티|이디야|엔제리너스|할리스|빽다방|공차|배스킨|뚜레쥬르|베이글|할매집|맷돌로만|롯데리아|COFFEE|CAFE|BAKERY/i],
   ["쇼핑·물품", /마트|코오롱인더스트리.*FnC|편의점|쿠팡|네이버|다이소|이마트|세븐일레븐|지에스25|GS25|CU |씨유|코스트코|문구|철물|상사|공구|유통|스토어|전자상가|11번가|옥션|지마켓|G마켓|TAOBAO|정육점|지에스\(GS\)25|그립\(Grip\)|볼트|타올/i],
   ["출장·숙박", /호텔|모텔|숙박|야놀자|여기어때|항공|에어비앤비|여행|리조트|펜션|아고다|콘도/],
-  ["통신·정기비", /메시지|통신|텔레콤|SKT|연회비|보험|인터넷|도시가스|한국전력|OPENAI|GOOGLE|MICROSOFT|AWS|ADOBE|유플러스|KT유선/i],
+  ["통신·정기비", /SMS이용요금|메시지|통신|텔레콤|SKT|연회비|보험|인터넷|도시가스|한국전력|OPENAI|GOOGLE|MICROSOFT|AWS|ADOBE|유플러스|KT유선/i],
   ["기타", /.*/]
 ] as const;
 type SpendRow={merchant:string;periodMonth:number;cardId:number;qty:number;spend:number};
@@ -367,7 +370,7 @@ function Spending({cards,enabled}:{cards:Source[];enabled:boolean}){
     group.shops.set(r.merchant,(group.shops.get(r.merchant)??0)+amount);
   }
   const max=Math.max(1,...months.map(Math.abs));
-  const palette=["#477dc5","#119583","#d99036","#9368bf","#cc647a","#8896a9"];
+  const palette=["#2596a6","#ac699c","#bd6541","#477dc5","#119583","#d99036","#9368bf","#cc647a","#8896a9"];
   const positive=groups.reduce((sum,g)=>sum+Math.max(0,g.total),0);
   let cursor=0;
   const ranked=groups.map((g,i)=>({...g,color:palette[i]})).sort((a,b)=>b.total-a.total);
@@ -376,6 +379,11 @@ function Spending({cards,enabled}:{cards:Source[];enabled:boolean}){
     cursor+=Math.max(0,g.total)*100/(positive||1);
     return g.color+" "+start+"% "+cursor+"%";
   });
+  function stepMonth(delta:number){
+    const next=month ? month+delta : delta>0 ? 1 : 12;
+    if(next<1 || next>12) setYear(year+delta);
+    setMonth(next<1?12:next>12?1:next);
+  }
   const peak=months.indexOf(Math.max(...months))+1;
   return <section className={sp.report}>
     <div className={sp.filters}>
@@ -384,9 +392,13 @@ function Spending({cards,enabled}:{cards:Source[];enabled:boolean}){
       <strong>{year}년</strong>
       <button disabled={year>=9998} onClick={()=>setYear(year+1)} aria-label="다음 연도">›</button>
       </div>
+      <div className={sp.year}>
+      <button aria-label="이전 월" disabled={year===1900&&month===1} onClick={()=>stepMonth(-1)}>‹</button>
       <select aria-label="분석 기간" value={month} onChange={e=>setMonth(Number(e.target.value))}>
         <option value={0}>연간 전체</option>{months.map((_,i)=><option key={i} value={i+1}>{i+1}월</option>)}
       </select>
+      <button aria-label="다음 월" disabled={year===9998&&month===12} onClick={()=>stepMonth(1)}>›</button>
+      </div>
       <select aria-label="분석 카드" value={card} onChange={e=>setCard(e.target.value)}>
         <option value="">전체 카드</option><IssuerOptions/>{cards.map(c=><option key={c.id} value={c.id}>{c.issuer} · {c.card_num_masked?.slice(-4)}</option>)}
       </select>
