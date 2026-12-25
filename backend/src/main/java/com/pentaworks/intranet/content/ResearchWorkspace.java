@@ -1,5 +1,6 @@
 package com.pentaworks.intranet.content;
 
+import com.pentaworks.intranet.accounting.ResearchCards;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pentaworks.intranet.files.FileController;
@@ -51,7 +52,25 @@ public class ResearchWorkspace {
         @NotEmpty @Size(max=50) List<@NotNull @Valid Item> items,boolean overseas,
         @NotNull @Pattern(regexp="검토 전|대상|제외") String deduction,
         @NotNull @Pattern(regexp="작성 중|청구 대기|청구 완료") String status,
-        @NotNull @Size(max=20) List<@NotNull @Valid Document> documents) {}
+        @NotNull @Size(max=20) List<@NotNull @Valid Document> documents,
+        @Positive Long cardTransactionId, boolean unlinkCard) {}
+
+    @GetMapping("/cards")
+    public List<Map<String,Object>> cards(@RequestParam(required=false) YearMonth month,
+                                          @RequestParam(required=false) Long id, Authentication auth) {
+        if(!actor(auth).finance) throw new AccessDeniedException("카드내역 조회 권한이 없습니다.");
+        if(id==null && month==null) throw new IllegalArgumentException("카드 조회월을 선택하세요.");
+        var range=id!=null ? "t.id=?" : "t.approval_date>=? AND t.approval_date<?";
+        Object[] args=id!=null ? new Object[]{id} : new Object[]{month.atDay(1),month.plusMonths(1).atDay(1)};
+        return db.queryForList("""
+            SELECT t.id,DATE_FORMAT(t.approval_date,'%%Y-%%m-%%d') purchased,t.merchant_name vendor,
+                   %s amount,c.alias cardName,c.card_num_masked masked,e.id expenseId,
+                   IF(t.source_sheet='BC_HISTORY_BILL','결제일','승인일') dateBasis
+            FROM accounting_card_transactions t JOIN accounting_cards c ON c.id=t.card_id
+            LEFT JOIN research_expenses e ON e.card_transaction_id=t.id
+            WHERE %s AND %s ORDER BY t.approval_date DESC,t.id DESC
+            """.formatted(ResearchCards.AMOUNT,range,ResearchCards.ELIGIBLE),args);
+    }
 
     @GetMapping("/workspace")
     @Transactional(readOnly=true)
@@ -65,11 +84,12 @@ public class ResearchWorkspace {
             LEFT JOIN users u ON u.id=t.owner_id ORDER BY t.id DESC
             """),"expenses",db.queryForList("""
             SELECT e.id,e.topic_id topicId,DATE_FORMAT(e.purchased,'%Y-%m-%d') purchased,e.vendor,e.items,e.amount,
+            IF(?,e.card_transaction_id,NULL) cardTransactionId,
             e.purpose,e.overseas,e.deduction,e.status,e.version,e.author_id authorId,u.name author,
             v.name editedBy,DATE_FORMAT(e.edited_at,'%Y-%m-%d %H:%i') editedAt
             FROM research_expenses e JOIN users u ON u.id=e.author_id JOIN users v ON v.id=e.edited_by
             WHERE ? OR e.author_id=? ORDER BY e.purchased DESC,e.id DESC
-            """,a.finance,a.id),"documents",db.queryForList("""
+            """,a.finance,a.finance,a.id),"documents",db.queryForList("""
             SELECT f.id,d.kind,d.project_id projectId,d.expense_id expenseId,f.original_name name FROM research_documents d
             JOIN files f ON f.id=d.file_id LEFT JOIN research_expenses e ON e.id=d.expense_id
             WHERE f.deleted_at IS NULL AND (d.project_id IS NOT NULL OR ? OR e.author_id=?) ORDER BY f.id
@@ -110,6 +130,22 @@ public class ResearchWorkspace {
         String items=mapper.writeValueAsString(e.items);
         if(!a.finance && (!e.deduction.equals("검토 전") || e.status.equals("청구 완료")))
             throw new AccessDeniedException("회계 담당자만 처리할 수 있습니다.");
+        if(!a.finance && (e.unlinkCard || e.cardTransactionId!=null))
+            throw new AccessDeniedException("회계 담당자만 카드내역을 연결할 수 있습니다.");
+        if(e.cardTransactionId!=null){
+            if(e.unlinkCard) throw new IllegalArgumentException("카드 연결 상태를 확인하세요.");
+            var amounts=db.queryForList("SELECT "+ResearchCards.AMOUNT+" FROM accounting_card_transactions t WHERE t.id=? AND "+ResearchCards.ELIGIBLE+" FOR UPDATE",
+                Long.class,e.cardTransactionId);
+            if(amounts.isEmpty() || amounts.get(0)!=total)
+                throw new IllegalArgumentException("연결 가능한 카드내역과 품목 합계가 일치하는지 확인하세요.");
+            var linked=db.queryForList("SELECT id FROM research_expenses WHERE card_transaction_id=? FOR UPDATE",Long.class,e.cardTransactionId);
+            if(!linked.isEmpty() && !linked.get(0).equals(id))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"이미 다른 연구비에 연결된 카드내역입니다.");
+        } else if(id!=null && !e.unlinkCard) {
+            var old=db.queryForList("SELECT amount FROM research_expenses WHERE id=? AND card_transaction_id IS NOT NULL AND (author_id=? OR ?) FOR UPDATE",Long.class,id,a.id,a.finance);
+            if(!old.isEmpty() && old.get(0)!=total)
+                throw new IllegalArgumentException("카드 연결 금액 변경은 회계 담당자가 연결을 해제한 뒤 가능합니다.");
+        }
         if(id==null){
             db.update("""
                 INSERT INTO research_expenses(topic_id,purchased,vendor,items,amount,purpose,overseas,deduction,status,author_id,edited_by)
@@ -121,6 +157,8 @@ public class ResearchWorkspace {
             deduction=?,status=?,edited_by=?,edited_at=NOW(),version=version+1
             WHERE id=? AND version=? AND (? OR (author_id=? AND status<>'청구 완료' AND deduction='검토 전'))
             """,e.topicId,e.purchased,e.vendor,items,total,e.purpose,e.overseas,e.deduction,e.status,a.id,id,e.version,a.finance,a.id)!=1)throw conflict();
+        if(e.unlinkCard || e.cardTransactionId!=null)
+            db.update("UPDATE research_expenses SET card_transaction_id=? WHERE id=?",e.cardTransactionId,id);
         attach(a,null,id,e.documents);
         return Map.of("id",id);
     }

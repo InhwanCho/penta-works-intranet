@@ -395,6 +395,7 @@ public class AccountingService {
         var summary=jdbc.queryForMap("SELECT "+(card?"COALESCE(SUM(net_approval_amount),0) netAmount,SUM(billed_amount) billedAmount":"COALESCE(SUM(deposit_amount),0) depositAmount,COALESCE(SUM(withdraw_amount),0) withdrawAmount")+" FROM "+table+" t"+filter,params.toArray());
         String fields=card?"t.id,t.card_id,t.approval_date,IF(t.source_sheet='BC_HISTORY_BILL','결제일','승인일') date_basis,t.source_time,t.approval_no,t.merchant_name,t.net_approval_amount,t.net_purchase_amount,t.billed_amount,t.approval_status,t.purchase_status,t.vat_amount,c.alias,c.issuer,c.card_num_masked":"t.id,t.bank_account_id,t.trans_at,t.deposit_amount,t.withdraw_amount,t.balance_after,t.description,t.user_memo,t.counterparty_text,t.classification,t.linked_transaction_id,t.trans_ref_key,c.alias,c.bank_code,c.bank_name,c.account_num_masked,c.currency";
         if(!card) fields+=",t.reviewed_without_plan,t.review_version,t.review_note,t.reviewed_at,(SELECT COALESCE(SUM(ABS(x.allocated_amount)),0) FROM accounting_payment_allocations x WHERE x.bank_transaction_id=t.id AND x.status='CONFIRMED') allocated_total,"+confirmedAmount+" confirmed_total";
+        if(card && researchCardsReady()) fields+=", (SELECT e.id FROM research_expenses e WHERE e.card_transaction_id=t.id) research_expense_id, IF("+ResearchCards.ELIGIBLE+",1,0) research_eligible";
         boolean details=card && cardCashReady();
         if(details)fields+=",d.billing_month,d.payment_date,d.account_id cash_account_id,d.certainty,d.memo cash_memo,COALESCE(d.version,0) cash_version,a.alias payment_account";
         params.add((page-1)*50);
@@ -434,7 +435,12 @@ public class AccountingService {
     }
     public List<Map<String,Object>> uploads(){requireSchema();return jdbc.queryForList("SELECT u.id,u.filename,u.issuer,u.legacy_baseline,u.row_count,u.inserted_count,u.updated_count,u.unchanged_count,u.status,u.created_at,u.rolled_back_at,p.name uploaded_by_name FROM accounting_card_uploads u JOIN users p ON p.id=u.uploaded_by ORDER BY u.id DESC LIMIT 100").stream().map(this::snapshot).toList();}
     public List<Map<String,Object>> removedCards(){requireSchema();return jdbc.queryForList("SELECT t.id,t.approval_date,t.merchant_name,t.net_approval_amount,t.removed_at,c.alias,c.issuer FROM accounting_card_transactions t JOIN accounting_cards c ON c.id=t.card_id WHERE t.removed_at IS NOT NULL ORDER BY t.removed_at DESC LIMIT 100").stream().map(this::snapshot).toList();}
+    private boolean researchCardsReady(){
+        return jdbc.queryForObject("SELECT COUNT(*) FROM schema_migrations WHERE version='071_research_card_link'",Integer.class)==1;
+    }
     private void ensureUnlinked(long id){
+        if(researchCardsReady() && !jdbc.queryForList("SELECT id FROM research_expenses WHERE card_transaction_id=? FOR UPDATE",Long.class,id).isEmpty())
+            throw new IllegalArgumentException("연구비와 연결된 카드내역입니다. 연구비에서 연결을 먼저 해제하세요.");
         int links=jdbc.queryForObject("SELECT COUNT(*) FROM accounting_ledger_entries WHERE source_card_transaction_id=?",Integer.class,id)
             +jdbc.queryForObject("SELECT COUNT(*) FROM accounting_payment_allocations WHERE card_transaction_id=? AND status<>'VOID'",Integer.class,id);
         if(links>0)throw new IllegalArgumentException("장부·지급과 연결된 거래는 제거하거나 되돌릴 수 없습니다. 연결을 먼저 확인해주세요.");

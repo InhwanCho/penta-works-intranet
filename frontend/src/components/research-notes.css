@@ -635,11 +635,11 @@ html[data-theme] .office-frame[data-internal] .rd .rd-post .rn-view .rn-row butt
   }
   @media (hover: hover) and (pointer: fine) {
     & .rd-tabs button[aria-pressed="false"]:hover,
-    & :is(.rd-period, .rd-line, .rd-plan-row) button:not(.rd-link, :disabled):hover {
+    & :is(.rd-period, .rd-line) button:not(.rd-link, :disabled):hover {
       background: var(--rd-hover);
       color: var(--rd-action);
     }
-    & :is(.rd-period, .rd-line, .rd-plan-row) button:not(.rd-link, :disabled):hover { border-color: #91afd5; }
+    & :is(.rd-period, .rd-line) button:not(.rd-link, :disabled):hover { border-color: #91afd5; }
     & button.rd-link:hover {
       text-decoration: underline;
       text-underline-offset: 4px;
@@ -655,7 +655,7 @@ html[data-theme] .office-frame[data-internal] .rd .rd-post .rn-view .rn-row butt
     }
   }
   & .rd-tabs button[aria-pressed="false"]:active,
-  & :is(.rd-period, .rd-line, .rd-plan-row) button:not(.rd-link, :disabled):active {
+  & :is(.rd-period, .rd-line) button:not(.rd-link, :disabled):active {
     background: var(--rd-press);
     color: var(--rd-down);
   }
@@ -780,69 +780,26 @@ html[data-theme="dark"] #rd-top .rd-results {
 }
 
 #rd-top .rd-plans {
-  margin-top: 28px;
-  & h3 { margin: 0 0 14px; font-size: 16px; }
-  & .rd-plan-cards {
+  margin-top: 22px;
+  & h3 { margin: 0 0 8px; font-size: 15px; }
+  & .rd-plan-brief {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(365px, 45%)), 1fr));
-    gap: 14px;
-  }
-  & .rd-plan-row {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    min-width: 0;
-    padding: 17px 19px 12px;
-    background: var(--panel);
-    border: var(--rd-rule);
-    border-radius: 7px;
-    word-break: keep-all;
-    overflow-wrap: anywhere;
-  }
-  & .rd-plan-row .rd-link {
-    align-self: flex-start;
-    max-width: 100%;
-    min-height: 0;
-    font-size: 15px;
-    color: var(--c, var(--rd-action));
-    gap: 9px;
-  }
-  & .rd-plan-row .rd-link::before {
-    content: "";
-    flex: none;
-    width: 4px;
-    height: 16px;
-    background: currentColor;
-    border-radius: 2px;
-  }
-  & .rd-plan-text {
-    font-size: 14px;
-    line-height: 1.7;
-    white-space: pre-wrap;
-  }
-  & .rd-plan-actions {
-    display: flex;
+    grid-template-columns: minmax(180px, 23%) minmax(0, 1fr) auto;
     align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: auto;
-    border-top: var(--rd-rule);
-    padding-top: 10px;
-  }
-  & .rd-plan-actions a {
+    gap: 12px;
+    padding: 10px 6px;
     font-size: 13px;
-    color: var(--internal-muted);
+    color: var(--ink);
+    border-top: var(--rd-rule);
     text-decoration: none;
   }
-  & .rd-plan-actions a:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-    color: var(--rd-action);
-  }
-  & .rd-plan-actions a:active { color: var(--rd-down); }
-  @media (max-width: 480px) {
-    & .rd-plan-row { padding: 14px 13px 10px; }
-    & .rd-plan-actions button { padding-inline: 8px; }
+  & .rd-plan-brief strong { color: var(--c, var(--rd-action)); }
+  & .rd-plan-brief :is(strong, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & .rd-plan-brief svg { color: var(--internal-muted); }
+  & .rd-plan-brief:hover { background: var(--rd-hover); }
+  & .rd-plan-brief:active { background: var(--rd-press); }
+  @media (max-width: 700px) {
+    & .rd-plan-brief { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; }
+    & .rd-plan-brief svg { grid-area: 1 / 2 / 3; }
   }
 }

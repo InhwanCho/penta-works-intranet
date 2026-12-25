@@ -408,3 +408,46 @@ html[data-theme="dark"] #rd-top :is(.rd-cost-ledger, .rd-cost-form) {
     }
   }
 }
+
+#rd-top .rd-cost-form {
+  & :is(.rd-card-picker, .rd-card-linked) {
+    border: var(--rd-rule);
+    border-radius: 5px;
+    padding: 12px;
+    background: var(--bg);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  & .rd-card-options {
+    max-height: 250px;
+    overflow: auto;
+  }
+  & .rd-card-options button {
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+    gap: 12px;
+    border: 0;
+    border-bottom: var(--rd-rule);
+    text-align: left;
+    padding: 10px;
+  }
+  & .rd-card-options button:hover:not(:disabled) {
+    background: var(--rd-hover);
+  }
+  & .rd-card-options b {
+    white-space: nowrap;
+    text-align: right;
+  }
+  & .rd-card-options small {
+    display: block;
+    margin-top: 3px;
+  }
+  & .rd-card-linked [role="alert"] {
+    color: var(--rd-cost-orange);
+  }
+  & .rd-card-picker input[type="month"] {
+    max-width: 145px;
+  }
+}

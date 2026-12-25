@@ -1,5 +1,7 @@
 import "./research-expenses.css";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { CardPicker, type CardPayment } from "./research-card-picker";
+import { useApiQuery } from "@/lib/use-api-query";
 import { api } from "@/lib/api";
 import { FilePicker } from "./file-picker";
 import { OfficeDrawer } from "./office-drawer";
@@ -25,7 +27,7 @@ import {
 export type Edit =
   | { kind: "projects"; record?: Project }
   | { kind: "topics" }
-  | { kind: "expenses"; record?: Expense; evidence?: boolean };
+  | { kind: "expenses"; record?: Expense; evidence?: boolean; cardId?: number };
 type Props = { data: Workspace; me: Actor; projectId: number; topicId: number };
 export function Documents({ docs }: { docs: Doc[] }) {
   return (
@@ -90,7 +92,59 @@ export function EditDrawer({
       data.projects[0]?.id ||
       0,
   );
-  const [items, setItems] = useState(e ? itemsOf(e) : [{ name: "", quantity: 1, amount: 0 }]);
+  const startId = edit.kind === "expenses" ? e?.cardTransactionId || edit.cardId : undefined;
+  const [cardId, setCardId] = useState(startId);
+  const [picker, setPicker] = useState(false);
+  const [picked, setPicked] = useState<CardPayment>();
+  const [vendor, setVendor] = useState(e?.vendor || "");
+  const [date, setDate] = useState(e?.purchased || today());
+  const [dateChanged, setDateChanged] = useState(false);
+  const [vendorChanged, setVendorChanged] = useState(false);
+  const [editedItems, setItems] = useState<ReturnType<typeof itemsOf> | undefined>(
+    e ? itemsOf(e) : undefined,
+  );
+  const cardInfo = useApiQuery<CardPayment[]>(base + "/cards?id=" + cardId, !!cardId && !picked);
+  const card = picked || (cardId ? cardInfo.data?.[0] : undefined);
+  const items = editedItems || [{ name: "", quantity: 1, amount: card?.amount || 0 }];
+  const total = items.reduce((s, x) => s + x.amount, 0);
+  const newFromCard = !!(cardId && !e && !picked);
+  const cardProblem = cardId
+    ? !card
+      ? cardInfo.error?.message ||
+        (cardInfo.isPending ? "카드내역 조회 중…" : "연결할 수 없는 카드내역입니다.")
+      : card.expenseId && card.expenseId !== e?.id
+        ? "이미 다른 연구비와 연결된 결제입니다."
+        : total !== Number(card.amount)
+          ? "품목 합계를 카드 결제 금액과 맞춰 주세요."
+          : ""
+    : "";
+  function chooseCard(payment: CardPayment) {
+    if (
+      !e &&
+      (vendor || total) &&
+      !window.confirm("구매일과 거래처를 카드내역으로 바꿀까요? 입력한 품목은 유지됩니다.")
+    )
+      return;
+    setPicker(false);
+    setCardId(payment.id);
+    setPicked(payment);
+    if (!e) {
+      setVendor(payment.vendor.slice(0, 160));
+      setDate(payment.purchased);
+    }
+    if (items.length === 1 && (!total || (!e && total === Number(card?.amount))))
+      setItems([{ ...items[0], amount: payment.amount }]);
+  }
+  function unlink() {
+    if (card && newFromCard) {
+      if (!vendorChanged) setVendor(card.vendor.slice(0, 160));
+      if (!dateChanged) setDate(card.purchased);
+      setItems(items);
+    }
+    setCardId(undefined);
+    setPicked(undefined);
+    setPicker(false);
+  }
   const [files, setFiles] = useState<{ file: File; kind: string }[]>([]);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -125,7 +179,7 @@ export function EditDrawer({
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || readonly) return;
+    if (busy || readonly || cardProblem) return;
     const values = Object.fromEntries(new FormData(event.currentTarget));
     setBusy(true);
     setError("");
@@ -140,6 +194,8 @@ export function EditDrawer({
             : {
                 id: e?.id,
                 version: e?.version,
+                cardTransactionId: cardId,
+                unlinkCard: !!e?.cardTransactionId && !cardId,
                 deduction: "검토 전",
                 ...values,
                 items,
@@ -165,7 +221,50 @@ export function EditDrawer({
     >
       <form className={expense ? "rd rd-edit rd-cost-form" : "rd rd-edit"} aria-busy={busy} onSubmit={save}>
         <fieldset disabled={busy || readonly}>
-          {expense && <strong>구매 정보</strong>}
+          {expense && (
+            <>
+              <div className="rd-row">
+                <strong>구매 정보</strong>
+                {finance && !picker && (
+                  <button type="button" className="rd-end" onClick={() => setPicker(true)}>
+                    {cardId ? "카드 변경" : "카드내역에서 연결"}
+                  </button>
+                )}
+              </div>
+              {finance && picker && (
+                <CardPicker
+                  initialMonth={(card?.purchased || date).slice(0, 7)}
+                  expenseId={e?.id}
+                  choose={chooseCard}
+                  cancel={() => setPicker(false)}
+                />
+              )}
+              {!!cardId && (
+                <div className="rd-card-linked">
+                  <div className="rd-row">
+                    <strong>카드 연결　#{cardId}</strong>
+                    <button type="button" className="rd-end" onClick={unlink}>
+                      연결 해제
+                    </button>
+                  </div>
+                  {card && (
+                    <>
+                      <b>
+                        {card.vendor}　{money(card.amount)}원
+                      </b>
+                      <small>
+                        {card.purchased} · {card.dateBasis} · {card.cardName} {card.masked}
+                      </small>
+                      {e && (card.vendor !== vendor || card.purchased !== date) && (
+                        <small>기존 구매일과 거래처를 유지했습니다. 카드내역과 비교해 주세요.</small>
+                      )}
+                    </>
+                  )}
+                  {cardProblem && <span role="alert">{cardProblem}</span>}
+                </div>
+              )}
+            </>
+          )}
           {edit.kind !== "projects" && (
             <label>
               과제
@@ -202,12 +301,25 @@ export function EditDrawer({
                     required
                     max={today()}
                     name="purchased"
-                    defaultValue={e?.purchased || today()}
+                    value={newFromCard && !dateChanged ? card?.purchased || date : date}
+                    onChange={(ev) => {
+                      setDateChanged(true);
+                      setDate(ev.target.value);
+                    }}
                   />
                 </label>
                 <label>
                   거래처
-                  <input required maxLength={160} name="vendor" defaultValue={e?.vendor} />
+                  <input
+                    required
+                    maxLength={160}
+                    name="vendor"
+                    value={newFromCard && !vendorChanged ? card?.vendor.slice(0, 160) || "" : vendor}
+                    onChange={(ev) => {
+                      setVendorChanged(true);
+                      setVendor(ev.target.value);
+                    }}
+                  />
                 </label>
               </div>
               <div className="rd-row rd-cost-section">
@@ -230,7 +342,7 @@ export function EditDrawer({
                         <WonInput
                           value={item.amount}
                           onChange={(amount) =>
-                            setItems((prev) => prev.map((x, l) => (l === j ? { ...x, amount } : x)))
+                            setItems(items.map((x, l) => (l === j ? { ...x, amount } : x)))
                           }
                         />
                       ) : (
@@ -454,7 +566,7 @@ export function EditDrawer({
             닫기
           </button>
           {!readonly && (
-            <button className="rd-primary rd-end" disabled={busy}>
+            <button className="rd-primary rd-end" disabled={busy || !!cardProblem}>
               {busy ? "저장 중…" : e ? "변경사항 저장" : "저장"}
             </button>
           )}
@@ -754,7 +866,10 @@ export function Costs({
                             {items[0].name}
                             {items.length > 1 && " 외 " + (items.length - 1) + "건"}
                           </button>
-                          <small>{e.vendor}</small>
+                          <small>
+                            {e.vendor}
+                            {e.cardTransactionId ? " · 카드 연결 #" + e.cardTransactionId : ""}
+                          </small>
                         </td>
                         <td className="rd-cost-topic">{names.get(e.topicId)}</td>
                         <td className="rd-cost-amount">

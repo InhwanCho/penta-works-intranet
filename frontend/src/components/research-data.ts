@@ -18,6 +18,7 @@ export type Topic = { id: number; projectId: number; name: string; goal: string;
 export type Doc = { id: number; projectId?: number; expenseId?: number; name: string; kind: string };
 export type Item = { name: string; quantity: number; amount: number };
 export type Expense = {
+  cardTransactionId?: number | null;
   id: number;
   topicId: number;
   purchased: string;

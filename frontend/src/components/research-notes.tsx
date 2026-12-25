@@ -841,17 +841,14 @@ function Overview({
   topics,
   notes,
   show,
-  write,
 }: {
   month: string;
   setMonth: (month: string) => void;
   topics: Topic[];
   notes: Note[];
   show: (id: number) => void;
-  write: (id: number) => void;
 }) {
-  const [q, setQ] = useState(""),
-    [owner, setOwner] = useState("");
+  const [q, setQ] = useState("");
   const now = today();
   const weeks = monthWeeks(month);
   const topicRows = topics.map(t => {
@@ -862,7 +859,6 @@ function Overview({
     return { t, list, names, label };
   });
   const rows = topicRows.filter(({ t, list, names }) =>
-    (!owner || names.includes(owner)) &&
     [t.name, t.goal, ...names, ...list.flatMap(n => [n.title, n.activity, n.result])]
       .join(" ").toLowerCase().includes(q.toLowerCase().trim())
   )
@@ -871,14 +867,6 @@ function Overview({
     <>
       <div className="rd-row rd-period">
         <b>주제별 연구 기록　{rows.length}</b>
-        <select value={owner} aria-label="연구자" onChange={(ev) => setOwner(ev.target.value)}>
-          <option value="">연구자 전체</option>
-          {[...new Set(topicRows.flatMap(row => row.names))]
-            .filter(Boolean)
-            .map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-        </select>
         <input
           type="search"
           placeholder="주제, 기록, 연구자 검색" aria-label="주제, 기록, 연구자 검색"
@@ -957,36 +945,26 @@ function Overview({
           </tbody>
         </table>
       </div>
-      <section className="rd-plans" aria-label="주제별 다음 실험">
-        <h3>주제별 다음 실험</h3>
-        <div className="rd-plan-cards">
+      {!rows.length && <p>표시할 주제가 없습니다.</p>}
+      {rows.some(({ list }) => list[0]?.nextStep?.trim()) && (
+        <section className="rd-plans" aria-label="주제별 다음 실험">
+          <h3>다음 실험</h3>
           {rows.map(({ t, list }) => {
             const latest = list[0];
             const plan = latest?.nextStep?.trim();
+            if (!plan) return null;
+            const plain = plan.replace(/\[(표|그래프)\][\s\S]*?\[끝\]/g, "[$1]").replace(/(\*\*|__|\*)/g, "");
+            const preview = plain.split(/(?<=[.!?])\s+|\n/)[0];
             return (
-              <div className={"rd-plan-row rd-c" + (t.id % 4)} key={t.id}>
-                <button className="rd-link" onClick={() => show(t.id)}>
-                  {t.name}
-                </button>
-                {plan ? (
-                  <div className="rd-plan-text"><TextBlocks value={plan} /></div>
-                ) : (
-                  <small>{latest ? "등록된 다음 실험 계획이 없습니다." : "아직 실험 기록이 없습니다."}</small>
-                )}
-                <div className="rd-plan-actions">
-                  {latest ? (
-                    <Link href={url(latest.id)}>최근 기록　{latest.researchDate} →</Link>
-                  ) : <small>첫 실험</small>}
-                  <button aria-label={t.name + " 기록 추가"} onClick={() => write(t.id)}>
-                    <Plus size={15} /> {latest ? "기록 추가" : "첫 기록 작성"}
-                  </button>
-                </div>
-              </div>
+              <Link key={t.id} title={plain} href={url(latest.id)} className={"rd-plan-brief rd-c" + (t.id % 4)}>
+                <strong>{t.name}</strong>
+                <span>{preview}</span>
+                <ChevronRight size={15} aria-hidden />
+              </Link>
             );
           })}
-        </div>
-        {!rows.length && <p>표시할 주제가 없습니다.</p>}
-      </section>
+        </section>
+      )}
     </>
   );
 }
@@ -997,7 +975,7 @@ export default function ResearchNotes({ me }: { me: Me }) {
   const query = useApiQuery<Note[]>(path, active),
     ws = useApiQuery<Workspace>(path + "/workspace", active);
   const { refetch } = query;
-  const [edit, setEdit] = useState<Edit>(),
+  const [localEdit, setEdit] = useState<Edit>(),
     [editing, setEditing] = useState<Note>(),
     [focus, setFocus] = useState(false);
   const [pid, setPid] = useState(0),
@@ -1057,6 +1035,15 @@ export default function ResearchNotes({ me }: { me: Me }) {
       ))}
     </select>
   );
+  const fromCard = tab === "costs" && ["ACCOUNTING", "ADMIN"].includes(me.role)
+    ? Number(params.get("card")) : 0;
+  const edit: Edit | undefined = fromCard
+    ? { kind: "expenses", cardId: fromCard, record: data.expenses.find(e => e.cardTransactionId === fromCard) }
+    : localEdit;
+  function closeEditor() {
+    setEdit(undefined);
+    if (fromCard) router.replace(path + "?tab=costs", { scroll: false });
+  }
   const addTopic = () => setEdit({ kind: data.projects.length ? "topics" : "projects" });
   const current = editing && editing.id === id ? editing : undefined;
   const samples = all.filter((n) => !n.topicId);
@@ -1070,9 +1057,10 @@ export default function ResearchNotes({ me }: { me: Me }) {
           edit={edit}
           projectId={parent?.id || pid}
           topicId={topic?.id || costTopic}
-          close={() => setEdit(undefined)}
+          key={fromCard}
+          close={closeEditor}
           saved={async (newId) => {
-            setEdit(undefined);
+            closeEditor();
             await ws.refetch();
             if (edit.kind === "projects") {
               project(newId);
@@ -1323,7 +1311,7 @@ export default function ResearchNotes({ me }: { me: Me }) {
                 과제 {projectFilter}
                 {!data.projects.length && "과제를 등록한 후 주제를 추가하세요."}
               </div>
-              <Overview key={pid} month={month} setMonth={setMonth} topics={topics} notes={all} show={show} write={write} />
+              <Overview key={pid} month={month} setMonth={setMonth} topics={topics} notes={all} show={show} />
               {!!samples.length && (
                 <details>
                   <summary>기존 미분류 및 예시 노트</summary>
