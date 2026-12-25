@@ -324,10 +324,10 @@ html[data-theme] .office-frame[data-internal] .rd {
     color: var(--internal-muted);
     white-space: nowrap;
   }
-  & table:not(.rd-grid) tbody tr {
+  & table:not(.rd-grid, .rn-content table) tbody tr {
     cursor: pointer;
   }
-  & table:not(.rd-grid) tbody tr:hover {
+  & table:not(.rd-grid, .rn-content table) tbody tr:hover {
     background: var(--internal-tint);
   }
   & .rd-grid {
@@ -596,4 +596,88 @@ html[data-theme] .office-frame[data-internal] .rd .rd-post .rn-view .rn-row butt
   font-size: 12px;
   min-height: 30px;
   padding: 4px 9px;
+}
+
+/* Keep the shared office hover rules off non-interactive cells and selected tabs. */
+#rd-top.rd {
+  --rd-action: #1559ab;
+  --rd-hover: #eef5fe;
+  --rd-press: #dbe9fb;
+  --rd-down: #123f7b;
+  --rd-ring: #2167bd;
+
+  & :is(button, a, select, input, textarea):focus-visible {
+    outline: 2px solid var(--rd-ring);
+    outline-offset: 3px;
+  }
+  & .rd-tabs button {
+    background: transparent;
+    color: var(--internal-muted);
+    border-bottom: 3px solid transparent;
+  }
+  & .rd-tabs button[aria-pressed="true"] {
+    color: var(--rd-action);
+    border-color: var(--rd-ring);
+  }
+  & .rd-primary:not(:disabled) {
+    background: #235ca6;
+    border-color: #235ca6;
+    color: white;
+  }
+  & button.rd-link { background: transparent; }
+  & .rd-mark {
+    text-decoration: none;
+    border-radius: 0 4px 4px 0;
+    word-break: keep-all;
+  }
+  & :is(.rd-grid, .rn-content table) tbody tr:hover {
+    background: transparent;
+    cursor: default;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    & .rd-tabs button[aria-pressed="false"]:hover,
+    & :is(.rd-period, .rd-line) button:not(.rd-link, :disabled):hover {
+      background: var(--rd-hover);
+      color: var(--rd-action);
+    }
+    & :is(.rd-period, .rd-line) button:not(.rd-link, :disabled):hover { border-color: #91afd5; }
+    & button.rd-link:hover {
+      text-decoration: underline;
+      text-underline-offset: 4px;
+      color: var(--rd-action);
+    }
+    & .rd-primary:not(:disabled):hover {
+      background: #194e94;
+      border-color: #194e94;
+    }
+    & .rd-mark:hover {
+      background: color-mix(in srgb, currentColor 14%, var(--panel));
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 52%, var(--panel));
+    }
+  }
+  & .rd-tabs button[aria-pressed="false"]:active,
+  & :is(.rd-period, .rd-line) button:not(.rd-link, :disabled):active {
+    background: var(--rd-press);
+    color: var(--rd-down);
+  }
+  & button.rd-link:active {
+    color: var(--rd-down);
+    text-decoration-thickness: 2px;
+  }
+  & .rd-primary:not(:disabled):active {
+    background: #10396e;
+    border-color: #10396e;
+  }
+  & .rd-mark:active {
+    background: color-mix(in srgb, currentColor 22%, var(--panel));
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+}
+
+html[data-theme="dark"] #rd-top.rd {
+  --rd-action: #a6ceff;
+  --rd-hover: #263e5b;
+  --rd-press: #345274;
+  --rd-down: #e5f1ff;
+  --rd-ring: #89bfff;
 }
