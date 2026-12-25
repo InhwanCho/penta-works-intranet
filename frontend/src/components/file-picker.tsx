@@ -6,6 +6,7 @@ export const photoPdf = "image/jpeg,image/png,image/gif,image/webp,application/p
 
 type Props = {
   title: string;
+  buttonText?: string;
   accept: string;
   names?: string[];
   disabled?: boolean;
@@ -21,7 +22,7 @@ export function acceptsFile(file: File, accept: string) {
     type.startsWith(".") ? file.name.toLowerCase().endsWith(type) : type === file.type);
 }
 
-export function FilePicker({ title, accept, names = [], multiple, disabled, required, className = "", children, onFiles }: Props) {
+export function FilePicker({ title, buttonText, accept, names = [], multiple, disabled, required, className = "", children, onFiles }: Props) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -64,7 +65,7 @@ export function FilePicker({ title, accept, names = [], multiple, disabled, requ
       <input id={id} ref={input} type="file" aria-label={title} aria-describedby={id+"-hint"}
         accept={accept} multiple={multiple} disabled={disabled} required={required && !names.length}
         onChange={event => { if (event.target.files) select(event.target.files); }} />
-      <label htmlFor={id} className="file-action">파일 선택</label>
+      <label htmlFor={id} className="file-action">{buttonText ?? "파일 선택"}</label>
       <label htmlFor={id} className="file-name" aria-live="polite" title={names.join("\n")}>
         {names.length > 1 ? `${names.length}개 파일 선택됨` : names[0] || "선택된 파일 없음"}
       </label>

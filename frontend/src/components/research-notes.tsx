@@ -10,6 +10,7 @@ import type { WorkshopRepairRow } from "@/lib/workshop-repairs";
 import { useOfficeTabActive } from "./office-tab-context";
 import { Costs, EditDrawer, Documents, type Edit } from "./research-expenses";
 import {
+  shiftMonth,
   type Workspace,
   type Topic,
   base,
@@ -809,12 +810,6 @@ function NoteView({ note: n, me, edit }: { note: Note; me: Me; edit: (sharing: b
       )}
     </div>
   );
-}
-
-function shiftMonth(month: string, offset: number) {
-  const date = new Date(month + "-01T00:00:00Z");
-  date.setUTCMonth(date.getUTCMonth() + offset);
-  return date.toISOString().slice(0, 7);
 }
 
 // Weeks start on Monday. Keep partial weeks inside the selected calendar month.

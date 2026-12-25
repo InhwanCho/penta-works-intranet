@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import "./research-expenses.css";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "@/lib/api";
 import { FilePicker } from "./file-picker";
 import { OfficeDrawer } from "./office-drawer";
@@ -10,6 +11,7 @@ import {
   type Doc,
   base,
   today,
+  shiftMonth,
   money,
   accepts,
   filesBase,
@@ -21,7 +23,9 @@ import {
 } from "./research-data";
 
 export type Edit =
-  { kind: "projects"; record?: Project } | { kind: "topics" } | { kind: "expenses"; record?: Expense };
+  | { kind: "projects"; record?: Project }
+  | { kind: "topics" }
+  | { kind: "expenses"; record?: Expense; evidence?: boolean };
 type Props = { data: Workspace; me: Actor; projectId: number; topicId: number };
 export function Documents({ docs }: { docs: Doc[] }) {
   return (
@@ -34,6 +38,41 @@ export function Documents({ docs }: { docs: Doc[] }) {
     </>
   );
 }
+function canChangeExpense(me: Actor, e: Expense) {
+  return (
+    me.role === "ADMIN" ||
+    me.role === "ACCOUNTING" ||
+    (e.authorId === me.id && e.status !== "청구 완료" && e.deduction === "검토 전")
+  );
+}
+
+function WonInput({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  return (
+    <input
+      required
+      inputMode="numeric"
+      className="rd-cost-won"
+      value={value ? money(value) : ""}
+      onChange={(event) => {
+        const field = event.currentTarget;
+        const raw = field.value.replaceAll(",", "");
+        if (!/^\d{0,12}$/.test(raw)) return;
+        const right = field.value
+          .slice(field.selectionStart ?? field.value.length)
+          .replaceAll(",", "").length;
+        onChange(Number(raw));
+        requestAnimationFrame(() => {
+          const digits = field.value.replaceAll(",", "").length - right;
+          let pos = 0,
+            count = 0;
+          while (pos < field.value.length && count < digits) if (field.value[pos++] !== ",") count++;
+          field.setSelectionRange(pos, pos);
+        });
+      }}
+    />
+  );
+}
+
 export function EditDrawer({
   data,
   me,
@@ -46,7 +85,10 @@ export function EditDrawer({
   const p = edit.kind === "projects" ? edit.record : undefined,
     e = edit.kind === "expenses" ? edit.record : undefined;
   const [pid, setPid] = useState(
-    data.topics.find((t) => t.id === (e?.topicId || topicId))?.projectId || projectId || data.projects[0]?.id || 0,
+    data.topics.find((t) => t.id === (e?.topicId || topicId))?.projectId ||
+      projectId ||
+      data.projects[0]?.id ||
+      0,
   );
   const [items, setItems] = useState(e ? itemsOf(e) : [{ name: "", quantity: 1, amount: 0 }]);
   const [files, setFiles] = useState<{ file: File; kind: string }[]>([]);
@@ -54,12 +96,33 @@ export function EditDrawer({
     [error, setError] = useState("");
   const [abroad, setAbroad] = useState(!!e?.overseas);
   const finance = me.role === "ADMIN" || me.role === "ACCOUNTING";
-  const readonly =
-    !!(e && !finance && (e.status === "청구 완료" || e.deduction !== "검토 전")) ||
-    !!(p && p.ownerId !== me.id && me.role !== "ADMIN");
+  const readonly = !!(e && !canChangeExpense(me, e)) || !!(p && p.ownerId !== me.id && me.role !== "ADMIN");
   const kinds =
-    edit.kind === "projects" ? ["계획서", "결과보고서", "기타"] : ["영수증", "거래명세서", "인보이스", "기타"];
-  const existing = data.documents.filter((f) => (e ? f.expenseId === e.id : p ? f.projectId === p.id : false));
+    edit.kind === "projects"
+      ? ["계획서", "결과보고서", "기타"]
+      : ["영수증", "거래명세서", "인보이스", "기타"];
+  const existing = data.documents.filter((f) =>
+    e ? f.expenseId === e.id : p ? f.projectId === p.id : false,
+  );
+  const expense = edit.kind === "expenses";
+  const requiredKinds = abroad ? ["영수증", "인보이스"] : ["영수증"];
+  const absent = requiredKinds.filter((kind) => ![...existing, ...files].some((f) => f.kind === kind));
+  const proofRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (edit.kind !== "expenses" || !edit.evidence) return;
+    const frame = requestAnimationFrame(() => {
+      proofRef.current?.scrollIntoView({ block: "center" });
+      proofRef.current?.parentElement
+        ?.querySelector<HTMLInputElement>("[data-missing=true] input")
+        ?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [edit]);
+  function addFiles(list: File[], kind: string) {
+    if (files.length + list.length > 20) return setError("한 번에 파일 20개까지 추가할 수 있습니다.");
+    setError("");
+    setFiles((prev) => [...prev, ...list.map((file) => ({ file, kind }))]);
+  }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || readonly) return;
@@ -100,8 +163,9 @@ export function EditDrawer({
         if (!busy) close();
       }}
     >
-      <form className="rd rd-edit" onSubmit={save}>
+      <form className={expense ? "rd rd-edit rd-cost-form" : "rd rd-edit"} aria-busy={busy} onSubmit={save}>
         <fieldset disabled={busy || readonly}>
+          {expense && <strong>구매 정보</strong>}
           {edit.kind !== "projects" && (
             <label>
               과제
@@ -146,30 +210,48 @@ export function EditDrawer({
                   <input required maxLength={160} name="vendor" defaultValue={e?.vendor} />
                 </label>
               </div>
-              <label className="rd-check">
-                <input type="checkbox" checked={abroad} onChange={(ev) => setAbroad(ev.target.checked)} />
-                해외 구매 {abroad && "· 원화 결제액 입력 및 인보이스 첨부"}
-              </label>
+              <div className="rd-row rd-cost-section">
+                <strong>구매 품목</strong>
+                <button
+                  className="rd-link rd-end"
+                  type="button"
+                  disabled={items.length >= 50}
+                  onClick={() => setItems([...items, { name: "", quantity: 1, amount: 0 }])}
+                >
+                  ＋ 품목 추가
+                </button>
+              </div>
               {items.map((item, j) => (
                 <div className="rd-items" key={j}>
                   {(["name", "quantity", "amount"] as const).map((k) => (
                     <label key={k}>
                       {{ name: "품목", quantity: "수량", amount: "품목 합계 (원)" }[k]}
-                      <input
-                        type={k === "name" ? "text" : "number"}
-                        required
-                        maxLength={160}
-                        min={1}
-                        max={k === "quantity" ? 1000000 : 999999999999}
-                        value={item[k] || ""}
-                        onChange={(ev) =>
-                          setItems(
-                            items.map((x, l) =>
-                              l !== j ? x : { ...x, [k]: k === "name" ? ev.target.value : +ev.target.value },
-                            ),
-                          )
-                        }
-                      />
+                      {k === "amount" ? (
+                        <WonInput
+                          value={item.amount}
+                          onChange={(amount) =>
+                            setItems((prev) => prev.map((x, l) => (l === j ? { ...x, amount } : x)))
+                          }
+                        />
+                      ) : (
+                        <input
+                          type={k === "name" ? "text" : "number"}
+                          required
+                          maxLength={160}
+                          min={1}
+                          max={k === "quantity" ? 1000000 : undefined}
+                          value={item[k] || ""}
+                          onChange={(ev) =>
+                            setItems(
+                              items.map((x, l) =>
+                                l !== j
+                                  ? x
+                                  : { ...x, [k]: k === "name" ? ev.target.value : +ev.target.value },
+                              ),
+                            )
+                          }
+                        />
+                      )}
                     </label>
                   ))}
                   <button
@@ -183,19 +265,82 @@ export function EditDrawer({
                 </div>
               ))}
               <div className="rd-row">
-                <button
-                  type="button"
-                  disabled={items.length >= 50}
-                  onClick={() => setItems([...items, { name: "", quantity: 1, amount: 0 }])}
-                >
-                  ＋ 품목 추가
-                </button>
+                <small>수량을 포함한 품목별 총액을 입력하세요.</small>
                 <b className="rd-end">결제 합계　{money(items.reduce((s, x) => s + x.amount, 0))}원</b>
               </div>
               <label>
                 사용 목적
                 <textarea name="purpose" required maxLength={4000} defaultValue={e?.purpose} />
               </label>
+              <div className="rd-row rd-cost-section" ref={proofRef}>
+                <strong>
+                  증빙 자료　{requiredKinds.length - absent.length} / {requiredKinds.length}
+                </strong>
+                <label className="rd-check rd-end">
+                  <input type="checkbox" checked={abroad} onChange={(ev) => setAbroad(ev.target.checked)} />
+                  해외 구매
+                </label>
+              </div>
+              {requiredKinds.map((kind) => (
+                <div className="rd-cost-proof" key={kind} data-missing={absent.includes(kind)}>
+                  <div className="rd-row">
+                    <span className={absent.includes(kind) ? "rd-cost-lack" : "rd-cost-done"}>
+                      {absent.includes(kind) ? "누락" : "첨부 완료"}
+                    </span>
+                    <b>{kind}</b>
+                    {!readonly && (
+                      <FilePicker
+                        className="rd-cost-picker rd-end"
+                        title={kind + " 첨부"}
+                        buttonText={"＋ " + kind + " 첨부"}
+                        accept={accepts}
+                        multiple
+                        onFiles={(list) => addFiles(list, kind)}
+                      />
+                    )}
+                  </div>
+                  <Documents docs={existing.filter((d) => d.kind === kind)} />
+                </div>
+              ))}
+              <Documents docs={existing.filter((d) => !requiredKinds.includes(d.kind))} />
+              {!readonly && (
+                <>
+                  <div className="rd-row">
+                    <small>{abroad && "해외 구매는 원화 결제액을 입력하세요. "}사진 · PDF · XLSX · CSV</small>
+                    <FilePicker
+                      className="rd-cost-picker rd-end"
+                      title="기타 자료 첨부"
+                      buttonText="＋ 기타 자료"
+                      accept={accepts}
+                      multiple
+                      onFiles={(list) => addFiles(list, "기타")}
+                    />
+                  </div>
+                  {files.map(({ file, kind }, j) => (
+                    <div className="rd-cost-pending" key={j}>
+                      <select
+                        aria-label="자료 종류"
+                        value={kind}
+                        onChange={(ev) =>
+                          setFiles(files.map((f, i) => (i === j ? { ...f, kind: ev.target.value } : f)))
+                        }
+                      >
+                        {kinds.map((k) => (
+                          <option key={k}>{k}</option>
+                        ))}
+                      </select>
+                      <span>{file.name}</span>
+                      <button
+                        type="button"
+                        aria-label={file.name + " 제거"}
+                        onClick={() => setFiles(files.filter((_, i) => i !== j))}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </>
+              )}
               <div className="rd-pair">
                 <label>
                   청구 상태
@@ -258,9 +403,9 @@ export function EditDrawer({
               )}
             </>
           )}
-          {edit.kind !== "topics" && (
+          {edit.kind === "projects" && (
             <>
-              <b>{edit.kind === "projects" ? "계획서 및 결과보고서" : "증빙 자료"}</b>
+              <b>계획서 및 결과보고서</b>
               <Documents docs={existing} />
               {!readonly && (
                 <>
@@ -268,7 +413,9 @@ export function EditDrawer({
                     title="파일 선택"
                     accept={accepts}
                     multiple
-                    onFiles={(list) => setFiles([...files, ...list.map((file) => ({ file, kind: kinds[0] }))])}
+                    onFiles={(list) =>
+                      setFiles([...files, ...list.map((file) => ({ file, kind: kinds[0] }))])
+                    }
                   >
                     사진 · PDF · XLSX · CSV
                   </FilePicker>
@@ -296,14 +443,19 @@ export function EditDrawer({
             </>
           )}
         </fieldset>
-        {error && <p role="alert">{error}</p>}
-        <div className="rd-row">
+        <div className={expense ? "rd-row rd-cost-save" : "rd-row"}>
+          {error && <p role="alert">{error}</p>}
+          {expense && (
+            <small aria-live="polite" className={absent.length ? "rd-alert" : ""}>
+              {absent.length ? absent.join(" · ") + " 미첨부" : "증빙 첨부 완료"}
+            </small>
+          )}
           <button type="button" disabled={busy} onClick={close}>
             닫기
           </button>
           {!readonly && (
             <button className="rd-primary rd-end" disabled={busy}>
-              {busy ? "저장 중…" : "저장"}
+              {busy ? "저장 중…" : e ? "변경사항 저장" : "저장"}
             </button>
           )}
         </div>
@@ -320,153 +472,342 @@ export function Costs({
   select,
   change,
 }: Props & { open: (edit: Edit) => void; select: (id: number) => void; change: (id: number) => void }) {
-  const [month, setMonth] = useState(topicId ? "" : today().slice(0, 7)),
-    [q, setQ] = useState(""),
+  const current = today().slice(0, 7);
+  const [month, setMonth] = useState(topicId ? "" : current);
+  const [q, setQ] = useState(""),
     [only, setOnly] = useState(false),
     [status, setStatus] = useState(""),
     [tax, setTax] = useState("");
+  const [filters, setFilters] = useState(false),
+    [exportsOpen, setExportsOpen] = useState(false);
   const topics = data.topics.filter((t) => !projectId || t.projectId === projectId);
-  const selection = data.expenses.filter(
+  const names = new Map(topics.map((t) => [t.id, t.name]));
+  const selected = data.expenses.filter(
     (e) =>
       (!month || e.purchased.startsWith(month)) &&
-      topics.some((t) => t.id === e.topicId) &&
+      names.has(e.topicId) &&
       (!topicId || e.topicId === topicId),
   );
-  const rows = selection.filter(
-    (e) =>
-      (!only || missing(e, data.documents).length) &&
-      (!tax || tax === e.deduction) &&
-      (!status || status === e.status) &&
-      [e.vendor, ...itemsOf(e).map((i) => i.name)].join(" ").toLowerCase().includes(q.trim().toLowerCase()),
+  const entries = selected.map((e) => ({ e, items: itemsOf(e), lack: missing(e, data.documents) }));
+  const visible = entries.filter(
+    ({ e, items, lack }) =>
+      (!only || lack.length) &&
+      (!tax || e.deduction === tax) &&
+      (!status || e.status === status) &&
+      [e.vendor, ...items.map((i) => i.name)].join(" ").toLowerCase().includes(q.trim().toLowerCase()),
   );
+  const rows = visible.map((v) => v.e);
   const params = new URLSearchParams();
   if (topicId) params.set("topicId", String(topicId));
   if (projectId) params.set("projectId", String(projectId));
   if (month) params.set("month", month);
-  if (rows.length !== selection.length) params.set("ids", rows.map((e) => e.id).join(","));
+  if (rows.length !== selected.length) params.set("ids", rows.map((e) => e.id).join(","));
   const hasFiles = data.documents.some((f) => rows.some((e) => f.expenseId === e.id));
-  return (
+  const statuses = ["작성 중", "청구 대기", "청구 완료"];
+  const lackCount = entries.filter((x) => x.lack.length).length;
+  const narrowed = !!(q || only || status || tax);
+  function clearRows() {
+    setOnly(false);
+    setStatus("");
+    setTax("");
+    setQ("");
+  }
+  function reset() {
+    clearRows();
+    setMonth(current);
+    change(0);
+  }
+  function pick(value: string) {
+    const active = value === "증빙 누락" ? only : status === value;
+    if (value === "증빙 누락") setOnly(!active);
+    else setStatus(active ? "" : value);
+  }
+  function move(offset: number) {
+    const target = shiftMonth(month || current, offset);
+    if (target.length === 7 && !target.startsWith("0000")) setMonth(target);
+  }
+  const first = !data.expenses.length;
+  const openNew = () =>
+    open({ kind: !data.projects.length ? "projects" : !topics.length ? "topics" : "expenses" });
+  const emptyLabel = !data.projects.length
+    ? "과제 등록"
+    : !topics.length
+      ? "연구 주제 등록"
+      : first
+        ? "첫 연구비 등록"
+        : "연구비 청구";
+  const search = (
+    <input
+      aria-label="거래처, 품목 검색"
+      type="search"
+      placeholder="거래처, 품목 검색"
+      value={q}
+      onChange={(ev) => setQ(ev.target.value)}
+    />
+  );
+  const fieldFilters = (
     <>
-      <div className="rd-row rd-filter">
-        <input aria-label="구매월" type="month" value={month} onChange={(ev) => setMonth(ev.target.value)} />
-        <button onClick={() => setMonth("")}>전체 기간</button>
-        <select aria-label="과제" value={projectId} onChange={(ev) => change(+ev.target.value)}>
-          <option value={0}>전체 과제</option>
-          {data.projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        <select aria-label="주제" value={topicId} onChange={(ev) => select(+ev.target.value)}>
-          <option value={0}>주제 전체</option>
-          {topics.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
-        <div className="rd-end rd-row">
-          {hasFiles && (
-            <a className="rd-btn" href={filesBase + base + "/evidence.zip?" + params}>
-              조회 증빙 ZIP ↓
-            </a>
+      <select aria-label="청구 상태" value={status} onChange={(ev) => setStatus(ev.target.value)}>
+        <option value="">청구 상태 전체</option>
+        {statuses.map((s) => (
+          <option key={s}>{s}</option>
+        ))}
+      </select>
+      <select aria-label="공제 여부" value={tax} onChange={(ev) => setTax(ev.target.value)}>
+        <option value="">공제 여부 전체</option>
+        <option>검토 전</option>
+        <option>대상</option>
+        <option>제외</option>
+      </select>
+    </>
+  );
+  const exports = (
+    <>
+      <button disabled={!rows.length} onClick={() => exportLedger(data, rows)}>
+        지출 명세서 CSV ↓
+      </button>
+      {hasFiles && (
+        <a className="rd-btn" href={filesBase + base + "/evidence.zip?" + params}>
+          증빙 ZIP ↓
+        </a>
+      )}
+    </>
+  );
+  return (
+    <div className="rd-cost-ledger">
+      <div className="rd-cost-bar">
+        <div className="rd-row rd-cost-month">
+          <button aria-label="이전 달" onClick={() => move(-1)}>
+            ‹
+          </button>
+          <input
+            aria-label="구매월"
+            type="month"
+            min="0001-01"
+            max="9999-12"
+            value={month}
+            onChange={(ev) => setMonth(ev.target.value)}
+          />
+          <button aria-label="다음 달" onClick={() => move(1)}>
+            ›
+          </button>
+          <button
+            className="rd-cost-mobile"
+            aria-expanded={filters}
+            onClick={() => {
+              setFilters(!filters);
+              setExportsOpen(false);
+            }}
+          >
+            필터{projectId || topicId || tax || status || !month ? " •" : ""} {filters ? "⌃" : "⌄"}
+          </button>
+          {!first && (
+            <button
+              className="rd-cost-mobile"
+              aria-expanded={exportsOpen}
+              onClick={() => {
+                setExportsOpen(!exportsOpen);
+                setFilters(false);
+              }}
+            >
+              내보내기
+            </button>
           )}
         </div>
+        <div className="rd-cost-filters" data-open={filters}>
+          <button aria-pressed={!month} onClick={() => setMonth(month ? "" : current)}>
+            {month ? "전체 기간" : "이번 달"}
+          </button>
+          <select aria-label="과제" value={projectId} onChange={(ev) => change(+ev.target.value)}>
+            <option value={0}>전체 과제</option>
+            {data.projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <select aria-label="주제" value={topicId} onChange={(ev) => select(+ev.target.value)}>
+            <option value={0}>주제 전체</option>
+            {topics.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+          {!first && <div className="rd-cost-mobile">{fieldFilters}</div>}
+          <button onClick={reset}>초기화</button>
+        </div>
+        {!first && exportsOpen && <div className="rd-cost-mobile">{exports}</div>}
       </div>
-      <div className="rd-stats">
-        {["연구비 합계", "청구 대기", "청구 완료", "증빙 누락"].map((s, j) => {
-          const subset = selection.filter(
-            (e) => j === 0 || (j === 3 ? missing(e, data.documents).length : e.status === s),
-          );
-          return (
-            <div key={s}>
-              {s}
-              <strong>{j === 3 ? subset.length + "건" : money(sum(subset)) + "원"}</strong>
-            </div>
-          );
-        })}
-      </div>
-      <div className="rd-row">
-        <b>연구비 내역　{rows.length}건</b>
-        {me.role === "USER" && <small>내가 등록한 내역</small>}
-        <input
-          className="rd-end"
-          type="search"
-          placeholder="거래처, 품목 검색"
-          value={q}
-          onChange={(ev) => setQ(ev.target.value)}
-        />
-        <label className="rd-check">
-          <input type="checkbox" checked={only} onChange={(ev) => setOnly(ev.target.checked)} />
-          증빙 누락만
-        </label>
-        <select aria-label="청구 상태" value={status} onChange={(ev) => setStatus(ev.target.value)}>
-          <option value="">청구 상태 전체</option>
-          <option>작성 중</option>
-          <option>청구 대기</option>
-          <option>청구 완료</option>
-        </select>
-        <select aria-label="공제 여부" value={tax} onChange={(ev) => setTax(ev.target.value)}>
-          <option value="">공제 여부 전체</option>
-          <option>검토 전</option>
-          <option>대상</option>
-          <option>제외</option>
-        </select>
-        <button disabled={!rows.length} onClick={() => exportLedger(data, rows)}>
-          지출 명세서 CSV ↓
+      {!month && (
+        <button className="rd-link" onClick={() => setMonth(current)}>
+          전체 기간　×
         </button>
-      </div>
-      <div className="rd-scroll">
-        <table>
-          <thead>
-            <tr>
-              {["구매일", "거래처", "품목", "결제 금액 (원)", "연구 주제", "증빙", "공제 여부", "청구 상태"].map(
-                (h) => (
-                  <th key={h}>{h}</th>
-                ),
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((e) => {
-              const items = itemsOf(e),
-                lack = missing(e, data.documents);
+      )}
+      {!selected.length ? (
+        <div className="rd-cost-empty">
+          <h3>
+            {projectId || topicId
+              ? "선택한 조건에 해당하는 연구비가 없습니다"
+              : month
+                ? Number(month.slice(-2)) + "월에 등록된 연구비가 없습니다"
+                : "등록된 연구비가 없습니다"}
+          </h3>
+          <p>
+            {!topics.length
+              ? "연구비를 청구할 과제와 연구 주제를 먼저 등록해 주세요."
+              : "국내 구매는 영수증을, 해외 구매는 영수증과 인보이스를 준비해 주세요."}
+          </p>
+          <div className="rd-row">
+            {month && (
+              <button
+                onClick={() => {
+                  clearRows();
+                  setMonth("");
+                }}
+              >
+                전체 기간 보기
+              </button>
+            )}
+            <button className="rd-primary" onClick={openNew}>
+              ＋ {emptyLabel}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="rd-cost-totals">
+            <button onClick={clearRows}>
+              전체 {selected.length}건<strong>{money(sum(selected))}원</strong>
+            </button>
+            {statuses.map((s) => {
+              const part = selected.filter((e) => e.status === s);
               return (
-                <tr key={e.id} onClick={() => open({ kind: "expenses", record: e })}>
-                  <td>{e.purchased}</td>
-                  <td>{e.vendor}</td>
-                  <td>
-                    <button className="rd-link">
-                      {items[0].name}
-                      {items.length > 1 && " 외 " + (items.length - 1) + "건"}
-                    </button>
-                  </td>
-                  <td style={{ textAlign: "right" }}>
-                    <b>{money(e.amount)}</b>
-                  </td>
-                  <td>{topics.find((t) => t.id === e.topicId)?.name}</td>
-                  <td>
-                    {lack.length ? (
-                      <span className="rd-alert">{lack.join(", ")} 누락</span>
-                    ) : (
-                      data.documents.filter((f) => f.expenseId === e.id).length + "개"
-                    )}
-                  </td>
-                  <td>{e.deduction}</td>
-                  <td>
-                    <span className="rd-badge">{e.status}</span>
-                  </td>
-                </tr>
+                <button key={s} aria-pressed={status === s} onClick={() => pick(s)}>
+                  {s} {part.length}건<strong>{money(sum(part))}원</strong>
+                </button>
               );
             })}
-          </tbody>
-        </table>
-      </div>
-      <div className="rd-row rd-filter">
-        {rows.length ? "조회 합계" : "해당하는 지출이 없습니다."}
-        <b className="rd-end">{money(sum(rows))}원</b>
-      </div>
-    </>
+            <button className="rd-cost-missing" aria-pressed={only} onClick={() => pick("증빙 누락")}>
+              증빙 누락
+              <strong>
+                {lackCount}건 {only ? "해제 ×" : "보기 →"}
+              </strong>
+            </button>
+          </div>
+          <div className="rd-row rd-cost-tools">
+            <strong>연구비 내역　{rows.length}건</strong>
+            {me.role === "USER" && <small>내가 등록한 내역</small>}
+            {search}
+            <div className="rd-cost-desktop">
+              {fieldFilters}
+              {exports}
+            </div>
+          </div>
+          {narrowed && (
+            <div className="rd-row rd-cost-applied">
+              {only && <span className="rd-cost-lack">증빙 누락만</span>}
+              {status && <span>{status}</span>}
+              {tax && <span>공제 {tax}</span>}
+              <button className="rd-link" onClick={clearRows}>
+                내역 필터 해제 ×
+              </button>
+            </div>
+          )}
+          {rows.length > 0 ? (
+            <div className="rd-cost-table">
+              <table>
+                <thead>
+                  <tr>
+                    {[
+                      "구매일",
+                      "품목 · 거래처",
+                      "연구 주제",
+                      "결제 금액",
+                      "청구 상태",
+                      "공제 여부",
+                      "증빙 자료",
+                      "",
+                    ].map((h) => (
+                      <th key={h} scope="col">
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map(({ e, items, lack }) => {
+                    const attach = lack.length > 0 && canChangeExpense(me, e);
+                    const docs = data.documents.filter((f) => f.expenseId === e.id);
+                    const detail = () => open({ kind: "expenses", record: e });
+                    return (
+                      <tr key={e.id} onClick={detail}>
+                        <td className="rd-cost-date">{e.purchased}</td>
+                        <td className="rd-cost-title">
+                          <button
+                            className="rd-link"
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              detail();
+                            }}
+                          >
+                            {items[0].name}
+                            {items.length > 1 && " 외 " + (items.length - 1) + "건"}
+                          </button>
+                          <small>{e.vendor}</small>
+                        </td>
+                        <td className="rd-cost-topic">{names.get(e.topicId)}</td>
+                        <td className="rd-cost-amount">
+                          <b>{money(e.amount)}원</b>
+                        </td>
+                        <td className="rd-cost-state">
+                          <span
+                            className={
+                              e.status === "청구 완료"
+                                ? "rd-cost-done"
+                                : e.status === "청구 대기"
+                                  ? "rd-cost-wait"
+                                  : "rd-cost-draft"
+                            }
+                          >
+                            {e.status}
+                          </span>
+                        </td>
+                        <td className="rd-cost-tax">{e.deduction}</td>
+                        <td className="rd-cost-docs">
+                          {lack.length ? (
+                            <span className="rd-cost-lack">{lack.join(" · ")} 누락</span>
+                          ) : docs.length === 1 ? (
+                            docs[0].kind + " 1개"
+                          ) : (
+                            "증빙 " + docs.length + "개"
+                          )}
+                        </td>
+                        <td className="rd-cost-action">
+                          <button
+                            className={attach ? "rd-cost-add" : "rd-link"}
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              open({ kind: "expenses", record: e, evidence: attach });
+                            }}
+                          >
+                            {attach ? "증빙 추가" : "상세 보기"}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p>검색 조건에 맞는 지출이 없습니다.</p>
+          )}
+          <div className="rd-row rd-filter">
+            조회 결과 {rows.length}건<b className="rd-end">조회 합계　{money(sum(rows))}원</b>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

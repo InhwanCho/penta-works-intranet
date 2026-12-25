@@ -1,0 +1,410 @@
+#rd-top .rd-cost-ledger,
+#rd-top .rd-cost-form {
+  --rd-cost-orange: #a5470c;
+  --rd-cost-green: #13674d;
+  --rd-cost-blue: #175aab;
+  --rd-cost-muted: var(--internal-muted);
+  & :is(.rd-cost-lack, .rd-cost-done, .rd-cost-draft, .rd-cost-wait) {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 4px;
+    padding: 3px 8px;
+    color: var(--rd-cost-muted);
+    background: color-mix(in srgb, currentColor 10%, var(--panel));
+  }
+  & .rd-cost-lack {
+    color: var(--rd-cost-orange);
+  }
+  & .rd-cost-done {
+    color: var(--rd-cost-green);
+  }
+  & .rd-cost-wait {
+    color: var(--rd-cost-blue);
+  }
+  & button:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+}
+html[data-theme="dark"] #rd-top :is(.rd-cost-ledger, .rd-cost-form) {
+  --rd-cost-orange: #ffb785;
+  --rd-cost-green: #86e3c3;
+  --rd-cost-blue: #a6ceff;
+}
+#rd-top .rd-cost-ledger {
+  & .rd-cost-mobile {
+    display: none;
+  }
+  & :is(.rd-cost-bar, .rd-cost-desktop, .rd-cost-filters) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  & .rd-cost-bar {
+    background: var(--bg);
+    padding: 12px;
+    border: var(--rd-rule);
+    margin-bottom: 16px;
+  }
+  & .rd-cost-month {
+    gap: 6px;
+  }
+  & .rd-cost-month button[aria-label] {
+    font-size: 21px;
+    line-height: 1;
+    padding: 4px;
+    width: 34px;
+  }
+  & .rd-cost-month input {
+    width: 145px;
+    min-height: 34px;
+    padding: 4px 6px;
+  }
+  & .rd-cost-filters {
+    flex: 1 1 500px;
+  }
+  & .rd-cost-filters select {
+    flex: 1 1 130px;
+  }
+  & .rd-cost-totals {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    border: var(--rd-rule);
+    border-radius: 6px;
+    overflow: hidden;
+    margin: 12px 0 20px;
+  }
+  & .rd-cost-totals button {
+    display: grid;
+    justify-content: start;
+    text-align: left;
+    padding: 14px 16px;
+    font-size: 13px;
+    color: var(--rd-cost-muted);
+    border: 0;
+    border-radius: 0;
+    gap: 3px;
+    border-left: var(--rd-rule);
+  }
+  & .rd-cost-totals button:first-child {
+    border-left: 0;
+  }
+  & .rd-cost-totals strong {
+    font-size: clamp(16px, 1.5vw, 21px);
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  & .rd-cost-totals .rd-cost-missing {
+    background: color-mix(in srgb, var(--rd-cost-orange) 6%, var(--panel));
+  }
+  & .rd-cost-missing strong {
+    color: var(--rd-cost-orange);
+  }
+  & .rd-cost-totals button:hover {
+    background: var(--rd-hover);
+  }
+  & .rd-cost-totals button:is(:active, [aria-pressed="true"]) {
+    background: var(--rd-press);
+    box-shadow: inset 0 -3px var(--rd-ring);
+  }
+  & .rd-cost-totals button:focus-visible {
+    outline-offset: -3px;
+  }
+  & .rd-cost-tools input {
+    margin-left: auto;
+    flex: 1 1 165px;
+    max-width: 255px;
+  }
+  & .rd-cost-applied {
+    font-size: 13px;
+    margin: 6px 0;
+  }
+  & .rd-cost-empty {
+    text-align: center;
+    padding: 30px 12px;
+    background: var(--panel);
+    word-break: keep-all;
+  }
+  & .rd-cost-empty h3 {
+    margin: 0;
+    font-size: 18px;
+  }
+  & .rd-cost-empty p {
+    margin: 8px 0 18px;
+    color: var(--rd-cost-muted);
+  }
+  & .rd-cost-empty .rd-row {
+    justify-content: center;
+  }
+  & .rd-cost-table {
+    overflow: auto;
+    margin-top: 12px;
+  }
+  & .rd-cost-table :is(td, th) {
+    padding: 13px 9px;
+    vertical-align: middle;
+  }
+  & .rd-cost-table th:nth-child(4),
+  & .rd-cost-amount {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  & :is(.rd-cost-date, .rd-cost-action, .rd-cost-amount, .rd-cost-state, .rd-cost-tax) {
+    white-space: nowrap;
+  }
+  & :is(.rd-cost-topic, .rd-cost-title, .rd-cost-docs) {
+    word-break: keep-all;
+  }
+  & .rd-cost-title small {
+    display: block;
+    margin-top: 3px;
+  }
+  & .rd-cost-table button.rd-link {
+    min-height: 0;
+  }
+  & .rd-cost-add {
+    color: var(--rd-cost-blue);
+    background: var(--rd-hover);
+    border-color: color-mix(in srgb, var(--rd-cost-blue) 32%, var(--line));
+  }
+  & .rd-cost-add:hover {
+    background: var(--rd-press);
+  }
+  & .rd-cost-table tr:hover {
+    background: var(--internal-tint);
+  }
+  @media (max-width: 800px) {
+    & .rd-cost-desktop,
+    & .rd-cost-filters[data-open="false"],
+    & .rd-cost-table thead {
+      display: none;
+    }
+    & .rd-cost-mobile {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    & .rd-cost-month {
+      width: 100%;
+      gap: 5px;
+    }
+    & .rd-cost-month input {
+      width: 126px;
+      font-size: 13px;
+      padding: 3px;
+    }
+    & .rd-cost-month button[aria-label] {
+      width: 29px;
+    }
+    & .rd-cost-month button.rd-cost-mobile {
+      padding-inline: 7px;
+    }
+    & .rd-cost-month input + button + button {
+      margin-left: auto;
+    }
+    & .rd-cost-bar {
+      border: 0;
+      background: none;
+      padding: 0;
+      margin-bottom: 10px;
+    }
+    & .rd-cost-filters {
+      padding: 10px;
+      background: var(--bg);
+    }
+    & .rd-cost-filters select {
+      flex-basis: 100%;
+      width: 100%;
+    }
+    & .rd-cost-filters .rd-cost-mobile {
+      width: 100%;
+    }
+    & .rd-cost-filters .rd-cost-mobile select {
+      flex-basis: 115px;
+    }
+    & .rd-cost-totals {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      margin: 10px 0 14px;
+    }
+    & .rd-cost-totals button {
+      padding: 9px 11px;
+      border-bottom: var(--rd-rule);
+    }
+    & .rd-cost-totals .rd-cost-missing {
+      grid-row: 1;
+      grid-column: 2;
+    }
+    & .rd-cost-totals button:nth-child(2) {
+      grid-column: 1/-1;
+      grid-row: 3;
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      align-items: center;
+      border: 0;
+    }
+    & .rd-cost-totals button:nth-child(3) {
+      border-left: 0;
+    }
+    & .rd-cost-totals button:nth-child(2) strong {
+      font-size: 14px;
+    }
+    & .rd-cost-table,
+    & .rd-cost-table table,
+    & .rd-cost-table tbody {
+      display: block;
+      min-width: 0;
+      width: 100%;
+    }
+    & .rd-cost-table tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      align-items: center;
+      grid-template-areas: "title state amount" "date tax proof" "topic topic action";
+      border-top: var(--rd-rule);
+      gap: 7px;
+      padding: 13px 2px;
+    }
+    & .rd-cost-table td {
+      border: 0;
+      padding: 0;
+      min-width: 0;
+    }
+    & .rd-cost-title {
+      grid-area: title;
+    }
+    & .rd-cost-title button {
+      font-size: 14px;
+    }
+    & .rd-cost-title small {
+      font-size: 12px;
+    }
+    & .rd-cost-date {
+      grid-area: date;
+    }
+    & .rd-cost-state {
+      grid-area: state;
+    }
+    & .rd-cost-tax {
+      grid-area: tax;
+    }
+    & .rd-cost-topic {
+      grid-area: topic;
+    }
+    & .rd-cost-action {
+      grid-area: action;
+      justify-self: end;
+    }
+    & .rd-cost-docs {
+      grid-area: proof;
+      text-align: right;
+      max-width: 120px;
+    }
+    & .rd-cost-amount {
+      grid-area: amount;
+      font-size: 15px;
+    }
+    & :is(.rd-cost-tax, .rd-cost-date, .rd-cost-topic, .rd-cost-docs) {
+      font-size: 12px;
+      color: var(--rd-cost-muted);
+    }
+    & .rd-cost-tools input {
+      max-width: none;
+    }
+  }
+}
+#rd-top .rd-cost-form {
+  & fieldset {
+    min-width: 0;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    gap: 12px;
+  }
+  & .rd-cost-section {
+    padding-top: 14px;
+    margin-top: 5px;
+    border-top: var(--rd-rule);
+  }
+  & .rd-items {
+    grid-template-columns: minmax(0, 1fr) 78px minmax(118px, 30%) auto;
+  }
+  & .rd-cost-won {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  & .rd-cost-proof {
+    background: var(--bg);
+    padding: 10px 12px;
+    border-radius: 4px;
+  }
+  & .rd-cost-proof[data-missing="true"] {
+    background: color-mix(in srgb, var(--rd-cost-orange) 7%, var(--panel));
+  }
+  & .rd-cost-proof .rd-doc {
+    border: 0;
+    font-size: 13px;
+    padding: 4px 0 0;
+  }
+  & .rd-cost-picker :is(.file-name, small:not([role="alert"])),
+  & .rd-cost-picker > span {
+    display: none;
+  }
+  & .rd-cost-picker label.file-action {
+    color: var(--rd-cost-blue);
+    border-color: var(--line);
+    background: var(--panel);
+  }
+  & .rd-cost-pending {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 9px;
+  }
+  & .rd-cost-save {
+    position: sticky;
+    bottom: 0;
+    background: var(--panel);
+    z-index: 2;
+    padding: 12px 0;
+    border-top: var(--rd-rule);
+    margin-top: 14px;
+    box-shadow: 0 16px var(--panel);
+  }
+  & .rd-cost-save small {
+    margin-right: auto;
+  }
+  & .rd-cost-save .rd-end {
+    margin-left: 0;
+  }
+  & .rd-cost-save [role="alert"] {
+    width: 100%;
+    margin: 0;
+    color: var(--rd-cost-orange);
+  }
+  & :is(input, textarea, select, button) {
+    scroll-margin-bottom: 95px;
+  }
+  @media (max-width: 600px) {
+    & .rd-items {
+      grid-template-columns: 70px minmax(0, 1fr) auto;
+    }
+    & .rd-items label:first-child {
+      grid-column: 1/-1;
+    }
+    & .rd-pair {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & .rd-cost-save {
+      gap: 6px;
+    }
+    & .rd-cost-save small {
+      flex: 1 1 90px;
+    }
+    & .rd-cost-save button {
+      padding-inline: 8px;
+    }
+  }
+}

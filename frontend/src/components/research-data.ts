@@ -125,3 +125,9 @@ export function exportLedger(data: Workspace, rows: Expense[]) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
+
+export function shiftMonth(month: string, offset: number) {
+  const date = new Date(month + "-01T00:00:00Z");
+  date.setUTCMonth(date.getUTCMonth() + offset);
+  return date.toISOString().slice(0, 7);
+}
