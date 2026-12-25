@@ -82,24 +82,47 @@ const labels = {
 };
 type Field = (typeof fields)[number];
 
+function ResultTable({ rows }: { rows: string[][] }) {
+  const [header, ...records] = rows;
+  const col = header.findIndex((_, i) => records.length > 0 &&
+    records.every(row => row[i] === "가능" || row[i] === "불가"));
+  if (col < 0) return (
+    <div className="rd-scroll">
+      <table><tbody>{rows.map((row, j) => (
+        <tr key={j}>{row.map((cell, k) => <td key={k}>{cell}</td>)}</tr>
+      ))}</tbody></table>
+    </div>
+  );
+  const yes = records.filter(row => row[col] === "가능").length;
+  const unit = header.includes("관리번호") ? "대" : "건";
+  const prefix = header[col].endsWith("진입") ? "진입 " : "";
+  return (
+    <div className="rd-results">
+      <div className="rd-row">
+        <strong>전체 {records.length}{unit}</strong>
+        <strong className="rd-yes">{prefix}가능 {yes}{unit}</strong>
+        <strong className="rd-no">{prefix}불가 {records.length - yes}{unit}</strong>
+      </div>
+      <table>
+        <thead><tr>{header.map((cell, i) => <th scope="col" key={i}>{cell}</th>)}</tr></thead>
+        <tbody>{records.map((row, j) => (
+          <tr key={j}>{row.map((cell, k) => (
+            <td key={k}>{k === col
+              ? <span className={cell === "가능" ? "rd-yes" : "rd-no"}>{cell}</span>
+              : cell}</td>
+          ))}</tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+}
+
 function TextBlocks({ value }: { value: string }) {
   return (
     <>
       {blocks(value).map((b, i) =>
         b.kind === "table" ? (
-          <div className="rd-scroll" key={i}>
-            <table>
-              <tbody>
-                {b.rows.map((r, j) => (
-                  <tr key={j}>
-                    {r.map((v, k) => (
-                      <td key={k}>{v}</td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ResultTable key={i} rows={b.rows} />
         ) : b.kind === "graph" ? (
           <div key={i} className="rd-graph">
             {b.rows.map(([label, v], j) => (
@@ -813,6 +836,10 @@ function monthWeeks(month: string) {
   return weeks;
 }
 const short = (s: string) => s.slice(5).replace("-", ".");
+function participants(n: Note) {
+  return n.researchers.split(/[,，、·;\n]/).map(name => name.trim()).filter(Boolean);
+}
+
 function Overview({
   month,
   setMonth,
@@ -832,16 +859,18 @@ function Overview({
     [owner, setOwner] = useState("");
   const now = today();
   const weeks = monthWeeks(month);
-  const rows = topics
-    .map((t) => ({ t, list: notes.filter((n) => n.topicId === t.id) }))
-    .filter(
-      ({ t, list }) =>
-        (!owner || t.owner === owner || list.some((n) => n.author === owner)) &&
-        [t.name, t.goal, ...list.map((n) => [n.title, n.activity, n.result].join(" "))]
-          .join(" ")
-          .toLowerCase()
-          .includes(q.toLowerCase().trim()),
-    )
+  const topicRows = topics.map(t => {
+    const list = notes.filter(n => n.topicId === t.id && !n.sample);
+    const people = [...new Set(list.flatMap(participants))];
+    const names = [...new Set([...people, t.owner, ...list.map(n => n.author)])].filter(Boolean);
+    const label = people.length > 1 ? people[0] + " 외 " + (people.length - 1) + "명" : people[0] || t.owner;
+    return { t, list, names, label };
+  });
+  const rows = topicRows.filter(({ t, list, names }) =>
+    (!owner || names.includes(owner)) &&
+    [t.name, t.goal, ...names, ...list.flatMap(n => [n.title, n.activity, n.result])]
+      .join(" ").toLowerCase().includes(q.toLowerCase().trim())
+  )
     .sort((a, b) => (b.list[0]?.researchDate || "").localeCompare(a.list[0]?.researchDate || ""));
   return (
     <>
@@ -849,7 +878,7 @@ function Overview({
         <b>주제별 연구 기록　{rows.length}</b>
         <select value={owner} aria-label="연구자" onChange={(ev) => setOwner(ev.target.value)}>
           <option value="">연구자 전체</option>
-          {[...new Set([...topics.map((t) => t.owner), ...notes.map((n) => n.author)])]
+          {[...new Set(topicRows.flatMap(row => row.names))]
             .filter(Boolean)
             .map((s) => (
               <option key={s}>{s}</option>
@@ -857,7 +886,7 @@ function Overview({
         </select>
         <input
           type="search"
-          placeholder="연구 주제, 기록 검색"
+          placeholder="주제, 기록, 연구자 검색" aria-label="주제, 기록, 연구자 검색"
           value={q}
           onChange={(ev) => setQ(ev.target.value)}
         />
@@ -874,7 +903,23 @@ function Overview({
           <button onClick={() => setMonth(now.slice(0, 7))}>이번 달</button>
         </div>
       </div>
-      <div className="rd-scroll">
+      <div className="rd-mobile-list">
+        {rows.map(({ t, list }) => (
+          <div key={t.id}>
+            <div className="rd-row">
+              <button className="rd-link" onClick={() => show(t.id)}>{t.name}</button>
+              <small className="rd-end">누적 {list.length}건</small>
+            </div>
+            {list.map((n, j) => n.researchDate.startsWith(month) && (
+              <Link key={n.id} href={url(n.id)} className={"rd-mark rd-c" + (t.id % 4)}>
+                <small>{short(n.researchDate)}　{list.length - j}차</small>
+                {n.title}
+              </Link>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="rd-scroll rd-calendar">
         <table className="rd-grid">
           <thead>
             <tr>
@@ -888,14 +933,14 @@ function Overview({
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ t, list }) => (
+            {rows.map(({ t, list, label }) => (
               <tr key={t.id}>
                 <td>
                   <button className="rd-link" onClick={() => show(t.id)}>
                     {t.name}
                   </button>
                   <small>
-                    {t.owner} · 누적 {list.length}건
+                    {label} · 누적 {list.length}건
                   </small>
                 </td>
                 {weeks.map((w) => (
@@ -1205,30 +1250,50 @@ export default function ResearchNotes({ me }: { me: Me }) {
           </div>
           {tab === "projects" ? (
             <>
-              {data.projects.map((p) => (
-                <div className="rd-project" key={p.id}>
-                  <div className="rd-row">
-                    <b>{p.name}</b>
-                    <span className="rd-badge">{p.status}</span>
-                    <button className="rd-end" onClick={() => setEdit({ kind: "projects", record: p })}>
-                      상세 및 수정
-                    </button>
-                    <button
-                      onClick={() => {
-                        project(p.id);
-                        go();
-                      }}
-                    >
-                      연구노트 보기 →
-                    </button>
-                  </div>
-                  <p>{p.goal}</p>
-                  <small>
-                    {p.starts || "시작일 미정"} ~ {p.ends || "종료일 미정"}　{p.members}
-                  </small>
-                  <Documents docs={data.documents.filter((f) => f.projectId === p.id)} />
-                </div>
-              ))}
+              <div className="rd-projects">
+                {data.projects.map(p => {
+                  const subjects = data.topics.filter(t => t.projectId === p.id);
+                  const records = all.filter(n => !n.sample && subjects.some(t => t.id === n.topicId));
+                  const latest = records[0];
+                  return (
+                    <article className="rd-project-card" key={p.id}>
+                      <div className="rd-project-info">
+                        <div className="rd-row">
+                          <span className="rd-badge">{p.status}</span>
+                          <small>{p.starts || "시작일 미정"} ~ {p.ends || "종료일 미정"}</small>
+                          <button className="rd-end" onClick={() => setEdit({ kind: "projects", record: p })}>
+                            상세 및 수정
+                          </button>
+                        </div>
+                        <h2>{p.name}</h2>
+                        <p>{p.goal}</p>
+                        <div className="rd-members"><small>참여 연구자</small>{p.members || "미등록"}</div>
+                        <Documents docs={data.documents.filter(f => f.projectId === p.id)} />
+                      </div>
+                      <div className="rd-project-notes">
+                        <div className="rd-row">
+                          <strong>연구 주제 {subjects.length}개</strong>
+                          <strong>연구노트 {records.length}건</strong>
+                          <button className="rd-end rd-link" onClick={() => { project(p.id); go(); }}>
+                            연구노트 보기 →
+                          </button>
+                        </div>
+                        {subjects.map(t => {
+                          const count = records.filter(n => n.topicId === t.id).length;
+                          return (
+                            <button key={t.id} className="rd-subject" onClick={() => show(t.id)}>
+                              {t.name}<small>{count ? count + "건" : "기록 없음"}</small>
+                            </button>
+                          );
+                        })}
+                        {latest && <Link className="rd-latest" href={url(latest.id)}>
+                          <small>최근 기록　{latest.researchDate}</small>{latest.title}
+                        </Link>}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
               {!data.projects.length && <p>연구 과제를 먼저 등록해 주세요.</p>}
             </>
           ) : tab === "costs" ? (
@@ -1247,7 +1312,7 @@ export default function ResearchNotes({ me }: { me: Me }) {
                 과제 {projectFilter}
                 {!data.projects.length && "과제를 등록한 후 주제를 추가하세요."}
               </div>
-              <Overview month={month} setMonth={setMonth} topics={topics} notes={all} show={show} write={write} />
+              <Overview key={pid} month={month} setMonth={setMonth} topics={topics} notes={all} show={show} write={write} />
               {!!samples.length && (
                 <details>
                   <summary>기존 미분류 및 예시 노트</summary>

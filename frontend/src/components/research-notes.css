@@ -368,8 +368,7 @@ html[data-theme] .office-frame[data-internal] .rd {
     color: inherit;
     font-size: 12px;
   }
-  & .rd-line,
-  & .rd-project {
+  & .rd-line {
     border-top: var(--rd-rule);
     padding: 13px 8px;
   }
@@ -680,4 +679,102 @@ html[data-theme="dark"] #rd-top.rd {
   --rd-press: #345274;
   --rd-down: #e5f1ff;
   --rd-ring: #89bfff;
+}
+
+#rd-top.rd {
+  & .rd-mobile-list { display: none; }
+  & .rd-results {
+    overflow-x: auto;
+    margin: 12px 0;
+    white-space: normal;
+  }
+  & .rd-results .rd-row { gap: 8px 18px; margin-bottom: 10px; }
+  & .rd-results table { min-width: 0; }
+  & .rd-results :is(th, td) { white-space: normal; padding: 9px 12px; }
+  & .rd-results th { background: var(--internal-tint); color: var(--ink); }
+  & .rd-yes { color: #116149; }
+  & .rd-no { color: #993b26; }
+  & .rd-results td span {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 4px;
+    font-weight: 600;
+    background: color-mix(in srgb, currentColor 10%, var(--panel));
+  }
+  & .rd-projects {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(420px, 45%)), 1fr));
+    gap: 18px;
+    container-type: inline-size;
+  }
+  & .rd-project-card {
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: var(--panel);
+    border: var(--rd-rule);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  & .rd-project-info, & .rd-project-notes { padding: 20px 24px; min-width: 0; }
+  & .rd-project-info .rd-badge { display: inline-flex; }
+  & .rd-project-info h2 { margin: 18px 0 10px; line-height: 1.4; word-break: keep-all; }
+  & .rd-project-info p { margin: 0 0 18px; white-space: pre-wrap; word-break: keep-all; }
+  & .rd-members { font-size: 14px; }
+  & .rd-members small { margin-right: 14px; }
+  & .rd-project-notes { border-top: var(--rd-rule); font-size: 14px; }
+  & .rd-project-notes > .rd-row { margin-bottom: 8px; }
+  & button.rd-subject {
+    width: 100%;
+    justify-content: space-between;
+    text-align: left;
+    padding: 10px 4px;
+    font-size: 14px;
+    border: 0;
+    border-top: var(--rd-rule);
+    border-radius: 0;
+  }
+  & .rd-subject small { white-space: nowrap; }
+  & .rd-subject:hover { background: var(--rd-hover); color: var(--rd-action); }
+  & .rd-subject:active { background: var(--rd-press); }
+  & .rd-latest {
+    display: block;
+    margin-top: 10px;
+    padding: 12px 14px;
+    background: var(--rd-hover);
+    color: var(--rd-action);
+    font-weight: 600;
+    text-decoration: none;
+    border-radius: 5px;
+  }
+  & .rd-latest small { display: block; margin-bottom: 4px; font-weight: 400; }
+  & .rd-latest:hover { text-decoration: underline; text-underline-offset: 3px; }
+  & .rd-latest:active { background: var(--rd-press); }
+  @container (min-width: 860px) {
+    & .rd-project-card:only-child { display: grid; grid-template-columns: 1fr 1fr; }
+    & .rd-project-card:only-child .rd-project-notes { border-top: 0; border-left: var(--rd-rule); }
+  }
+  @media (max-width: 800px) {
+    & .rd-calendar { display: none; }
+    & .rd-mobile-list { display: block; }
+    & .rd-mobile-list > div { padding: 9px 4px; border-top: var(--rd-rule); }
+    & .rd-mobile-list .rd-link { text-align: left; font-size: 15px; }
+    & .rd-mobile-list .rd-mark { padding: 10px; font-size: 14px; margin-top: 7px; }
+    & .rd-mobile-list .rd-mark small { display: block; margin-bottom: 3px; }
+    & .rd-filter:has(> select[aria-label="과제 선택"]) { padding: 0; background: transparent; border: 0; }
+    & select[aria-label="과제 선택"] { flex: 1; }
+    & .rd-period input[type="search"] { width: 100%; }
+    & .rd-period [role="group"] { width: 100%; justify-content: space-between; gap: 4px; }
+    & .rd-project-info, & .rd-project-notes { padding: 16px; }
+    & .rd-project-info .rd-row small { order: 1; width: 100%; }
+    & .rd-project-info h2 { margin-top: 10px; }
+    & .rd-results :is(th, td) { padding: 8px 5px; }
+    & .rd-results .rd-row { gap: 8px; font-size: 13px; }
+  }
+}
+html[data-theme="dark"] #rd-top .rd-results {
+  & .rd-yes { color: #86e3c3; }
+  & .rd-no { color: #ffb39e; }
 }
