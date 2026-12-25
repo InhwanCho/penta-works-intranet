@@ -964,20 +964,32 @@ function Overview({
       </div>
       <section className="rd-plans" aria-label="주제별 다음 실험">
         <h3>주제별 다음 실험</h3>
-        {rows.map(({ t, list }) => (
-          <div className="rd-plan-row" key={t.id}>
-            <div>
-              <button className="rd-link" onClick={() => show(t.id)}>
-                {t.name}
-              </button>
-              <small>{list.length ? "마지막 기록　" + list[0].researchDate : "첫 실험"}</small>
-            </div>
-            {list[0]?.nextStep?.trim() ? <p>{list[0].nextStep}</p> : <small>계획 미등록</small>}
-            <button aria-label={t.name + " 기록 추가"} onClick={() => write(t.id)}>
-              <Plus size={15} /> 기록 추가
-            </button>
-          </div>
-        ))}
+        <div className="rd-plan-cards">
+          {rows.map(({ t, list }) => {
+            const latest = list[0];
+            const plan = latest?.nextStep?.trim();
+            return (
+              <div className={"rd-plan-row rd-c" + (t.id % 4)} key={t.id}>
+                <button className="rd-link" onClick={() => show(t.id)}>
+                  {t.name}
+                </button>
+                {plan ? (
+                  <div className="rd-plan-text"><TextBlocks value={plan} /></div>
+                ) : (
+                  <small>{latest ? "등록된 다음 실험 계획이 없습니다." : "아직 실험 기록이 없습니다."}</small>
+                )}
+                <div className="rd-plan-actions">
+                  {latest ? (
+                    <Link href={url(latest.id)}>최근 기록　{latest.researchDate} →</Link>
+                  ) : <small>첫 실험</small>}
+                  <button aria-label={t.name + " 기록 추가"} onClick={() => write(t.id)}>
+                    <Plus size={15} /> {latest ? "기록 추가" : "첫 기록 작성"}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
         {!rows.length && <p>표시할 주제가 없습니다.</p>}
       </section>
     </>
