@@ -635,11 +635,11 @@ html[data-theme] .office-frame[data-internal] .rd .rd-post .rn-view .rn-row butt
   }
   @media (hover: hover) and (pointer: fine) {
     & .rd-tabs button[aria-pressed="false"]:hover,
-    & :is(.rd-period, .rd-line) button:not(.rd-link, :disabled):hover {
+    & :is(.rd-period, .rd-line, .rd-plan-row) button:not(.rd-link, :disabled):hover {
       background: var(--rd-hover);
       color: var(--rd-action);
     }
-    & :is(.rd-period, .rd-line) button:not(.rd-link, :disabled):hover { border-color: #91afd5; }
+    & :is(.rd-period, .rd-line, .rd-plan-row) button:not(.rd-link, :disabled):hover { border-color: #91afd5; }
     & button.rd-link:hover {
       text-decoration: underline;
       text-underline-offset: 4px;
@@ -655,7 +655,7 @@ html[data-theme] .office-frame[data-internal] .rd .rd-post .rn-view .rn-row butt
     }
   }
   & .rd-tabs button[aria-pressed="false"]:active,
-  & :is(.rd-period, .rd-line) button:not(.rd-link, :disabled):active {
+  & :is(.rd-period, .rd-line, .rd-plan-row) button:not(.rd-link, :disabled):active {
     background: var(--rd-press);
     color: var(--rd-down);
   }
@@ -777,4 +777,45 @@ html[data-theme="dark"] #rd-top.rd {
 html[data-theme="dark"] #rd-top .rd-results {
   & .rd-yes { color: #86e3c3; }
   & .rd-no { color: #ffb39e; }
+}
+
+#rd-top .rd-plans {
+  container-type: inline-size;
+  margin-top: 28px;
+
+  & h3 { margin: 0 0 12px; font-size: 16px; }
+  & .rd-plan-row {
+    display: grid;
+    grid-template-columns: clamp(210px, 24%, 300px) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px 24px;
+    padding: 16px 12px;
+    border-top: var(--rd-rule);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  & .rd-plan-row:last-child { border-bottom: var(--rd-rule); }
+  & .rd-plan-row .rd-link {
+    display: block;
+    min-height: 0;
+    font-size: 14px;
+    margin-bottom: 4px;
+    text-align: left;
+  }
+  & .rd-plan-row p {
+    margin: 0;
+    white-space: pre-wrap;
+    font-size: 14px;
+    line-height: 1.65;
+  }
+  & .rd-plan-row > button { white-space: nowrap; }
+  @container (max-width: 720px) {
+    & .rd-plan-row {
+      grid-template-columns: minmax(0, 1fr) auto;
+      padding: 16px 4px;
+      gap: 10px;
+    }
+    & .rd-plan-row > button { grid-area: 1 / 2; padding-inline: 8px; }
+    & .rd-plan-row > :is(p, small) { grid-column: 1 / -1; }
+  }
 }

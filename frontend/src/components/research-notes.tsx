@@ -829,7 +829,7 @@ function monthWeeks(month: string) {
     weeks.push({
       start: date(start),
       end: date(end),
-      label: start === end ? start + "일" : start + "–" + end + "일",
+      range: start === end ? start + "일" : start + "–" + end + "일",
     });
     start = end + 1;
   }
@@ -924,9 +924,9 @@ function Overview({
           <thead>
             <tr>
               <th>연구 주제</th>
-              {weeks.map((w) => (
-                <th key={w.start}>
-                  {w.label}
+              {weeks.map((w, index) => (
+                <th key={w.start} scope="col" title={w.range}>
+                  {index + 1}주차
                   {w.start <= now && w.end >= now ? " · 이번 주" : ""}
                 </th>
               ))}
@@ -962,20 +962,24 @@ function Overview({
           </tbody>
         </table>
       </div>
-      <h3>주제별 다음 실험</h3>
-      {rows.map(({ t, list }) => (
-        <div className="rd-row rd-line" key={t.id}>
-          <button className="rd-link" onClick={() => show(t.id)}>
-            {t.name}
-          </button>
-          <small>{list.length ? "마지막 기록　" + list[0].researchDate : "첫 실험"}</small>
-          <span>{list[0]?.nextStep || "계획 미등록"}</span>
-          <button className="rd-end" onClick={() => write(t.id)}>
-            ＋ 기록 추가
-          </button>
-        </div>
-      ))}
-      {!rows.length && <p>표시할 주제가 없습니다.</p>}
+      <section className="rd-plans" aria-label="주제별 다음 실험">
+        <h3>주제별 다음 실험</h3>
+        {rows.map(({ t, list }) => (
+          <div className="rd-plan-row" key={t.id}>
+            <div>
+              <button className="rd-link" onClick={() => show(t.id)}>
+                {t.name}
+              </button>
+              <small>{list.length ? "마지막 기록　" + list[0].researchDate : "첫 실험"}</small>
+            </div>
+            {list[0]?.nextStep?.trim() ? <p>{list[0].nextStep}</p> : <small>계획 미등록</small>}
+            <button aria-label={t.name + " 기록 추가"} onClick={() => write(t.id)}>
+              <Plus size={15} /> 기록 추가
+            </button>
+          </div>
+        ))}
+        {!rows.length && <p>표시할 주제가 없습니다.</p>}
+      </section>
     </>
   );
 }
