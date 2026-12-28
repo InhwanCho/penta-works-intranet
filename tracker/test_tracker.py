@@ -93,3 +93,42 @@ class Tracker(unittest.TestCase):
                 z.writestr(name, b"A" * 2000000)
             with self.assertRaises(ValueError):
                 analyse(buf.getvalue())
+
+    def test_office_documents(self):
+        from openpyxl import Workbook
+
+        for name in ("word/document.xml", "Contents/section0.xml"):
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as z:
+                z.writestr(name, '<p xmlns="urn:test"><t>Philips Achieva 1.5T</t></p>')
+            self.assertIn("Achieva", analyse(buf.getvalue())[0][1])
+        wb = Workbook()
+        wb.active.append(["매각", "PET-CT", "Discovery 600"])
+        buf = io.BytesIO()
+        wb.save(buf)
+        self.assertIn("1행", analyse(buf.getvalue())[0][0])
+
+    def test_price_revision_and_missing_price(self):
+        db = {}
+        apply(db, dict(A, pbctStatNm=None))
+        apply(db, dict(A, pbctStatNm=None, lowstBidPrc="29000000"))
+        self.assertEqual(db[KEY]["amount"], 29000000)
+        self.assertEqual(db[KEY]["events"][0]["floorHistory"], [30000000])
+        apply(db, dict(A, onbidBidAmt="0"))
+        self.assertIsNone(db[KEY]["amount"])
+        apply(db, A)
+        self.assertEqual(db[KEY]["amount"], 31200000)
+
+    def test_cancel_and_bundle(self):
+        db = {}
+        apply(db, dict(A, pbctStatNm=None))
+        apply(db, dict(A, pbctStatNm="취소"))
+        apply(db, dict(A, pbctStatNm="취소"))
+        self.assertEqual(len(db[KEY]["events"]), 2)
+        self.assertIsNone(db[KEY]["result_label"])
+        db = {}
+        apply(db, dict(A, pbctStatNm=None))
+        db[KEY]["bundled"] = 1
+        apply(db, A)
+        self.assertNotEqual(db[KEY]["amount"], 31200000)
+        self.assertNotEqual(db[KEY]["price_label"], "낙찰가")

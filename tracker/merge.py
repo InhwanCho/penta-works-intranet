@@ -78,6 +78,26 @@ def valid(no, a):
 
 def merge(db, files, data):
     report = data["report"]
+    # Keep separate evidence for individual assets even in a shared sale.
+    report["장비후보"] = []
+    for notice, evidence in report.get("문서근거", {}).items():
+        for filename, url, digest, lines in evidence:
+            for page, line in lines:
+                for modality, maker, pattern in MODEL:
+                    for model in re.finditer(pattern, line, re.I):
+                        report["장비후보"].append(
+                            dict(
+                                공고=notice,
+                                파일=filename,
+                                위치=page,
+                                종류=modality,
+                                제조사=maker,
+                                모델=model[0],
+                                행=line,
+                                해시=digest,
+                                원문=url,
+                            )
+                        )
     notices = {e["no"]: k for k, x in db.items() for e in x["events"] if e.get("no")}
     changes = []
     duplicates = 0
@@ -268,6 +288,21 @@ def merge(db, files, data):
                     )
                 )
                 edits.append(no + " 취소")
+            if (
+                existing
+                and existing.get("deadline")
+                and existing["deadline"] != a["pbctDdlnDt"]
+            ):
+                report["검토"].append(
+                    [
+                        key,
+                        no,
+                        "마감일 변경",
+                        existing["deadline"],
+                        a["pbctDdlnDt"],
+                        a["url"],
+                    ]
+                )
             if not status or status == "취소":
                 continue
             date = a["pbctExctDt"][:10]

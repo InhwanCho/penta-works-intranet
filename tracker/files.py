@@ -26,7 +26,7 @@ MAKER = re.compile(
     re.IGNORECASE,
 )
 INFO = re.compile(
-    r"취득|제조|자산|설치|철거|반출|수량|구성품|상태|일괄|호실|채널|slice|\d[.]\dT|최저입찰|감정평가|낙찰가",
+    r"취득|제조|자산|설치|철거|반출|수량|구성품|상태|일괄|호실|채널|slice|보관|시리얼|serial|내용연수|반출비|\d[.]\dT|최저입찰|감정평가|낙찰가",
     re.IGNORECASE,
 )
 MB = 1024**2

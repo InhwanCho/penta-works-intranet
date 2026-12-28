@@ -62,7 +62,7 @@ GENERAL = re.compile(
     "의료|의무|보건|의과|병원|건강|군수|대학교|연구|국군|방사선|불용장비|의과학"
 )
 EXCLUDE = re.compile(
-    "유지보수|임대|수리용역|신규도입|부품만|부품매각|단가계약|안압측정|치과용|덴탈"
+    "유지보수|임대|수리용역|신규도입|부품만|부품매각|단가계약|안압측정|치과용|덴탈|일반\\s*폐기물|폐기물\\s*처리"
 )
 report = {
     "시작": datetime.now().isoformat(timespec="seconds"),
@@ -302,6 +302,8 @@ def onbid(db):
                 )
             ]
             evidence = inspect_files(src, no, links)
+            if evidence:
+                report.setdefault("문서근거", {})[no] = evidence
             if not links and "fn_chkPdfRead('" in s:
                 fail(src, no + " 첨부 구조 확인")
             for key, a in rows.items():
@@ -333,6 +335,10 @@ def onbid(db):
                         title=title,
                         notice=notice,
                         url=url,
+                        resultUrl=SEARCH
+                        + f"?swd={key}&srchDiv=bidRslt&pageIndex=1&pageUnit=50"
+                        if a.get("pbctStatNm")
+                        else None,
                     )
                 if (
                     key not in known
@@ -437,7 +443,11 @@ if __name__ == "__main__":
     for src, url in ({} if os.getenv("TRACK_ONLY") else BOARDS).items():
         board(src, url, {})
     onbid(db)
+    report["대상URL"] = {"온비드": SEARCH, "연세의료원": SEV}
+    if not os.getenv("TRACK_ONLY"):
+        report["대상URL"].update(BOARDS)
     report["범위"] = "기등록 및 참고 장비" if os.getenv("TRACK_ONLY") else "전체"
+    report["사이트수"] = 1 + sum(not k.startswith("온비드") for k in report["출처"])
     report["공고수"] = stat("온비드 상세")["조회"] + sum(
         v["조회"] for k, v in report["출처"].items() if not k.startswith("온비드")
     )
