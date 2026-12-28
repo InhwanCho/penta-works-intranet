@@ -384,7 +384,7 @@ export function EditDrawer({
                 </div>
               ))}
               <div className="rd-row">
-                <small>{pendingAmount ? "금액을 비워 두면 작성 중으로 저장됩니다. 미정 품목이 하나면 카드 연결 시 잔액을 자동 입력합니다." : "수량을 포함한 품목별 총액을 입력하세요."}</small>
+                <small>{pendingAmount ? "금액 없이 저장할 수 있습니다. 카드 연결 시 미정 품목 1건에 잔액이 자동 입력됩니다." : "수량을 포함한 품목별 총액을 입력하세요."}</small>
                 <b className="rd-end">{pendingAmount ? "금액 미정" : "결제 합계　"+money(total)+"원"}</b>
               </div>
               <label>
@@ -438,7 +438,7 @@ export function EditDrawer({
               {!readonly && (
                 <>
                   <div className="rd-row">
-                    <small>{abroad && "해외 구매는 원화 결제액을 입력하세요. "}사진 · PDF · XLSX · CSV</small>
+                    <small>사진 · PDF · XLSX · CSV</small>
                     <FilePicker
                       className="rd-cost-picker rd-end"
                       title="기타 자료 첨부"
@@ -636,8 +636,9 @@ export function Costs({
   if (rows.length !== selected.length) params.set("ids", rows.map((e) => e.id).join(","));
   const hasFiles = data.documents.some((f) => rows.some((e) => f.expenseId === e.id));
   const statuses = ["작성 중", "청구 대기", "청구 완료"];
-  const lackCount = entries.filter((x) => x.lack.length).length;
-  const narrowed = !!(q || only || status || tax);
+
+  const pending = rows.filter((row) => !row.amount).length;
+  const extraCount = [topicId, status, tax].filter(Boolean).length;
   function clearRows() {
     setOnly(false);
     setStatus("");
@@ -648,11 +649,6 @@ export function Costs({
     clearRows();
     setMonth(current);
     change(0);
-  }
-  function pick(value: string) {
-    const active = value === "증빙 누락" ? only : status === value;
-    if (value === "증빙 누락") setOnly(!active);
-    else setStatus(active ? "" : value);
   }
   function move(offset: number) {
     const target = shiftMonth(month || current, offset);
@@ -723,59 +719,36 @@ export function Costs({
           <button aria-label="다음 달" onClick={() => move(1)}>
             ›
           </button>
-          <button
-            className="rd-cost-mobile"
-            aria-expanded={filters}
-            onClick={() => {
-              setFilters(!filters);
-              setExportsOpen(false);
-            }}
-          >
-            필터{projectId || topicId || tax || status || !month ? " •" : ""} {filters ? "⌃" : "⌄"}
-          </button>
-          {!first && (
-            <button
-              className="rd-cost-mobile"
-              aria-expanded={exportsOpen}
-              onClick={() => {
-                setExportsOpen(!exportsOpen);
-                setFilters(false);
-              }}
-            >
-              내보내기
-            </button>
-          )}
-        </div>
-        <div className="rd-cost-filters" data-open={filters}>
           <button aria-pressed={!month} onClick={() => setMonth(month ? "" : current)}>
             {month ? "전체 기간" : "이번 달"}
           </button>
-          <select aria-label="과제" value={projectId} onChange={(ev) => change(+ev.target.value)}>
-            <option value={0}>전체 과제</option>
-            {data.projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <select aria-label="주제" value={topicId} onChange={(ev) => select(+ev.target.value)}>
-            <option value={0}>주제 전체</option>
-            {topics.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-          {!first && <div className="rd-cost-mobile">{fieldFilters}</div>}
-          <button onClick={reset}>초기화</button>
         </div>
-        {!first && exportsOpen && <div className="rd-cost-mobile">{exports}</div>}
-      </div>
-      {!month && (
-        <button className="rd-link" onClick={() => setMonth(current)}>
-          전체 기간　×
+        <select aria-label="과제" value={projectId} onChange={(ev) => change(+ev.target.value)}>
+          <option value={0}>전체 과제</option>
+          {data.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        {search}
+        <button aria-expanded={filters} onClick={() => { setFilters(!filters); setExportsOpen(false); }}>
+          상세 필터{extraCount ? " (" + extraCount + ")" : ""} {filters ? "⌃" : "⌄"}
         </button>
-      )}
+        <button className="rd-link" onClick={reset}>초기화</button>
+        {!first && (
+          <button className="rd-end" aria-expanded={exportsOpen}
+            onClick={() => { setExportsOpen(!exportsOpen); setFilters(false); }}>
+            내보내기 {exportsOpen ? "⌃" : "⌄"}
+          </button>
+        )}
+        {filters && (
+          <div className="rd-cost-options">
+            <select aria-label="주제" value={topicId} onChange={(ev) => select(+ev.target.value)}>
+              <option value={0}>주제 전체</option>
+              {topics.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+            {fieldFilters}
+          </div>
+        )}
+        {exportsOpen && <div className="rd-cost-options rd-cost-export">{exports}</div>}
+      </div>
       {!selected.length ? (
         <div className="rd-cost-empty">
           <h3>
@@ -801,51 +774,22 @@ export function Costs({
                 전체 기간 보기
               </button>
             )}
-            <button className="rd-primary" onClick={openNew}>
-              ＋ {emptyLabel}
-            </button>
+            {first && <button className="rd-primary" onClick={openNew}>＋ {emptyLabel}</button>}
           </div>
         </div>
       ) : (
         <>
-          <div className="rd-cost-totals">
-            <button onClick={clearRows}>
-              전체 {selected.length}건<strong>{money(sum(selected))}원</strong>
-            </button>
-            {statuses.map((s) => {
-              const part = selected.filter((e) => e.status === s);
-              return (
-                <button key={s} aria-pressed={status === s} onClick={() => pick(s)}>
-                  {s} {part.length}건<strong>{money(sum(part))}원</strong>
-                </button>
-              );
-            })}
-            <button className="rd-cost-missing" aria-pressed={only} onClick={() => pick("증빙 누락")}>
-              증빙 누락
-              <strong>
-                {lackCount}건 {only ? "해제 ×" : "보기 →"}
-              </strong>
-            </button>
+          <div className="rd-cost-summary">
+            <span>{me.role === "USER" ? "내 연구비" : "연구비"} <b>{rows.length}건</b></span>
+            <label>
+              <input type="checkbox" checked={only} onChange={(ev) => setOnly(ev.target.checked)} />
+              증빙 누락만 보기
+            </label>
+            <span className="rd-end" aria-live="polite">
+              {pending > 0 && <span>금액 미정 {pending}건</span>}
+              {rows.length > pending && <>합계 <b>{money(sum(rows))}원</b></>}
+            </span>
           </div>
-          <div className="rd-row rd-cost-tools">
-            <strong>연구비 내역　{rows.length}건</strong>
-            {me.role === "USER" && <small>내가 등록한 내역</small>}
-            {search}
-            <div className="rd-cost-desktop">
-              {fieldFilters}
-              {exports}
-            </div>
-          </div>
-          {narrowed && (
-            <div className="rd-row rd-cost-applied">
-              {only && <span className="rd-cost-lack">증빙 누락만</span>}
-              {status && <span>{status}</span>}
-              {tax && <span>공제 {tax}</span>}
-              <button className="rd-link" onClick={clearRows}>
-                내역 필터 해제 ×
-              </button>
-            </div>
-          )}
           {rows.length > 0 ? (
             <div className="rd-cost-table">
               <table>
@@ -858,8 +802,7 @@ export function Costs({
                       "결제 금액",
                       "청구 상태",
                       "공제 여부",
-                      "증빙 자료",
-                      "",
+                      "증빙",
                     ].map((h) => (
                       <th key={h} scope="col">
                         {h}
@@ -893,7 +836,7 @@ export function Costs({
                         </td>
                         <td className="rd-cost-topic">{names.get(e.topicId)}</td>
                         <td className="rd-cost-amount">
-                          <b>{e.amount ? money(e.amount)+"원" : "금액 미정"}</b>
+                          {e.amount ? <b>{money(e.amount)}원</b> : <span>미정</span>}
                         </td>
                         <td className="rd-cost-state">
                           <span
@@ -910,24 +853,20 @@ export function Costs({
                         </td>
                         <td className="rd-cost-tax">{e.deduction}</td>
                         <td className="rd-cost-docs">
-                          {lack.length ? (
+                          {attach ? (
+                            <button className="rd-cost-add"
+                              aria-label={lack.join(" · ") + " 누락, 증빙 추가"}
+                              onClick={(ev) => {
+                                ev.stopPropagation();
+                                open({ kind: "expenses", record: e, evidence: true });
+                              }}>
+                              {lack.join(" · ")} 추가
+                            </button>
+                          ) : lack.length ? (
                             <span className="rd-cost-lack">{lack.join(" · ")} 누락</span>
-                          ) : docs.length === 1 ? (
-                            docs[0].kind + " 1개"
                           ) : (
-                            "증빙 " + docs.length + "개"
+                            <span title={docs.map((d) => d.kind).join(", ")}>완료 · {docs.length}개</span>
                           )}
-                        </td>
-                        <td className="rd-cost-action">
-                          <button
-                            className={attach ? "rd-cost-add" : "rd-link"}
-                            onClick={(ev) => {
-                              ev.stopPropagation();
-                              open({ kind: "expenses", record: e, evidence: attach });
-                            }}
-                          >
-                            {attach ? "증빙 추가" : "상세 보기"}
-                          </button>
                         </td>
                       </tr>
                     );
@@ -936,11 +875,8 @@ export function Costs({
               </table>
             </div>
           ) : (
-            <p>검색 조건에 맞는 지출이 없습니다.</p>
+            <div className="rd-cost-empty">검색 조건에 맞는 지출이 없습니다. <button className="rd-link" onClick={clearRows}>필터 해제</button></div>
           )}
-          <div className="rd-row rd-filter">
-            조회 결과 {rows.length}건<b className="rd-end">조회 합계　{money(sum(rows))}원</b>
-          </div>
         </>
       )}
     </div>
