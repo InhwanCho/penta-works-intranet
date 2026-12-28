@@ -4,12 +4,13 @@ pipeline {
         disableConcurrentBuilds()
         skipDefaultCheckout(true)
         timestamps()
-        timeout(time: 110, unit: 'MINUTES')
+        timeout(time: 125, unit: 'MINUTES')
         buildDiscarder(logRotator(daysToKeepStr: '30', numToKeepStr: '40', artifactNumToKeepStr: '30'))
     }
     triggers { cron('TZ=Asia/Seoul\n0 8 * * *') }
     parameters {
         booleanParam(name: 'DRY_RUN', defaultValue: false, description: 'DB 변경 없이 비교')
+        booleanParam(name: 'FULL_SCAN', defaultValue: false, description: '최근 3개월 전체 재조사')
         booleanParam(name: 'TRACK_ONLY', defaultValue: false, description: '등록 장비 및 검증 사례만 재조회')
     }
     stages {
@@ -21,6 +22,7 @@ pipeline {
                         mode=--apply
                         scope=
                         if [ "$DRY_RUN" = true ]; then mode=--dry-run; fi
+                        if [ "${FULL_SCAN:-false}" = true ]; then scope=--full; fi
                         if [ "$TRACK_ONLY" = true ]; then scope=--tracked; fi
                         ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=12 \
                             -o ServerAliveInterval=30 intranet-tracker \

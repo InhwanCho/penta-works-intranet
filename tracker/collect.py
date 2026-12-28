@@ -1,4 +1,5 @@
-import calendar
+from schedule import scan, windows, plan, since
+import base64
 import hashlib
 import html
 import json
@@ -13,7 +14,7 @@ from datetime import datetime
 from urllib.parse import urljoin, urlsplit
 
 import requests
-from boards import BOARDS, listings
+from boards import BOARDS, listings, DYNAMIC
 from bs4 import BeautifulSoup
 from files import EQUIP, MB
 
@@ -23,12 +24,9 @@ DETAIL = BASE + "cltrpbancinf/pbanc/pbancdtlinf/PbancDtlInqController/mvmnPbancD
 DOWNLOAD = BASE + "cm/syc/filemng/filemngprcs/FileMngPrcsController/dnldFile.do"
 SEV = "https://recruit.severance.healthcare/news/bid-notice2list.do"
 TODAY = datetime.now().date()
-prior = TODAY.replace(
-    day=1, year=TODAY.year - (TODAY.month <= 3), month=(TODAY.month - 4) % 12 + 1
-)
-START = prior.replace(
-    day=min(TODAY.day, calendar.monthrange(prior.year, prior.month)[1])
-)
+START = since(TODAY, 3)
+state = {}
+pending = {"gaps": {}, "details": {}, "boards": {}, "through": str(TODAY)}
 TERMS = [
     "MRI",
     "CT",
@@ -37,7 +35,7 @@ TERMS = [
     "MR System",
     "자기공명",
     "단층촬영",
-    "양전자",
+    "양전자방출",
     "의무장비",
     "의료장비",
     "의료기기",
@@ -57,12 +55,16 @@ TERMS = [
     "Achieva",
     "Aquilion",
     "Magnetom",
+    "양전자",
+    "전산화단층",
+    "불용장비",
+    "고정자산 매각",
 ]
 GENERAL = re.compile(
     "의료|의무|보건|의과|병원|건강|군수|대학교|연구|국군|방사선|불용장비|의과학"
 )
 EXCLUDE = re.compile(
-    "유지보수|임대|수리용역|신규도입|부품만|부품매각|단가계약|안압측정|치과용|덴탈|일반\\s*폐기물|폐기물\\s*처리"
+    "유지보수|임대|수리용역|신규도입|부품만|부품매각|구급차|단가계약|안압측정|치과용|덴탈|일반\\s*폐기물|폐기물\\s*처리"
 )
 report = {
     "시작": datetime.now().isoformat(timespec="seconds"),
@@ -74,6 +76,8 @@ report = {
 }
 observed = {}
 attachments = {}
+archive = {}
+archive_bytes = 0
 cache = {}
 previous = {}
 session = requests.Session()
@@ -83,11 +87,14 @@ session.headers["Accept"] = (
 
 
 def stat(src):
-    return report["출처"].setdefault(src, {"조회": 0, "오류": []})
+    return report["출처"].setdefault(src, {"조회": 0, "오류": [], "경고": []})
 
 
 def fail(src, msg):
-    errors = stat(src)["오류"]
+    warning = "보호 문서(DRM)" in str(msg) or str(msg).startswith(
+        ("종료 또는 상세 비공개", "종료 공고 상세 비공개")
+    )
+    errors = stat(src)["경고" if warning else "오류"]
     if len(errors) < 25 and str(msg)[:180] not in errors:
         errors.append(str(msg)[:180])
 
@@ -145,11 +152,15 @@ def analyse(data):
         return json.loads(result)
 
 
-def inspect_files(src, no, links, store=True):
+def inspect_files(src, no, links, store=True, supplied=None):
+    errors = 0
     evidence = []
+    global archive_bytes
     for name, url in links:
         try:
-            data = fetch(url, limit=24 * MB)
+            data = fetch(url, limit=24 * MB) if supplied is None else supplied
+            if len(data) > 24 * MB:
+                raise ValueError("크기 제한")
             digest = hashlib.sha256(data).hexdigest()
             if digest in previous or digest in cache:
                 report["캐시"] += 1
@@ -158,36 +169,58 @@ def inspect_files(src, no, links, store=True):
                 info = analyse(data)
                 report["분석"] += 1
             cache[digest] = info
+            if (
+                src == "연세의료원"
+                and re.fullmatch(r"BD\d{9}", no)
+                and re.fullmatch(
+                    r"https://sevit[.]yuhs[.]ac/rest/api/download[.]do[?]id=[a-f0-9-]{36}-file",
+                    url,
+                )
+            ):
+                if archive_bytes + len(data) > 72 * MB:
+                    fail(src, "공개 첨부 보관 한도 초과")
+                else:
+                    archive_bytes += len(data)
+                    archive[no + "-" + digest] = dict(
+                        name=name[:255],
+                        url=url,
+                        content=base64.b64encode(data).decode("ascii"),
+                    )
             if store:
                 attachments.setdefault(no, {})[digest] = [name[:255], url]
             if any(EQUIP.search(line) for _, line in info):
                 evidence.append([name, url, digest, info])
         except Exception as e:
+            if str(e) != "보호 문서(DRM)":
+                errors += 1
             fail(src, f"{no} {name} {e}")
+    if errors:
+        stat(src)["첨부실패"] = stat(src).get("첨부실패", 0) + errors
     return evidence
 
 
-def search(kind, word, dated=True):
-    params = dict(swd=word, srchDiv=kind, pageUnit=50, pageSize=50, sortSq="DESC")
-    if dated:
+def page_of(kind, word, start, end, page, unit):
+    params = dict(
+        swd=word,
+        srchDiv=kind,
+        pageIndex=page,
+        pageUnit=unit,
+        pageSize=unit,
+        sortSq="DESC",
+    )
+    if start:
         for prefix in ("opbdDt", "pbancDt"):
             params.update(
                 {
                     prefix + "Div": "0004",
-                    prefix + "BgngYmd": str(START),
-                    prefix + "EndYmd": str(TODAY),
+                    prefix + "BgngYmd": str(start),
+                    prefix + "EndYmd": str(end),
                 }
             )
-    for page in range(1, 101):
-        d = json.loads(fetch(SEARCH, params=dict(params, pageIndex=page)))
-        count = int(d["paginationInfo"]["totalRecordCount"])
-        rows = d["unfSrchOtptVO"][kind + "SrchRslt"] or []
-        if count and not rows:
-            raise ValueError("검색 응답 불일치")
-        yield from rows
-        if page * 50 >= count:
-            return
-    raise ValueError(f"{word} {count}건 중 5000건 상한")
+    d = json.loads(fetch(SEARCH, params=params, limit=12 * MB))
+    return int(d["paginationInfo"]["totalRecordCount"]), d["unfSrchOtptVO"][
+        kind + "SrchRslt"
+    ] or []
 
 
 def clean(t):
@@ -204,8 +237,21 @@ def detail(a):
 
 def onbid(db):
     known = {x["item_no"] for x in db if x["source_name"] == "온비드"}
-    track = known | {"2026-0700-039549"}
-    todo = {}
+    tracked = bool(os.getenv("TRACK_ONLY"))
+    track = {
+        x["item_no"]
+        for x in db
+        if x["item_no"] in known
+        and (
+            tracked
+            or report["범위"] in ("전체", "월간")
+            or x["result_label"] != "낙찰"
+            or not x["amount"]
+        )
+    }
+    todo = {} if tracked else state.get("details", {}).copy()
+    report["분할"] = 0
+    report["재시도상세"] = len(todo)
 
     def add(a, force=False):
         title = " ".join(clean(a.get(k)) for k in ("onbidPbancNm", "onbidCltrNm"))
@@ -221,7 +267,10 @@ def onbid(db):
         rows = todo.setdefault(url, {})
         key = item(a)
         if key or not rows:
-            rows[key] = a
+            rows[key] = {
+                k: a.get(k)
+                for k in "regOrgNm sdnm pbctBgngDt pbctDdlnDt pbctExctDt pbctStatNm exctStatNm lowstBidPrc onbidBidAmt cltrApslEvlAvgAmt batcBidYn pbancDt dspsMthodNm onbidCltrNm onbidPbancNm pbancMngNo onbidPbancNo pbctNo".split()
+            }
 
     for kind, label in [
         ("bidRslt", "입찰결과"),
@@ -233,21 +282,53 @@ def onbid(db):
         if os.getenv("TRACK_ONLY") and not kind.startswith("bid"):
             continue
         seen = set()
+
+        def split():
+            report["분할"] += 1
+
         for word in sorted(track) if kind.startswith("bid") else []:
-            try:
-                for a in search(kind, word, False):
-                    if item(a) == word:
-                        add(a, True)
-                        seen.add((detail(a), word))
-            except Exception as e:
-                fail(src, word + " " + str(e))
-        for word in [] if os.getenv("TRACK_ONLY") else TERMS:
-            try:
-                for a in search(kind, word):
-                    seen.add((detail(a), item(a)))
-                    add(a)
-            except Exception as e:
-                fail(src, word + " " + str(e))
+
+            def exact(a):
+                if item(a) == word:
+                    add(a, True)
+                    seen.add((detail(a), word))
+
+            scan(
+                TODAY,
+                TODAY,
+                lambda a, b, p, n: page_of(kind, word, None, None, p, n),
+                exact,
+                lambda a, b, e: fail(src, word + " " + e),
+                split,
+            )
+        for word in [] if tracked else TERMS:
+            token = kind + "/" + word
+
+            def take(a):
+                seen.add((detail(a), item(a)))
+                add(a)
+
+            def miss(a, b, reason):
+                pending["gaps"].setdefault(token, []).append([str(a), str(b)])
+                fail(src, f"{word} {a}~{b} {reason}")
+
+            # Live lots ignore calendar parameters. Read this changing list once.
+            spans = (
+                [(TODAY, TODAY)]
+                if kind == "bidCltr"
+                else windows(START, TODAY, state.get("gaps", {}).get(token, []))
+            )
+            for first, last in spans:
+                scan(
+                    first,
+                    last,
+                    lambda a, b, p, n: page_of(
+                        kind, word, None if kind == "bidCltr" else a, b, p, n
+                    ),
+                    take,
+                    miss,
+                    split,
+                )
         stat(src)["조회"] = len(seen)
         print(src, len(seen), len(todo), file=sys.stderr)
     src = "온비드 상세"
@@ -276,11 +357,17 @@ def onbid(db):
             ).total_seconds()
             > 5280
         ):
+            pending["details"].update(ordered[i:])
             fail(src, f"시간 상한, 상세 {len(todo) - i}건 미처리")
             break
         try:
             if i % 20 == 0:
                 print(src, i, datetime.now().isoformat(), file=sys.stderr)
+            if not url.startswith(DETAIL + "?") or url != detail(
+                next(iter(rows.values()))
+            ):
+                raise ValueError("공고 주소 확인")
+            before = stat(src).get("첨부실패", 0)
             s = fetch(url).decode()
             no = re.search('getPbancMngNo">([0-9-]+)', s)[1]
             posted = re.search(
@@ -302,17 +389,21 @@ def onbid(db):
                 )
             ]
             evidence = inspect_files(src, no, links)
+            if stat(src).get("첨부실패", 0) > before:
+                pending["details"][url] = rows
             if evidence:
                 report.setdefault("문서근거", {})[no] = evidence
-            if not links and "fn_chkPdfRead('" in s:
+            if not links and re.search(r"fn_chkPdfRead\('\d", s):
+                pending["details"][url] = rows
                 fail(src, no + " 첨부 구조 확인")
             for key, a in rows.items():
                 if a.get("pbancMngNo") and a["pbancMngNo"] != no:
+                    pending["details"][url] = rows
                     fail(src, no + " 공고번호 불일치")
                     continue
                 title = clean(a.get("onbidCltrNm"))
                 notice = clean(a.get("onbidPbancNm"))
-                if not (key in track or EQUIP.search(title + notice) or evidence):
+                if not (key in known or EQUIP.search(title + notice) or evidence):
                     continue
                 if key and re.fullmatch(r"\d{4}-\d{4}-\d{6}", key):
                     fields = [
@@ -347,6 +438,7 @@ def onbid(db):
                 ):
                     report["검토"].append([no, key, notice, title, url, evidence])
         except Exception as e:
+            pending["details"][url] = rows
             fail(src, url + " " + str(e))
     for key in track - observed.keys():
         fail(src, key + " 물건 미확인")
@@ -364,10 +456,19 @@ def board(src, url, existing):
                 "https://"
             ):
                 raise ValueError("외부 도메인")
-            soup = BeautifulSoup(fetch(link).decode("utf-8", "replace"), "html.parser")
+            document = fetch(link)
+            soup = BeautifulSoup(document.decode("utf-8", "replace"), "html.parser")
             text = soup.get_text(" ", strip=True)
             if src == "연세의료원":
                 no = re.search(r"\bBD\d{9}\b", text)[0]
+                global archive_bytes
+                if len(document) <= 5 * MB and archive_bytes + len(document) <= 72 * MB:
+                    archive_bytes += len(document)
+                    archive[no + "-" + hashlib.sha256(document).hexdigest()] = dict(
+                        name=no + ".html",
+                        url=link,
+                        content=base64.b64encode(document).decode("ascii"),
+                    )
                 links = [
                     (a.get_text(strip=True), a["href"])
                     for a in soup.select("a[href]")
@@ -381,6 +482,16 @@ def board(src, url, existing):
                 links = []
                 for a in soup.select("a[href]"):
                     href = urljoin(link, a["href"])
+                    if src in ("보훈공단", "인천보훈병원"):
+                        match = re.fullmatch(
+                            r"fn_fileDownload\('([a-f0-9]{32})', *'(main|incheon)'\);?",
+                            a.get("onclick", ""),
+                        )
+                        if match:
+                            href = urljoin(
+                                link,
+                                f"/common/nttFileDownload.do?fileKey={match[1]}&bbsSysId={match[2]}",
+                            )
                     if (
                         re.search(r"download|mode=fdn|fileDown", href, re.IGNORECASE)
                         and urlsplit(href).netloc == urlsplit(link).netloc
@@ -388,7 +499,14 @@ def board(src, url, existing):
                     ):
                         links.append((a.get_text(strip=True), href))
             ev = inspect_files(src, no, links, src == "연세의료원")
-            if not links and re.search("첨부파일|다운로드", text):
+            if (
+                not links
+                and re.search("첨부파일|다운로드", text)
+                and not (
+                    soup.select_one(".bbsV_file")
+                    and not soup.select_one(".bbsV_file li")
+                )
+            ):
                 fail(src, "첨부 링크 확인 필요 " + link)
             if ev or EQUIP.search(title) or no in existing:
                 report["검토"].append(
@@ -413,25 +531,95 @@ def board(src, url, existing):
         visit(link, "기존 미결")
     if os.getenv("TRACK_ONLY"):
         return
+    start = min(str(START), state.get("boards", {}).get(src, str(START)))
+    stat(src)["시작일"] = start
     try:
-        for title, link in listings(src, url, fetch, str(START)):
+        for title, link in listings(src, url, fetch, start):
             stat(src)["조회"] += 1
             if re.search(
                 "매각|불용|처분|양도|폐기|매각결과", title
             ) and not EXCLUDE.search(title):
+                if (
+                    src in ("보훈공단", "인천보훈병원")
+                    and re.search(
+                        "음식물류 폐기물|의료폐기물 전용용기|전산비품|카니발[0-9]{4}|이동형 엑스선 투시촬영장치",
+                        title,
+                    )
+                    and not EQUIP.search(title)
+                    and not re.search(r"외\s*\d|일괄", title)
+                ):
+                    continue
                 if link:
                     visit(link, title)
                 else:
-                    fail(src, "상세 비공개 또는 링크 미확인 " + title)
+                    fail(
+                        src,
+                        (
+                            "종료 공고 상세 비공개 "
+                            if src == "연세의료원"
+                            else "상세 링크 미확인 "
+                        )
+                        + title,
+                    )
     except Exception as e:
         fail(src, e)
+    if stat(src)["오류"]:
+        pending["boards"][src] = start
     print(src, stat(src)["조회"], file=sys.stderr)
 
 
-if __name__ == "__main__":
-    inp = json.load(sys.stdin)
+def dynamic(src, row, start):
+    stat(src).update(조회=len(row.get("items", [])), 시작일=start)
+    report["검토"].extend([[src, *item] for item in row.get("review", [])])
+    stat(src)["경고"].extend(row.get("warnings", [])[:25])
+    for error in row.get("errors", []):
+        fail(src, error)
+    if src == "나라장터":
+        report["나라장터상세"] = row.get("details", [])
+    for notice, filename, encoded in row.get("files", []):
+        try:
+            raw = base64.b64decode(encoded, validate=True)
+            evidence = inspect_files(src, notice, [(filename, BOARDS[src])], False, raw)
+            if evidence:
+                report.setdefault("문서근거", {}).setdefault(notice, []).extend(
+                    evidence
+                )
+        except ValueError:
+            fail(src, notice + " 첨부 응답 형식")
+    if stat(src)["오류"]:
+        if src == "나라장터":
+            pending["g2b"] = state.get("g2b", [])
+            if row.get("listed"):
+                errors = row.get("errors", []) + stat(src)["오류"]
+                retry = [
+                    record
+                    for record in row["review"]
+                    if any(error.startswith(record[1]) for error in errors)
+                ]
+                if (
+                    retry
+                    and len(stat(src)["오류"]) < 25
+                    and all(
+                        any(error.startswith(record[1]) for record in retry)
+                        for error in errors
+                    )
+                ):
+                    pending["g2b"] = retry
+                    return
+        pending["boards"][src] = start
+
+
+def other_sites(inp, extra):
+    global previous, state, START
+
     previous = inp.get("cache", {})
     db = inp["rows"]
+    state = inp.get("state", {})
+    scope, START = plan(TODAY, state.get("through"), bool(os.getenv("FULL_SCAN")))
+    report.update(
+        범위="기등록" if os.getenv("TRACK_ONLY") else scope,
+        기간=[str(START), str(TODAY)],
+    )
     existing = {
         e["no"]: e["url"]
         for x in db
@@ -441,24 +629,69 @@ if __name__ == "__main__":
     }
     board("연세의료원", SEV, existing)
     for src, url in ({} if os.getenv("TRACK_ONLY") else BOARDS).items():
-        board(src, url, {})
-    onbid(db)
+        start = min(str(START), state.get("boards", {}).get(src, str(START)))
+        if src in DYNAMIC:
+            row = extra.get(src, {"errors": ["외부 수집기 실행 실패"]})
+            dynamic(src, row, start)
+        else:
+            board(src, url, {})
     report["대상URL"] = {"온비드": SEARCH, "연세의료원": SEV}
     if not os.getenv("TRACK_ONLY"):
         report["대상URL"].update(BOARDS)
-    report["범위"] = "기등록 및 참고 장비" if os.getenv("TRACK_ONLY") else "전체"
+    report["재처리구간"] = pending["gaps"]
+    report["미완료상세"] = len(pending["details"])
     report["사이트수"] = 1 + sum(not k.startswith("온비드") for k in report["출처"])
     report["공고수"] = stat("온비드 상세")["조회"] + sum(
         v["조회"] for k, v in report["출처"].items() if not k.startswith("온비드")
     )
     json.dump(
         dict(
+            base=hashlib.sha256(
+                json.dumps(state, ensure_ascii=False, sort_keys=True).encode()
+            ).hexdigest(),
+            archive=archive,
+            state=pending,
             report=report,
             observed=observed,
             attachments=attachments,
-            cache=cache,
+            cache={**{k: v for k, v in previous.items() if k not in cache}, **cache},
             version=inp["version"],
         ),
         sys.stdout,
         ensure_ascii=False,
     )
+
+
+if __name__ == "__main__":
+    inp = json.loads(sys.stdin.readline())
+    state = inp.get("state", {})
+    scope, START = plan(TODAY, state.get("through"), bool(os.getenv("FULL_SCAN")))
+    report["범위"] = "기등록" if os.getenv("TRACK_ONLY") else scope
+    if "--dates" in sys.argv:
+        print(
+            json.dumps(
+                {
+                    k: min(str(START), state.get("boards", {}).get(k, str(START)))
+                    for k in DYNAMIC
+                }
+                | {"_g2b": state.get("g2b", [])}
+            )
+        )
+    else:
+        extra = json.loads(sys.stdin.readline() or "{}")
+        api_result = sys.stdin.readline()
+        if api_result:
+            api = json.loads(api_result)
+            browser = extra.get("나라장터", {})
+            if not browser or (browser.get("errors") and not browser.get("items")):
+                api.setdefault("errors", []).append("공개 화면 상세 조회 실패")
+                extra["나라장터"] = api
+            elif not api["errors"]:
+                browser.setdefault("review", []).extend(api.get("review", []))
+            else:
+                browser.setdefault("warnings", []).append(
+                    "공식 API 일부 실패 · 공개 화면 사용"
+                )
+        previous = inp.get("cache", {})
+        onbid(inp["rows"])
+        other_sites(inp, extra)

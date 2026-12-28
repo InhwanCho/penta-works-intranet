@@ -13,17 +13,15 @@ BOARDS = {
         for h, n in [("anam", "안암"), ("guro", "구로"), ("ansan", "안산")]
     },
     "전북대병원": "https://www.jbuh.co.kr/prog/bidPbanc/main/sub04_03/list.do",
-    "삼성서울병원": "https://srm.samsunghospital.com/",
+    "삼성서울병원": "https://srm.samsunghospital.com/srm/biddingList.do?pageno=1",
     "부산대병원": "https://www.pnuh.or.kr/pnuh/hospital/forum/bidding-information.do",
     "충남대병원": "https://www.cnuh.co.kr/prog/bid/list.do",
-    "제주대병원": "https://www.jejunuh.co.kr/news/bidding/",
-    "제주대구매": "https://jps.jejunuh.co.kr/mb/mb3010.ep",
+    "제주대병원": "https://www.jejunuh.co.kr/prog/pbanc/main/sub05_03_04/list.do",
+    "제주대구매": "https://jps.jejunuh.co.kr/mb/mb3210.ep?boardGb=02",
 }
 
 import re
 from urllib.parse import urljoin
-
-from bs4 import BeautifulSoup
 
 
 def resolve(src, url, a):
@@ -34,6 +32,7 @@ def resolve(src, url, a):
         return urljoin(url, "view.do?bidId=" + a["data-key-no"])
     for marker, route in [
         ("viewPage", "view.do?bbs_no="),
+        ("fn_search_detail", "view.do?bidPbancSn="),
         ("BNO", "view.do?BNO="),
         ("fnDetail", "tenderDetail.do?tenderId="),
         ("gotoView", "detail.do?boardidn=127&boardseqn="),
@@ -47,6 +46,27 @@ def resolve(src, url, a):
 
 
 def listings(src, url, fetch, start):
+    from bs4 import BeautifulSoup
+
+    if src == "제주대구매":
+        import json
+
+        body = json.loads(
+            fetch(
+                url.replace("mb3210.ep?boardGb=02", "mb3210L.act"),
+                post={"boardGb": "02", "step": "0"},
+            )
+        )
+        if body["Result"]["Code"] != "0000":
+            raise ValueError("공개 전자구매 조회 실패")
+        for row in body["DATA"]:
+            day = re.sub(r"[^0-9]", "", row["noticeDate"])
+            if day >= start.replace("-", ""):
+                yield (
+                    row["totTitle"],
+                    urljoin(url, "mb3140.ep?totBidNo=" + str(row["totBidNo"])),
+                )
+        return
     last = None
     for page in range(1, 101):
         if src == "연세의료원":
@@ -113,3 +133,13 @@ def listings(src, url, fetch, start):
             raise ValueError("페이지 반복")
         last = links
     raise ValueError("100페이지 상한")
+
+
+DYNAMIC = [
+    "제주대병원",
+    "고려대안암",
+    "고려대구로",
+    "고려대안산",
+    "삼성서울병원",
+    "나라장터",
+]

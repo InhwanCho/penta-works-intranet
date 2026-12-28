@@ -76,6 +76,76 @@ def valid(no, a):
     return True
 
 
+def apply_cancellations(db, report, changes):
+    for record in report.get("나라장터상세", []):
+        number, ref = record.get("no", ""), record.get("ref") or ""
+        if (
+            record.get("status") != "취소공고"
+            or record.get("url") != "https://www.g2b.go.kr/"
+            or not re.fullmatch(r"BD\d{9}", ref)
+            or not re.fullmatch(r"R\d\d[A-Z]{2}\d{8}-\d{3}", number)
+            or not re.search(r"매각|불용", record.get("title", ""))
+        ):
+            continue
+        day = datetime.strptime(record["day"], "%Y-%m-%d").date()
+        if day > datetime.now().date():
+            continue
+        for key, x in db.items():
+            if x["source_name"] != "연세의료원":
+                continue
+            events = x["events"]
+            notices = [
+                e
+                for e in events
+                if e.get("no") == ref and e.get("status") in ("공고", "재공고")
+            ]
+            posted = day.strftime("%Y.%m.%d")
+            if not notices or any(
+                e.get("g2b") == number
+                or (e["status"] == "취소" and e.get("round") == ref)
+                for e in events
+            ):
+                continue
+            if not any(
+                e["date"] <= posted
+                and e.get("url", "").startswith(
+                    "https://recruit.severance.healthcare/news/"
+                )
+                for e in notices
+            ):
+                continue
+            if key == ref and x["result_label"] and x["result_label"] != "취소":
+                report["검토"].append([key, number, "기존 결과와 취소공고 충돌"])
+                continue
+            events.append(
+                dict(
+                    date=posted,
+                    status="취소",
+                    note=f"{ref} · 나라장터 {number}",
+                    round=ref,
+                    g2b=number,
+                )
+            )
+            events.sort(key=lambda e: e["date"], reverse=True)
+            if key == ref and not any(
+                e.get("no") and e["date"] > posted for e in events
+            ):
+                x["result_label"] = "취소"
+            changes.append(
+                dict(
+                    구분="갱신",
+                    번호=key,
+                    기관=x["facility"],
+                    장비=x["modality"],
+                    모델=x["model"],
+                    가격=x["amount"],
+                    기준=x["price_label"],
+                    내용=[ref + " 취소 · " + number],
+                    원문=[notices[0]["url"], record["url"]],
+                )
+            )
+
+
 def merge(db, files, data):
     report = data["report"]
     # Keep separate evidence for individual assets even in a shared sale.
@@ -372,6 +442,7 @@ def merge(db, files, data):
                     or [a["url"]],
                 )
             )
+    apply_cancellations(db, report, changes)
     known = {(f["notice_no"], f["digest"]) for f in files}
     seq = {}
     for f in files:
@@ -402,7 +473,10 @@ def merge(db, files, data):
         갱신=sum(c["구분"] == "갱신" for c in changes),
         중복제외=duplicates,
         미결=[
-            k for k, x in db.items() if x["result_label"] != "낙찰" or not x["amount"]
+            k
+            for k, x in db.items()
+            if x["result_label"] != "취소"
+            and (x["result_label"] != "낙찰" or not x["amount"])
         ],
         신규낙찰=sum("낙찰 확인" in c["내용"] for c in changes),
         유찰=sum(t.endswith(" 유찰") for c in changes for t in c["내용"]),

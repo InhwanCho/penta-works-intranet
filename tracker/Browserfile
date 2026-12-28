@@ -1,0 +1,7 @@
+FROM python:3.12-slim-bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-noto-cjk && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir playwright==1.57.0
+ENV TZ=Asia/Seoul HOME=/tmp PYTHONDONTWRITEBYTECODE=1
+WORKDIR /app
+COPY browser.py boards.py public_search.py ./
+USER 65534:65534

@@ -1,17 +1,19 @@
 # 국내 영상장비 매각 추적 운영
 
-[사내 매각공고](https://office.pentaworks.net/mri-tracking)의 MRI, CT, PET-CT 공고와 공개 결과를 갱신한다. 웹 화면의 기본 필터는 조사에 영향을 주지 않는다. 기존 mri_auctions와 mri_attachments를 그대로 사용하며 스키마 변경은 없다.
+[사내 매각공고](https://office.pentaworks.net/mri-tracking)의 MRI, CT, PET-CT 공고와 공개 결과를 갱신한다. 웹 화면의 기본 필터는 조사에 영향을 주지 않는다. 조사 범위, 재시도 대상과 최근 실행 요약은 072 마이그레이션의 imaging_tracker_state에 보관한다. 전용 계정에 이 테이블의 SELECT, INSERT, UPDATE 권한이 필요하다.
 
 ## 실행 경로
 
-[Jenkins 작업](https://ci.pentaworks.net/job/intranet-imaging-sales-tracker/) 이름은 `intranet-imaging-sales-tracker`다. 사내 로그인 후 Build with Parameters 메뉴에서 실행한다. 매일 한국 시간 08시 주말과 공휴일에도 두 옵션이 모두 꺼진 전체 반영 모드로 실행된다. Pipeline은 `tracker/Jenkinsfile`, SCM 작업 생성용 XML은 `tracker/job.xml`이다. 새로 설치할 때 XML로 작업을 생성한 뒤 첫 빌드를 실행해야 Pipeline의 파라미터와 TimerTrigger가 등록된다. 컨트롤러 SSH 설정에서 intranet-tracker 별칭에 대상 서버와 계정, 미리 검증한 호스트 키, 허용된 배포 키를 연결한다. 접속 계정의 ~/apps/pentaworks-intranet에 main을 배포한다.
+[Jenkins 작업](https://ci.pentaworks.net/job/intranet-imaging-sales-tracker/) 이름은 `intranet-imaging-sales-tracker`다. 사내 로그인 후 Build with Parameters 메뉴에서 실행한다. 매일 한국 시간 08시 주말과 공휴일에도 세 옵션이 모두 꺼진 자동 범위 반영 모드로 실행된다. Pipeline은 `tracker/Jenkinsfile`, SCM 작업 생성용 XML은 `tracker/job.xml`이다. 새로 설치할 때 XML로 작업을 생성한 뒤 첫 빌드를 실행해야 Pipeline의 파라미터와 TimerTrigger가 등록된다. 컨트롤러 SSH 설정에서 intranet-tracker 별칭에 대상 서버와 계정, 미리 검증한 호스트 키, 허용된 배포 키를 연결한다. 접속 계정의 ~/apps/pentaworks-intranet에 main을 배포한다.
 
 - DRY_RUN을 켜면 DB 변경 없이 예상 변경과 현재 건수를 비교한다. 문서 분석 캐시는 갱신될 수 있다.
+- FULL_SCAN은 최근 3개월을 재조사한다. TRACK_ONLY를 함께 켜면 기등록 조회가 우선한다. 새 옵션은 변경된 Pipeline 첫 실행 후 표시된다.
 - TRACK_ONLY를 켜면 기존 온비드 물건, 부산의료원 검증 사례와 기존 연세 미결 상세만 확인한다. 신규 공고 전체를 조사하지 않는다.
 - Jenkins 없이도 Docker와 flock, timeout이 있는 Linux에서 프로젝트 루트를 기준으로 실행할 수 있다.
 
 ```bash
 bash tracker/run.sh --dry-run
+bash tracker/run.sh --dry-run --full
 bash tracker/run.sh --dry-run --tracked
 bash tracker/run.sh --apply --tracked
 bash tracker/run.sh --apply
@@ -19,7 +21,7 @@ docker build -t imaging-test tracker
 docker run --rm --network none imaging-test python -m unittest -v
 ```
 
-`run.sh`는 별도 이미지로 스냅샷 조회, 수집 및 분석, 비교와 저장을 순서대로 실행한다. 웹 컨테이너와 Compose를 호출하지 않는다. DB 단계에만 접속 설정을 주입한다. Docker 소켓과 호스트 디렉터리를 수집기에 마운트하지 않는다. 작업당 CPU 1개, 메모리 1GiB, 프로세스 48개, 임시 파일시스템 192MiB, 읽기 전용 루트와 비특권 사용자를 적용한다. 네트워크 일시 오류는 한 번 재시도한다. Jenkins 제한은 110분, 수집은 100분이다. 실행 시작 후 88분부터 다음 상세 조사를 중단하고 미처리 건을 표시한다.
+`run.sh`는 별도 이미지로 스냅샷 조회, 수집 및 분석, 비교와 저장을 순서대로 실행한다. 웹 컨테이너와 Compose를 호출하지 않는다. DB 단계에만 접속 설정을 주입한다. Docker 소켓과 호스트 디렉터리를 수집기에 마운트하지 않는다. 작업당 CPU 1개, 메모리 1GiB, 프로세스 48개(브라우저 160개), 임시 파일시스템 192MiB, 읽기 전용 루트와 비특권 사용자를 적용한다. 네트워크 일시 오류는 한 번 재시도한다. Jenkins 제한은 125분, 수집은 100분이다. 실행 시작 후 88분부터 다음 상세 조사를 중단하고 미처리 건을 표시한다.
 
 | 설정 | 용도 |
 | --- | --- |
@@ -28,15 +30,18 @@ docker run --rm --network none imaging-test python -m unittest -v
 | DB_NETWORK | 기본 pentaworks-intranet_default. 수집 단계는 일반 Docker 브리지를 사용한다. |
 | TRACKER_STATE | 기본 ~/.local/state/imaging-tracker. 실행 잠금과 분석 결과 cache.json을 둔다. |
 | TRACKER_IMAGE | 미리 만든 이미지 지정 시 빌드를 생략한다. 기본은 tracker/Dockerfile 및 requirements.txt로 로컬 빌드한다. |
+| BROWSER_IMAGE | 생략 시 Browserfile로 Chromium 및 Playwright를 빌드한다. |
+| G2B_ENV | G2B_SERVICE_KEY만 넣은 별도 파일 경로를 서버 실행 환경에 선택적으로 지정한다. 권한은 600이며 API 전용 컨테이너에만 주입한다. |
 | TZ, OMP_THREAD_LIMIT | 이미지에서 Asia/Seoul 및 OCR 단일 스레드로 지정한다. |
 
 ## 조사와 원문 검증
 
-- `collect.py`가 한국 날짜로 달력상 3개월 전부터 오늘까지 온비드 통합검색의 진행물건, 진행공고, 공고결과, 입찰결과를 조회한다. 기존 물건번호는 날짜 제한 없이 별도 조회한다. 기기명, 모델과 일반 불용품·자산·연구장비 매각 표현을 조합해 검색한다. 기관과 제목으로 후보를 좁힌 뒤 공고 상세에서 공고번호를 검증하고 첨부를 연다. 검색어별 최대 100페이지다. 공개 [온비드 API](https://www.data.go.kr/data/15157254/openapi.do)와 [나라장터 API](https://www.data.go.kr/data/15129394/openapi.do)는 별도 인증키를 연결하지 않았다.
-- `boards.py`에서 공식 목록 주소, 페이지 번호, 날짜와 상세 링크를 해석한다. 연세의료원은 세브란스 통합 목록을 POST로 읽고 DB에 보관된 두 미결 공고의 상세 및 sevit 파일을 다시 확인한다. 종료된 공고의 비공개 링크는 오류로 남긴다.
+- 한국 날짜 기준 최초·매월 1일은 최근 3개월, 일요일은 최근 1개월, 평일과 토요일은 오늘 포함 최근 3일을 조사한다. 실행이 중단되면 마지막 반영일을 포함하도록 기간을 늘린다. 월간·주간 경계를 놓친 경우 긴 범위가 우선한다. 실패한 검색어별 기간과 상세는 다음 조사에 다시 포함한다. 실패한 게시판은 시작일을 보존하고 나라장터의 특정 상세만 실패하면 해당 공고번호와 차수를 재조회한다. 모의 실행과 기등록 전용 실행은 기준일을 바꾸지 않는다.
+- 온비드 진행공고·공고결과·입찰결과는 검색어별로 600건을 초과하면 날짜를 이분한다. 날짜 조건이 적용되지 않는 진행물건은 매번 전체 페이지를 읽는다. 단일 구간 100페이지 상한, 검색 도중 건수 변경, 반복 또는 불완전 응답은 재시도 대상으로 남긴다. 미결 및 가격 미확정 장비는 날짜 제한 없이 물건번호로 조회한다. 전체·월간에는 낙찰가가 있는 장비도 조회한다.
+- 연세의료원은 공개 목록과 기존 미결 상세를 확인한다. 반영 시 공개 HTML과 분석에 성공한 첨부를 공고번호 및 SHA256 기준으로 TRACKER_STATE의 yonsei에 보관한다. 실행당 원본 72MiB, 누적 JSON 512MiB까지 허용한다. 종료 후 비공개 상세와 DRM은 경고에 남긴다. 나라장터 취소공고는 참조번호와 기존 이력을 대조하고 이후 별도 재공고에는 취소 판정을 전파하지 않는다.
 - 근로복지공단 계약정보, 서울·부산의료원, 보훈공단과 인천보훈병원, 서울대·분당서울대·서울아산·전북대·부산대·충남대병원은 공개 HTML을 이용한다. 계약정보 게시판만으로 산하 병원의 누락이 없다고 판단하지 않는다. 창원병원 등은 온비드도 병행한다.
-- 나라장터, 고려대 안암·구로·안산, 삼성서울병원 열린구매, 제주대병원과 별도 전자구매는 최초 시험에서 리디렉션, 동적 목록, HTTP 오류 또는 연결 제한으로 유효한 목록을 확보하지 못했다. 로그인이나 접근 제한을 우회하지 않는다. 신규 사이트는 BOARDS, listings와 resolve에 주소, 페이지 및 상세 링크 규칙을 추가한다. 공식 화면과 날짜, 두 번째 페이지, 상세 및 첨부 응답을 대조한다. 목록 파싱 실패를 정상 0건으로 처리하지 않는다.
-- `files.py`는 PDF 텍스트와 텍스트가 부족한 페이지의 한·영 OCR, JPG·PNG, HWP 5, HWPX, XLS·XLSX, DOC·DOCX, ZIP을 처리한다. 문서의 명령과 매크로를 실행하지 않는다. 단일 다운로드 24MiB, 압축 합계 64MiB, 500개 항목, 중첩 ZIP 두 단계, PDF 100쪽, 분석 65초 제한을 둔다. 경로 탈출과 암호화, 과도한 압축 비율, 인식할 수 없는 응답은 거부한다. 표, 본문과 사진의 후보 문구를 페이지·시트·행과 함께 제한적으로 남기며 원본은 임시 처리 후 제거한다. 캐시는 SHA256 기준 최근 실행에서 최대 1,800건이다.
+- 나라장터, 고려대 안암·구로·안산, 삼성서울병원, 제주대병원은 별도 브라우저로 공개 목록을 읽는다. 제주대 전자구매는 별도 공개 요청을 사용한다. 로그인과 보호 문서를 우회하지 않는다. [나라장터 API](https://www.data.go.kr/data/15129394/openapi.do)는 키를 제공하면 공개 화면에 추가해 7일 단위로 조회한다. API가 실패하면 공개 화면 자료를 사용하고 경고를 남긴다. 브라우저의 상세 확인 실패는 별도로 기록한다.
+- `files.py`는 PDF 텍스트와 텍스트가 부족한 페이지의 한·영 OCR, JPG·PNG, HWP 5, HWPX, XLS·XLSX, DOC·DOCX, ZIP을 처리한다. 문서의 명령과 매크로를 실행하지 않는다. 단일 다운로드 24MiB, 압축 합계 64MiB, 500개 항목, 중첩 ZIP 두 단계, PDF 100쪽, 분석 65초 제한을 둔다. 경로 탈출과 암호화, 과도한 압축 비율, 인식할 수 없는 응답은 거부한다. 표, 본문과 사진의 후보 문구를 페이지·시트·행과 함께 제한적으로 남기며 별도 보관하는 연세의료원 자료 외의 다운로드 원본은 임시 처리 후 제거한다. 캐시는 SHA256 기준 최근 실행에서 최대 1,800건이다.
 - 기존 백엔드가 허용하는 온비드 및 sevit URL 중 다운로드와 분석을 통과한 파일만 DB에 등록한다. 같은 공고에서 같은 해시는 한 번만 저장한다. 변경 파일은 새 순번으로 추가한다. 기존 BLOB을 건드리지 않으며 신규 원문 영구 보관은 사내 페이지의 기존 보관 기능을 사용한다.
 
 ## 장비와 가격
@@ -52,7 +57,7 @@ docker run --rm --network none imaging-test python -m unittest -v
 1. 빌드 Console Output에서 범위와 오류를 확인하고 Artifacts의 report.json에서 출처별 조회와 오류, 변경, 미결, 검토, 근거 및 첨부를 확인한다. 조회 합계는 검색 경로별 중복이 있을 수 있다. 분석 근거는 내부 자료로 취급한다. Jenkins는 30일 이내 최대 40회, 산출물 최대 30회를 보관한다. 독립 실행은 표준 출력 JSON과 표준 오류 로그를 필요시 권한 제한 파일로 리디렉션한다.
 2. 종료 코드 3과 UNSTABLE은 일부 조사 실패다. 검증된 다른 변경은 반영될 수 있다. DB 오류 또는 실행 자체가 실패하면 FAILURE이며 접속, 용량, 잠금과 체크아웃을 확인한 뒤 모의 실행부터 재시도한다. 파서 수정 후 캐시를 재생성하려면 별도 TRACKER_STATE를 지정한다.
 3. 일시 중지는 Jenkins의 Disable Project로 하고 실행 중 빌드는 별도로 중단한다. SSH가 끊겼다면 서버에서 실행 잠금과 imaging-tracker 컨테이너를 확인한다. Enable 후 모의 실행하고 예약을 확인한다. 서버 이동 시 두 스케줄러를 동시에 켜지 않는다.
-4. 운영 반영 전 deploy/backup.sh의 DB 및 업로드 백업을 확인한다. 두 테이블만 추가 덤프할 경우 mariadb-dump의 single-transaction과 hex-blob을 사용한다. 복원은 격리 DB에서 먼저 검증하고 작업 중지 후 원본과 차이를 대조해 필요한 행만 트랜잭션으로 복구한다. 운영 테이블을 삭제하거나 전체 덤프로 덮어쓰지 않는다. [이전 및 백업 문서](aws-migration.md)도 참고한다.
+4. 운영 반영 전 deploy/backup.sh의 DB 및 업로드 백업을 확인한다. 장비·첨부·조사 상태 세 테이블을 추가 덤프할 경우 mariadb-dump의 single-transaction과 hex-blob을 사용한다. 복원은 격리 DB에서 먼저 검증하고 작업 중지 후 원본과 차이를 대조해 필요한 행만 트랜잭션으로 복구한다. 운영 테이블을 삭제하거나 전체 덤프로 덮어쓰지 않는다. [이전 및 백업 문서](aws-migration.md)도 참고한다.
 
 ## 최초 검증 기록
 
