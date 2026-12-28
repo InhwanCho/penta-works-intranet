@@ -55,9 +55,14 @@ export async function uploadResearch(f: File) {
   );
   return api<{ id: number }>("/files", { method: "POST", body });
 }
+export function proofKinds(overseas: boolean, kinds: string[]) {
+  if (!overseas) return ["영수증"];
+  const substitute = kinds.includes("주문내역서") && !kinds.includes("인보이스");
+  return ["영수증", substitute ? "주문내역서" : "인보이스"];
+}
 export function missing(e: Expense, docs: Doc[]) {
   const kinds = docs.filter((f) => f.expenseId === e.id).map((f) => f.kind);
-  return (e.overseas ? ["영수증", "인보이스"] : ["영수증"]).filter((k) => !kinds.includes(k));
+  return proofKinds(!!e.overseas, kinds).filter((k) => !kinds.includes(k));
 }
 export function exportLedger(data: Workspace, rows: Expense[]) {
   const table: (string | number)[][] = [

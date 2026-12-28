@@ -178,7 +178,7 @@ public class ResearchWorkspace {
 
     private void attach(Actor a,Long project,Long expense,List<Document> docs) {
         for(var d:docs) {
-            var kinds=project==null?Set.of("영수증","거래명세서","인보이스","기타"):Set.of("계획서","결과보고서","기타");
+            var kinds=project==null?Set.of("영수증","거래명세서","인보이스","주문내역서","기타"):Set.of("계획서","결과보고서","기타");
             if(!kinds.contains(d.kind) || db.update("""
                 UPDATE files SET upload_status='ATTACHED',expires_at=NULL
                 WHERE id=? AND uploaded_by=? AND deleted_at IS NULL AND upload_status='TEMP'

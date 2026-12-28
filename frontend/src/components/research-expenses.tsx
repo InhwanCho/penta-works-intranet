@@ -20,6 +20,7 @@ import {
   itemsOf,
   uploadResearch,
   missing,
+  proofKinds,
   sum,
   exportLedger,
 } from "./research-data";
@@ -159,12 +160,12 @@ export function EditDrawer({
   const kinds =
     edit.kind === "projects"
       ? ["계획서", "결과보고서", "기타"]
-      : ["영수증", "거래명세서", "인보이스", "기타"];
+      : ["영수증", "거래명세서", "인보이스", "주문내역서", "기타"];
   const existing = data.documents.filter((f) =>
     e ? f.expenseId === e.id : p ? f.projectId === p.id : false,
   );
   const expense = edit.kind === "expenses";
-  const requiredKinds = abroad ? ["영수증", "인보이스"] : ["영수증"];
+  const requiredKinds = proofKinds(abroad, [...existing, ...files].map((f) => f.kind));
   const absent = requiredKinds.filter((kind) => ![...existing, ...files].some((f) => f.kind === kind));
   const proofRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -405,7 +406,7 @@ export function EditDrawer({
                     <span className={absent.includes(kind) ? "rd-cost-lack" : "rd-cost-done"}>
                       {absent.includes(kind) ? "누락" : "첨부 완료"}
                     </span>
-                    <b>{kind}</b>
+                    <b>{kind}{kind === "주문내역서" && " (인보이스 대체)"}</b>
                     {!readonly && (
                       <FilePicker
                         className="rd-cost-picker rd-end"
@@ -417,6 +418,19 @@ export function EditDrawer({
                       />
                     )}
                   </div>
+                  {kind === "인보이스" && !readonly && absent.includes(kind) && (
+                    <div className="rd-row">
+                      <small>인보이스 발급이 어려우면 주문내역서로 대체할 수 있습니다.</small>
+                      <FilePicker
+                        className="rd-cost-picker rd-end"
+                        title="주문내역서 첨부"
+                        buttonText="＋ 주문내역서 첨부"
+                        accept={accepts}
+                        multiple
+                        onFiles={(list) => addFiles(list, "주문내역서")}
+                      />
+                    </div>
+                  )}
                   <Documents docs={existing.filter((d) => d.kind === kind)} />
                 </div>
               ))}
@@ -774,7 +788,7 @@ export function Costs({
           <p>
             {!topics.length
               ? "연구비를 청구할 과제와 연구 주제를 먼저 등록해 주세요."
-              : "국내 구매는 영수증을, 해외 구매는 영수증과 인보이스를 준비해 주세요."}
+              : "국내 구매는 영수증을, 해외 구매는 영수증과 인보이스를 준비해 주세요. 인보이스 발급이 어려우면 주문내역서로 대체할 수 있습니다."}
           </p>
           <div className="rd-row">
             {month && (
