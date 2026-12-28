@@ -21,6 +21,57 @@ const modalities=["MRI","CT","PET-CT"];
 const won=(value:number)=>value.toLocaleString("ko-KR")+"원";
 const price=(d:Device)=>d.amount==null?"낙찰가 미확인":d.priceLabel+" "+won(d.amount);
 const choices=(items:string[])=>Array.from(new Set(items)).map(item=><option key={item}>{item}</option>);
+type ScanSummary={
+  started?:string; failed?:boolean; scope?:string; period?:string[];
+  sites?:Record<string,{count:number;errors:string[];warnings:string[]}>;
+  gaps?:number;details?:number;additions?:number;updates?:number;files?:number;
+  changes?:{facility:string;model:string;kind:string}[];
+};
+
+function ScanStatus({now}:{now:number}){
+  const [scan,setScan]=useState<ScanSummary>();
+  const [offline,setOffline]=useState(false);
+  useEffect(()=>{
+    let active=true;
+    const refresh=()=>api<ScanSummary>("/mri-auctions/status")
+      .then(result=>{if(active){setScan(result);setOffline(false)}})
+      .catch(()=>{if(active)setOffline(true)});
+    void refresh();
+    const timer=setInterval(refresh,120000);
+    return ()=>{active=false;clearInterval(timer)};
+  },[]);
+  const entries=Object.entries(scan?.sites??{}).sort((a,b)=>
+    Number(b[1].errors.length>0)-Number(a[1].errors.length>0));
+  const failed=entries.filter(([,row])=>row.errors.length).length;
+  const warnings=entries.filter(([,row])=>row.warnings.length).length;
+  const local=new Date(now+9*3600000);
+  const next=new Date(Date.UTC(local.getUTCFullYear(),local.getUTCMonth(),
+    local.getUTCDate()+(local.getUTCHours()>=8?1:0),8));
+  const stale=scan?.started && now-Date.parse(scan.started+"+09:00")>26*3600000;
+  const label=offline?"조사 상태 조회 실패":!scan?"조사 상태 확인 중":!scan.started?"첫 조사 대기":
+    scan.failed?"자동 조사 실패":stale?"조사 지연":failed?"일부 조사 실패":warnings?"조사 완료 · 경고 있음":"자동 조사 정상";
+  const tone=offline||scan?.failed||stale||failed?"error":warnings||!scan?.started?"notice":"ok";
+  return <details className={s.scan}>
+    <summary data-tone={tone}>
+      <strong>{label}</strong>
+      {scan?.started&&<span>마지막 조사 {scan.started.slice(5,16).replace("T"," ").replace("-",".")}</span>}
+      {entries.length>0&&<span>{entries.length}곳 중 {failed}곳 실패{warnings?" · 경고 "+warnings+"곳":""}</span>}
+      <span>다음 예정 {next.toISOString().slice(5,10).replace("-",".")} 08:00</span>
+      <b>상세보기 <ChevronRight size={14}/></b>
+    </summary>
+    <div className={s.scanBody}>
+      {scan?.period?<p>{scan.scope} 조사 · {scan.period.join(" ~ ")} · 신규 {scan.additions}대 · 갱신 {scan.updates}대 · 첨부 추가 {scan.files}건</p>:
+        <p>매일 오전 8시 한국 시간에 조사합니다. 실행 기록은 Jenkins에서 확인할 수 있습니다.</p>}
+      {!!(scan?.gaps||scan?.details)&&<p>온비드 재시도 예정 · 검색 {scan?.gaps}구간 · 상세 {scan?.details}건</p>}
+      {scan?.changes?.map((c,i)=><p key={i}>{c.kind} · {c.facility} {c.model}</p>)}
+      {entries.map(([site,row])=><div key={site}>
+        <strong>{site}</strong><span>{row.count}건</span>
+        <span>{[...row.errors,...row.warnings].join(" / ")||"조사 완료"}</span>
+      </div>)}
+    </div>
+  </details>;
+}
+
 export default function MriTracking(){
   const [busy,setBusy]=useState("");
   const [failed,setFailed]=useState("");
@@ -128,11 +179,12 @@ export default function MriTracking(){
     <div className={s.sources} id="auction-sources" hidden={!sourcesOpen}>
       <p className={s.mobileScope}>온비드 · 나라장터 · 대학병원</p>
       <p><strong>추적 제조사</strong> GE · Philips · Siemens · Canon (Toshiba)</p>
-      <p><strong>수동 조사</strong> 온비드 · 나라장터 · 연세의료원(세브란스)</p>
+      <p><strong>자동 조사</strong> 온비드 · 나라장터 · 연세의료원(세브란스)</p>
       <p><strong>입찰 게시판 확인</strong> 서울대병원 · 분당서울대병원 · 서울아산병원 · 고려대의료원 · 전북대병원</p>
       <p><strong>추가 조사 대상</strong> 삼성서울병원 · 부산대병원 · 충남대병원 · 제주대병원 등</p>
-      <small>2026.12.24 기준 · 게시판 확인은 전체 공고 조사를 의미하지 않습니다.</small>
+      <small>사이트별 조회 결과와 접근 제한은 조사 상태의 상세보기에서 확인할 수 있습니다.</small>
     </div>
+    <ScanStatus now={now}/>
     <div className={s.filters}>{controls(false)}{searchBox}</div>
     <dialog ref={dialog} className={s.dialog} aria-label="상세 필터" onClick={event=>{
       if(event.target===event.currentTarget) dialog.current?.close();

@@ -21,6 +21,14 @@ public class MriAuctionController {
         this.jdbc = jdbc;
     }
 
+    @GetMapping("/status")
+    public ResponseEntity<String> status() {
+        String json = jdbc.query("SELECT CAST(summary AS CHAR) FROM imaging_tracker_state WHERE id=1",
+            (rs, index) -> rs.getString(1)).stream().findFirst().orElse("{}");
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+            .contentType(MediaType.APPLICATION_JSON).body(json);
+    }
+
     @GetMapping
     public Map<String, Object> list() {
         return Map.of("items", jdbc.queryForList("""
