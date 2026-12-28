@@ -90,7 +90,7 @@ export function exportLedger(data: Workspace, rows: Expense[]) {
         e.vendor,
         item.name,
         item.quantity,
-        item.amount,
+        item.amount || "미정",
         e.purpose,
         e.overseas ? "해외" : "국내",
         e.deduction,

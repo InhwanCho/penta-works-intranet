@@ -46,7 +46,7 @@ public class ResearchWorkspace {
         @NotNull @Size(max=20) List<@NotNull @Valid Document> documents) {}
     public record Topic(@Positive long projectId,@NotBlank @Size(max=160) String name,@NotNull @Size(max=4000) String goal) {}
     public record Item(@NotBlank @Size(max=160) String name,@Positive @Max(1000000) int quantity,
-        @Positive @Max(999999999999L) long amount) {}
+        @PositiveOrZero @Max(999999999999L) long amount) {}
     public record Expense(Long id,Integer version,@Positive long topicId,@NotNull @PastOrPresent LocalDate purchased,
         @NotBlank @Size(max=160) String vendor,@NotBlank @Size(max=4000) String purpose,
         @NotEmpty @Size(max=50) List<@NotNull @Valid Item> items,boolean overseas,
@@ -121,12 +121,21 @@ public class ResearchWorkspace {
         return Map.of("id",db.queryForObject("SELECT LAST_INSERT_ID()",Long.class));
     }
 
+    static long expenseTotal(List<Item> items,String status,String deduction,Long cardId) {
+        if(items.stream().anyMatch(i -> i.amount()==0)){
+            if(cardId!=null || !"작성 중".equals(status) || !"검토 전".equals(deduction))
+                throw new IllegalArgumentException("금액 미정 내역은 카드 연결 없이 작성 중·검토 전으로만 저장할 수 있습니다.");
+            return 0;
+        }
+        return items.stream().mapToLong(Item::amount).sum();
+    }
+
     @PostMapping("/expenses")
     @Transactional
     public Map<String,Long> expense(@Valid @RequestBody Expense e,Authentication auth) throws JsonProcessingException {
         var a=actor(auth);
         Long id=e.id;
-        long total=e.items.stream().mapToLong(Item::amount).sum();
+        long total=expenseTotal(e.items,e.status,e.deduction,e.cardTransactionId);
         String items=mapper.writeValueAsString(e.items);
         if(!a.finance && (!e.deduction.equals("검토 전") || e.status.equals("청구 완료")))
             throw new AccessDeniedException("회계 담당자만 처리할 수 있습니다.");

@@ -51,7 +51,7 @@ function canChangeExpense(me: Actor, e: Expense) {
 function WonInput({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   return (
     <input
-      required
+      placeholder="금액 미정"
       inputMode="numeric"
       className="rd-cost-won"
       value={value ? money(value) : ""}
@@ -107,6 +107,9 @@ export function EditDrawer({
   const card = picked || (cardId ? cardInfo.data?.[0] : undefined);
   const items = editedItems || [{ name: "", quantity: 1, amount: card?.amount || 0 }];
   const total = items.reduce((s, x) => s + x.amount, 0);
+  const pendingAmount = items.some(x => !x.amount);
+  const [status, setStatus] = useState(e?.status || "청구 대기");
+  const [deduction, setDeduction] = useState(e?.deduction || "검토 전");
   const newFromCard = !!(cardId && !e && !picked);
   const cardProblem = cardId
     ? !card
@@ -114,7 +117,7 @@ export function EditDrawer({
         (cardInfo.isPending ? "카드내역 조회 중…" : "연결할 수 없는 카드내역입니다.")
       : card.expenseId && card.expenseId !== e?.id
         ? "이미 다른 연구비와 연결된 결제입니다."
-        : total !== Number(card.amount)
+        : pendingAmount || total !== Number(card.amount)
           ? "품목 합계를 카드 결제 금액과 맞춰 주세요."
           : ""
     : "";
@@ -132,7 +135,9 @@ export function EditDrawer({
       setVendor(payment.vendor.slice(0, 160));
       setDate(payment.purchased);
     }
-    if (items.length === 1 && (!total || (!e && total === Number(card?.amount))))
+    if (items.filter(x => !x.amount).length === 1 && payment.amount > total)
+      setItems(items.map(x => x.amount ? x : {...x, amount: Number(payment.amount) - total}));
+    else if (items.length === 1 && (total === Number(card?.amount)))
       setItems([{ ...items[0], amount: payment.amount }]);
   }
   function unlink() {
@@ -198,6 +203,7 @@ export function EditDrawer({
                 unlinkCard: !!e?.cardTransactionId && !cardId,
                 deduction: "검토 전",
                 ...values,
+                ...(pendingAmount ? {status:"작성 중", deduction:"검토 전"} : {}),
                 items,
                 overseas: abroad,
                 documents,
@@ -377,8 +383,8 @@ export function EditDrawer({
                 </div>
               ))}
               <div className="rd-row">
-                <small>수량을 포함한 품목별 총액을 입력하세요.</small>
-                <b className="rd-end">결제 합계　{money(items.reduce((s, x) => s + x.amount, 0))}원</b>
+                <small>{pendingAmount ? "금액을 비워 두면 작성 중으로 저장됩니다. 미정 품목이 하나면 카드 연결 시 잔액을 자동 입력합니다." : "수량을 포함한 품목별 총액을 입력하세요."}</small>
+                <b className="rd-end">{pendingAmount ? "금액 미정" : "결제 합계　"+money(total)+"원"}</b>
               </div>
               <label>
                 사용 목적
@@ -456,7 +462,7 @@ export function EditDrawer({
               <div className="rd-pair">
                 <label>
                   청구 상태
-                  <select name="status" defaultValue={e?.status || "청구 대기"}>
+                  <select name="status" disabled={pendingAmount} value={pendingAmount ? "작성 중" : status} onChange={ev=>setStatus(ev.target.value)}>
                     <option>작성 중</option>
                     <option>청구 대기</option>
                     {(finance || readonly) && <option>청구 완료</option>}
@@ -464,7 +470,7 @@ export function EditDrawer({
                 </label>
                 <label>
                   공제 여부
-                  <select name="deduction" disabled={!finance} defaultValue={e?.deduction || "검토 전"}>
+                  <select name="deduction" disabled={!finance || pendingAmount} value={pendingAmount ? "검토 전" : deduction} onChange={ev=>setDeduction(ev.target.value)}>
                     <option>검토 전</option>
                     <option>대상</option>
                     <option>제외</option>
@@ -873,7 +879,7 @@ export function Costs({
                         </td>
                         <td className="rd-cost-topic">{names.get(e.topicId)}</td>
                         <td className="rd-cost-amount">
-                          <b>{money(e.amount)}원</b>
+                          <b>{e.amount ? money(e.amount)+"원" : "금액 미정"}</b>
                         </td>
                         <td className="rd-cost-state">
                           <span

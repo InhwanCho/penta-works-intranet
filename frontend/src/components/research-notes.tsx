@@ -1167,7 +1167,7 @@ export default function ResearchNotes({ me }: { me: Me }) {
                 {costs.map((e) => (
                   <div className="rd-buy" key={e.id}>
                     <button className="rd-link" onClick={() => setEdit({ kind: "expenses", record: e })}>
-                      {short(e.purchased)}　{e.vendor}　{money(e.amount)}원
+                      {short(e.purchased)}　{e.vendor}　{e.amount ? money(e.amount)+"원" : "금액 미정"}
                     </button>
                     {missing(e, data.documents).length > 0 && (
                       <small className="rd-alert">{missing(e, data.documents).join(", ")} 누락</small>
