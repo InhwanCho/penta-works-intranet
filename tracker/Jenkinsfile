@@ -1,0 +1,45 @@
+pipeline {
+    agent any
+    options {
+        disableConcurrentBuilds()
+        skipDefaultCheckout(true)
+        timestamps()
+        timeout(time: 110, unit: 'MINUTES')
+        buildDiscarder(logRotator(daysToKeepStr: '30', numToKeepStr: '40', artifactNumToKeepStr: '30'))
+    }
+    triggers { cron('TZ=Asia/Seoul\n0 8 * * *') }
+    parameters {
+        booleanParam(name: 'DRY_RUN', defaultValue: false, description: 'DB 변경 없이 비교')
+        booleanParam(name: 'TRACK_ONLY', defaultValue: false, description: '등록 장비 및 검증 사례만 재조회')
+    }
+    stages {
+        stage('영상장비 매각 조사') {
+            steps {
+                script {
+                    int rc = sh(returnStatus: true, script: '''
+                        set -eu
+                        mode=--apply
+                        scope=
+                        if [ "$DRY_RUN" = true ]; then mode=--dry-run; fi
+                        if [ "$TRACK_ONLY" = true ]; then scope=--tracked; fi
+                        ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=12 \
+                            -o ServerAliveInterval=30 intranet-tracker \
+                            "cd ~/apps/pentaworks-intranet && bash tracker/run.sh $mode $scope" > report.json
+                    ''')
+                    sh 'head -c 1300 report.json || true'
+                    if (rc == 3) {
+                        unstable('일부 조사 실패. report.json의 출처와 오류 확인')
+                    } else if (rc != 0) {
+                        error("수집 또는 반영 실패 (종료 코드 ${rc})")
+                    }
+                }
+            }
+        }
+    }
+    post {
+        always {
+            archiveArtifacts artifacts: 'report.json', allowEmptyArchive: true
+            deleteDir()
+        }
+    }
+}

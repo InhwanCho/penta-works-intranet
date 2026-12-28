@@ -24,12 +24,22 @@ else
         git -C "$APP_DIR" stash push --include-untracked \
             --message "jenkins-predeploy-$(date +%Y%m%d-%H%M%S)"
     fi
+    previous=$(git -C "$APP_DIR" rev-parse HEAD)
     git -C "$APP_DIR" fetch origin main
     git -C "$APP_DIR" checkout main
     git -C "$APP_DIR" merge --ff-only origin/main
 fi
 
 cd "$APP_DIR"
+# The standalone tracker never changes the web images or applies migrations.
+if [[ -n ${previous:-} && "$previous" != "$(git rev-parse HEAD)" ]] \
+    && git diff --quiet "$previous" HEAD -- . ':!tracker/' ':!docs/' ':!AGENTS.md' ':!deploy/deploy.sh' \
+    && ! git diff --quiet "$previous" HEAD -- tracker/ \
+    && curl -fsS http://127.0.0.1:8280/actuator/health >/dev/null \
+    && curl -fsS http://127.0.0.1:3300/mri-tracking >/dev/null; then
+    echo "Tracker updated without restarting web services"
+    exit 0
+fi
 compose=(docker compose --project-name pentaworks-intranet --env-file "$ENV_FILE")
 if ! docker network inspect pentaworks-integration >/dev/null 2>&1; then
     docker network create pentaworks-integration >/dev/null
