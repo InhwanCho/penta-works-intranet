@@ -43,19 +43,18 @@ function ScanStatus({now}:{now:number}){
   const entries=Object.entries(scan?.sites??{}).sort((a,b)=>
     Number(b[1].errors.length>0)-Number(a[1].errors.length>0));
   const failed=entries.filter(([,row])=>row.errors.length).length;
-  const warnings=entries.filter(([,row])=>row.warnings.length).length;
   const local=new Date(now+9*3600000);
   const next=new Date(Date.UTC(local.getUTCFullYear(),local.getUTCMonth(),
     local.getUTCDate()+(local.getUTCHours()>=8?1:0),8));
   const stale=scan?.started && now-Date.parse(scan.started+"+09:00")>26*3600000;
   const label=offline?"조사 상태 조회 실패":!scan?"조사 상태 확인 중":!scan.started?"첫 조사 대기":
-    scan.failed?"자동 조사 실패":stale?"조사 지연":failed?"일부 조사 실패":warnings?"조사 완료 · 경고 있음":"자동 조사 정상";
-  const tone=offline||scan?.failed||stale||failed?"error":warnings||!scan?.started?"notice":"ok";
+    scan.failed?"자동 조사 실패":stale?"조사 지연":failed?"일부 조사 실패":"자동 조사 정상";
+  const tone=offline||scan?.failed||stale||failed?"error":!scan?.started?"notice":"ok";
   return <details className={s.scan}>
     <summary data-tone={tone}>
       <strong>{label}</strong>
       {scan?.started&&<span>마지막 조사 {scan.started.slice(5,16).replace("T"," ").replace("-",".")}</span>}
-      {entries.length>0&&<span>{entries.length}곳 중 {failed}곳 실패{warnings?" · 경고 "+warnings+"곳":""}</span>}
+      {entries.length>0&&<span>{entries.length}곳 조사{failed>0 && ` · ${failed}곳 실패`}</span>}
       <span>다음 예정 {next.toISOString().slice(5,10).replace("-",".")} 08:00</span>
       <b>상세보기 <ChevronRight size={14}/></b>
     </summary>
@@ -66,7 +65,7 @@ function ScanStatus({now}:{now:number}){
       {scan?.changes?.map((c,i)=><p key={i}>{c.kind} · {c.facility} {c.model}</p>)}
       {entries.map(([site,row])=><div key={site}>
         <strong>{site}</strong><span>{row.count}건</span>
-        <span>{[...row.errors,...row.warnings].join(" / ")||"조사 완료"}</span>
+        <span>{row.errors.join(" / ")||"조사 완료"}</span>
       </div>)}
     </div>
   </details>;
