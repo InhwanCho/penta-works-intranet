@@ -61,6 +61,21 @@ def hwp(doc):
             pos += size
 
 
+class ProtectedSection(Exception):
+    """HWPX manifest explicitly marks a body section as encrypted."""
+
+
+def check_hwpx(z, sections):
+    manifest = "META-INF/manifest.xml"
+    if not sections or manifest not in z.namelist():
+        return
+    ns = "{urn:oasis:names:tc:opendocument:xmlns:manifest:1.0}"
+    for entry in fromstring(z.read(manifest)).iter(ns + "file-entry"):
+        path = entry.get("full-path") or entry.get(ns + "full-path")
+        if path in sections and entry.find(ns + "encryption-data") is not None:
+            raise ProtectedSection(path)
+
+
 def pages(data, budget, depth=0):
     buf = io.BytesIO(data)
     if data.startswith(b"PK\x03\x04"):
@@ -94,6 +109,7 @@ def pages(data, budget, depth=0):
                 for n in z.namelist()
                 if re.fullmatch(r"Contents/section\d+\.xml|word/document.xml", n)
             ]
+            check_hwpx(z, {n for n in xml if n.startswith("Contents/")})
             for name in xml:
                 root = fromstring(z.read(name))
                 for el in root.iter():
@@ -183,5 +199,7 @@ if __name__ == "__main__":
         os.chdir(folder)
         try:
             print(json.dumps(analyse(sys.stdin.buffer.read())))
+        except ProtectedSection:
+            sys.exit(5)
         except PermissionError:
             sys.exit(4)

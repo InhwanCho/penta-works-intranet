@@ -87,12 +87,15 @@ session.headers["Accept"] = (
 )
 
 
+PROTECTED_HWPX = "암호화된 HWPX · 본문 확인 불가"
+
+
 def stat(src):
     return report["출처"].setdefault(src, {"조회": 0, "오류": [], "경고": []})
 
 
 def fail(src, msg):
-    warning = "보호 문서(DRM)" in str(msg) or str(msg).startswith(
+    warning = str(msg).endswith(("보호 문서(DRM)", PROTECTED_HWPX)) or str(msg).startswith(
         ("종료 또는 상세 비공개", "종료 공고 상세 비공개")
     )
     errors = stat(src)["경고" if warning else "오류"]
@@ -146,6 +149,8 @@ def analyse(data):
             os.killpg(proc.pid, signal.SIGKILL)
             proc.wait()
             raise ValueError("분석 시간 제한")
+        if proc.returncode == 5:
+            raise ValueError(PROTECTED_HWPX)
         if proc.returncode == 4:
             raise ValueError("보호 문서(DRM)")
         if proc.returncode:
@@ -192,7 +197,7 @@ def inspect_files(src, no, links, store=True, supplied=None):
             if any(EQUIP.search(line) for _, line in info):
                 evidence.append([name, url, digest, info])
         except Exception as e:
-            if str(e) != "보호 문서(DRM)":
+            if str(e) not in ("보호 문서(DRM)", PROTECTED_HWPX):
                 errors += 1
             fail(src, f"{no} {name} {e}")
     if errors:
