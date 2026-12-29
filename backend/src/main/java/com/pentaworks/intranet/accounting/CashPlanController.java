@@ -59,7 +59,8 @@ public class CashPlanController {
         if (result.get("transaction") instanceof java.util.Map<?, ?> transaction
             && transaction.get("withdraw_amount") instanceof Number amount && amount.doubleValue() > 0
             && transaction.get("description") instanceof String description) {
-            var suggestion = vendorWork.suggest(description);
+            var suggestion = vendorWork.suggest(description,
+                LocalDate.parse(transaction.get("trans_at").toString().substring(0, 10)));
             if (suggestion != null) {
                 result.put("suggestedWorkDate", suggestion.workDate());
                 result.put("suggestedReviewNote", suggestion.note());

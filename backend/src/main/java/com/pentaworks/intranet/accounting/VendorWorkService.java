@@ -17,7 +17,9 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class VendorWorkService {
-    private static final Pattern SUFFIX = Pattern.compile("(20[0-9]{6}|[0-9]{6})$");
+    // Keep the SQL listing and Java review suggestion on the same date formats.
+    private static final String DATE_SUFFIX = "^(20[0-9]{6}|[0-9]{6}|[0-9]{1,2}[/／][0-9]{1,2})$";
+    private static final Pattern SUFFIX = Pattern.compile(DATE_SUFFIX);
     private static final Pattern SAVED_DATE = Pattern.compile("^작업·배송일 ([0-9]{4}-[0-9]{2}-[0-9]{2}) · ");
     private final JdbcTemplate jdbc;
 
@@ -59,7 +61,7 @@ public class VendorWorkService {
 
     public record Suggestion(LocalDate workDate, String note) {}
 
-    public Suggestion suggest(String description) {
+    public Suggestion suggest(String description, LocalDate paidDate) {
         String memo = compact(description);
         var matchingRule = rules().stream()
             .filter(rule -> memo.startsWith(rule.memoPrefix()))
@@ -70,7 +72,7 @@ public class VendorWorkService {
             .max(Comparator.comparingInt(rule -> rule.memoPrefix().length()));
         if (matchingRule.isEmpty() || !matchingRule.get().active()) return null;
         Rule rule = matchingRule.get();
-        return new Suggestion(suffixDate(memo.substring(rule.memoPrefix().length())), rule.vendorName() + " 작업·배송비");
+        return new Suggestion(suffixDate(memo.substring(rule.memoPrefix().length()), paidDate), rule.vendorName() + " 작업·배송비");
     }
 
     public record Filters(List<Long> ruleIds, List<String> states, LocalDate workFrom, LocalDate workTo,
@@ -105,7 +107,8 @@ public class VendorWorkService {
                 String note = rs.getString("review_note");
                 boolean reviewed = rs.getBoolean("reviewed_without_plan");
                 String status = reviewed ? "reviewed" : rs.getBoolean("linked") ? "linked" : "pending";
-                LocalDate workDate = reviewed ? savedDate(note) : suffixDate(compact(description).substring(rs.getString("memo_prefix").length()));
+                LocalDate workDate = reviewed ? savedDate(note) : suffixDate(
+                    compact(description).substring(rs.getString("memo_prefix").length()), rs.getDate("trans_at").toLocalDate());
                 return new Entry(rs.getLong("id"), rs.getLong("rule_id"), rs.getBoolean("rule_active"), rs.getString("vendor_name"), description,
                     rs.getString("trans_at"), rs.getString("alias"), rs.getBigDecimal("withdraw_amount"),
                     workDate, !reviewed && workDate != null, status, note);
@@ -134,11 +137,10 @@ public class VendorWorkService {
     }
 
     static String memoMatchSql() {
-        // A vendor's exact compact memo name is matched before a six- or eight-digit date.
         String compactMemo = "LOWER(REGEXP_REPLACE(COALESCE(t.description,''), '[[:space:]]+', ''))";
         String tail = "SUBSTRING(" + compactMemo + ", CHAR_LENGTH(r.memo_prefix)+1)";
         return "BINARY LEFT("+compactMemo+", CHAR_LENGTH(r.memo_prefix))=BINARY r.memo_prefix"
-            + " AND ("+tail+"='' OR "+tail+" REGEXP '^(20[0-9]{6}|[0-9]{6})$')";
+            + " AND ("+tail+"='' OR "+tail+" REGEXP '"+DATE_SUFFIX+"')";
     }
 
     private static boolean inRange(LocalDate date, LocalDate from, LocalDate to) {
@@ -150,11 +152,19 @@ public class VendorWorkService {
         return value == null ? "" : value.replaceAll("(?U)\\s+", "").toLowerCase(Locale.ROOT);
     }
 
-    static LocalDate suffixDate(String suffix) {
+    static LocalDate suffixDate(String suffix, LocalDate paidDate) {
         if (!SUFFIX.matcher(suffix).matches()) return null;
         try {
+            if (suffix.length() <= 5) {
+                String[] parts = suffix.split("[/／]");
+                int month = Integer.parseInt(parts[0]);
+                int day = Integer.parseInt(parts[1]);
+                boolean rollover = month > paidDate.getMonthValue()
+                    || (month == paidDate.getMonthValue() && day > paidDate.getDayOfMonth());
+                return LocalDate.of(paidDate.getYear() - (rollover ? 1 : 0), month, day);
+            }
             return LocalDate.parse(suffix.length() == 6 ? "20" + suffix : suffix, DateTimeFormatter.BASIC_ISO_DATE);
-        } catch (DateTimeParseException error) {
+        } catch (java.time.DateTimeException error) {
             return null;
         }
     }
