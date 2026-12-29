@@ -61,6 +61,14 @@ def hwp(doc):
             pos += size
 
 
+class ProtectedOffice(Exception):
+    pass
+
+
+class UnsupportedWorkbook(Exception):
+    pass
+
+
 class ProtectedSection(Exception):
     """HWPX manifest explicitly marks a body section as encrypted."""
 
@@ -98,6 +106,8 @@ def pages(data, budget, depth=0):
                     buf, read_only=True, data_only=True, keep_links=False
                 )
                 for sheet in book:
+                    # Avoid padding sparse vendor sheets to the declared maximum width.
+                    sheet.reset_dimensions()
                     for i, row in enumerate(sheet.values, 1):
                         yield (
                             f"{sheet.title} {i}행",
@@ -126,11 +136,22 @@ def pages(data, budget, depth=0):
         return
     if olefile.isOleFile(buf):
         with olefile.OleFileIO(buf) as doc:
+            if doc.exists("EncryptionInfo") and doc.exists("EncryptedPackage"):
+                raise ProtectedOffice()
             if doc.exists("FileHeader"):
                 yield from hwp(doc)
                 return
             if doc.exists("Workbook") or doc.exists("Book"):
-                for sheet in xlrd.open_workbook(file_contents=data).sheets():
+                try:
+                    book = xlrd.open_workbook(file_contents=data)
+                except xlrd.biffh.XLRDError as exc:
+                    # Only classify the specific unrecognised BOF seen in published files.
+                    if (doc.exists("Workbook")
+                            and doc.openstream("Workbook").read(8) == bytes.fromhex("0908100001100500")
+                            and "BIFF version" in str(exc)):
+                        raise UnsupportedWorkbook() from exc
+                    raise
+                for sheet in book.sheets():
                     for i in range(sheet.nrows):
                         yield (
                             f"{sheet.name} {i + 1}행",
@@ -180,7 +201,7 @@ def pages(data, budget, depth=0):
 def analyse(data):
     matches, info = [], []
     seen = False
-    for page, text in pages(data, [500, 64 * MB]):
+    for page, text in pages(data, [500, 96 * MB]):
         seen = True
         for line in text.splitlines():
             line = " ".join(re.sub(r"[\x00-\x1f]", " ", line).split())
@@ -201,5 +222,9 @@ if __name__ == "__main__":
             print(json.dumps(analyse(sys.stdin.buffer.read())))
         except ProtectedSection:
             sys.exit(5)
+        except ProtectedOffice:
+            sys.exit(6)
+        except UnsupportedWorkbook:
+            sys.exit(7)
         except PermissionError:
             sys.exit(4)

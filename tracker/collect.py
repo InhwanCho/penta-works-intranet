@@ -88,6 +88,12 @@ session.headers["Accept"] = (
 
 
 PROTECTED_HWPX = "암호화된 HWPX · 본문 확인 불가"
+DOCUMENT_WARNINGS = {
+    4: "보호 문서(DRM)",
+    5: PROTECTED_HWPX,
+    6: "암호화된 Office 문서 · 본문 확인 불가",
+    7: "미지원 통합문서 버전 · 원문 확인 필요",
+}
 
 
 def stat(src):
@@ -95,7 +101,7 @@ def stat(src):
 
 
 def fail(src, msg):
-    warning = str(msg).endswith(("보호 문서(DRM)", PROTECTED_HWPX)) or str(msg).startswith(
+    warning = str(msg).endswith(tuple(DOCUMENT_WARNINGS.values())) or str(msg).startswith(
         ("종료 또는 상세 비공개", "종료 공고 상세 비공개")
     )
     errors = stat(src)["경고" if warning else "오류"]
@@ -144,15 +150,15 @@ def analyse(data):
             env=dict(os.environ, TMPDIR=folder),
         )
         try:
-            result = proc.communicate(data, timeout=65)[0]
+            # Scanned appraisals can require OCR on dozens of pages.
+            timeout = 420 if data.startswith((b"%PDF-", b"PK")) else 65
+            result = proc.communicate(data, timeout=timeout)[0]
         except subprocess.TimeoutExpired:
             os.killpg(proc.pid, signal.SIGKILL)
             proc.wait()
             raise ValueError("분석 시간 제한")
-        if proc.returncode == 5:
-            raise ValueError(PROTECTED_HWPX)
-        if proc.returncode == 4:
-            raise ValueError("보호 문서(DRM)")
+        if proc.returncode in DOCUMENT_WARNINGS:
+            raise ValueError(DOCUMENT_WARNINGS[proc.returncode])
         if proc.returncode:
             raise ValueError("형식/추출 실패")
         return json.loads(result)
@@ -164,8 +170,9 @@ def inspect_files(src, no, links, store=True, supplied=None):
     global archive_bytes
     for name, url in links:
         try:
-            data = fetch(url, limit=24 * MB) if supplied is None else supplied
-            if len(data) > 24 * MB:
+            limit = (48 if src == "온비드 상세" else 24) * MB
+            data = fetch(url, limit=limit) if supplied is None else supplied
+            if len(data) > limit:
                 raise ValueError("크기 제한")
             digest = hashlib.sha256(data).hexdigest()
             if digest in previous or digest in cache:
@@ -197,7 +204,7 @@ def inspect_files(src, no, links, store=True, supplied=None):
             if any(EQUIP.search(line) for _, line in info):
                 evidence.append([name, url, digest, info])
         except Exception as e:
-            if str(e) not in ("보호 문서(DRM)", PROTECTED_HWPX):
+            if str(e) not in tuple(DOCUMENT_WARNINGS.values()):
                 errors += 1
             fail(src, f"{no} {name} {e}")
     if errors:

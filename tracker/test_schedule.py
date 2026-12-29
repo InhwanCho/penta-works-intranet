@@ -72,7 +72,7 @@ class ScheduleTest(unittest.TestCase):
 
     def test_public_summary(self):
         rows = {
-            "온비드 상세": {"조회": 42, "오류": []},
+            "온비드 상세": {"조회": 42, "오류": [], "경고": ["문서1", "문서2"]},
             "온비드 진행공고": {"조회": 54, "오류": ["한도"]},
         }
         obj = public_summary(
@@ -92,6 +92,7 @@ class ScheduleTest(unittest.TestCase):
         self.assertEqual(obj["sites"]["온비드"]["count"], 42)
         self.assertEqual(len(obj["sites"]), 1)
         self.assertTrue(obj["sites"]["온비드"]["errors"])
+        self.assertEqual(len(obj["sites"]["온비드"]["warnings"]), 2)
         self.assertEqual(obj["gaps"], 1)
         self.assertEqual(digest(rows), digest(dict(reversed(list(rows.items())))))
 

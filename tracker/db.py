@@ -89,7 +89,9 @@ def public_summary(r):
             entry["count"] += v["조회"]
         for field, prop in [("오류", "errors"), ("경고", "warnings")]:
             if v.get(field):
-                entry[prop].append(name + " · " + v[field][0][:145])
+                # Keep each affected public notice visible, even on repeated failures.
+                for message in v[field]:
+                    entry[prop].append(name + " · " + message[:145])
     return dict(
         started=r["시작"],
         scope=r["범위"],
