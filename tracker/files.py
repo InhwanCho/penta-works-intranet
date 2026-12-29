@@ -1,5 +1,6 @@
 """Untrusted documents. Run in a short lived child with no credentials."""
 
+import hashlib
 import io
 import json
 import os
@@ -84,7 +85,37 @@ def check_hwpx(z, sections):
             raise ProtectedSection(path)
 
 
-def pages(data, budget, depth=0):
+BUNDLE = re.compile(
+    r"일괄|묶음|혼합|별첨|목록\s*참조|외\s*\d|\d+\s*종|등\s*(?:불용|매각|처분|장비|물품)"
+    r"|(?:불용|의료|연구|실험)\s*(?:물품|장비|기기)\s*(?:등|매각|처분|공매|목록)"
+)
+
+
+def needs_full(text):
+    return bool(EQUIP.search(text) or MAKER.search(text) or BUNDLE.search(text))
+
+
+class Scan:
+    def __init__(self, full):
+        self.full = full
+        self.cue = False
+        self.skipped = False
+        self.ocr = {}
+
+    def recognize(self, data, page=0):
+        key = (hashlib.sha256(data).digest(), page)
+        if key not in self.ocr:
+            image = "input"
+            if page:
+                command("pdftoppm", "-scale-to", "2000", "-f", str(page),
+                        "-l", str(page), "-singlefile", "-png", "input", "scan")
+                image = "scan.png"
+            self.ocr[key] = command("tesseract", image, "stdout", "-l", "kor+eng")
+        return self.ocr[key]
+
+
+def pages(data, budget, depth=0, scan=None):
+    scan = scan or Scan(True)
     buf = io.BytesIO(data)
     if data.startswith(b"PK\x03\x04"):
         with zipfile.ZipFile(buf) as z:
@@ -128,10 +159,19 @@ def pages(data, budget, depth=0):
             if not xml:
                 if depth >= 2:
                     raise ValueError("nested zip")
+                pictures = 0
                 for e in z.infolist():
                     if e.is_dir() or e.filename.startswith("__MACOSX/"):
                         continue
-                    for page, text in pages(z.read(e), budget, depth + 1):
+                    part = z.read(e)
+                    if needs_full(e.filename):
+                        scan.full = scan.cue = True
+                    if part.startswith((b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")):
+                        pictures += 1
+                        if pictures > 1 and not scan.full:
+                            scan.skipped = True
+                            continue
+                    for page, text in pages(part, budget, depth + 1, scan):
                         yield e.filename + " " + page, text
         return
     if olefile.isOleFile(buf):
@@ -173,36 +213,30 @@ def pages(data, budget, depth=0):
         count = int(re.search(r"Pages:\s+(\d+)", command("pdfinfo", "input"))[1])
         if count > 100:
             raise ValueError("PDF page limit")
-        for i, text in enumerate(
-            command("pdftotext", "-layout", "input", "-").split("\f")[:count], 1
-        ):
+        texts = command("pdftotext", "-layout", "input", "-").split("\f")
+        if any(needs_full(text) for text in texts):
+            scan.full = scan.cue = True
+        for i in range(1, count + 1):
+            text = texts[i-1] if i <= len(texts) else ""
             if len(text.strip()) < 20:
-                command(
-                    "pdftoppm",
-                    "-scale-to",
-                    "2000",
-                    "-f",
-                    str(i),
-                    "-l",
-                    str(i),
-                    "-singlefile",
-                    "-png",
-                    "input",
-                    "scan",
-                )
-                text += command("tesseract", "scan.png", "stdout", "-l", "kor+eng")
+                if i <= 4 or scan.full:
+                    text += scan.recognize(data, i)
+                else:
+                    scan.skipped = True
             yield f"{i}쪽", text
     elif data.startswith((b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")):
-        yield "사진", command("tesseract", "input", "stdout", "-l", "kor+eng")
+        yield "사진", scan.recognize(data)
     else:
         raise ValueError("unknown file signature")
 
 
-def analyse(data):
+def extract(data, scan):
     matches, info = [], []
     seen = False
-    for page, text in pages(data, [500, 96 * MB]):
+    for page, text in pages(data, [500, 96 * MB], scan=scan):
         seen = True
+        if not scan.cue and needs_full(text):
+            scan.full = scan.cue = True
         for line in text.splitlines():
             line = " ".join(re.sub(r"[\x00-\x1f]", " ", line).split())
             if EQUIP.search(line) or MAKER.search(line):
@@ -215,11 +249,25 @@ def analyse(data):
     return matches + info
 
 
+def scan_document(data, full=False):
+    scan = Scan(full)
+    lines = extract(data, scan)
+    if scan.skipped and scan.full:
+        # A later ZIP entry supplied context for an earlier preview.
+        scan.skipped = False
+        lines = extract(data, scan)
+    return {"lines": lines, "partial": scan.skipped, "expand": scan.cue}
+
+
+def analyse(data):
+    return scan_document(data)["lines"]
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         os.chdir(folder)
         try:
-            print(json.dumps(analyse(sys.stdin.buffer.read())))
+            print(json.dumps(scan_document(sys.stdin.buffer.read(), "--full" in sys.argv)))
         except ProtectedSection:
             sys.exit(5)
         except ProtectedOffice:

@@ -17,7 +17,7 @@ from urllib.parse import urljoin, urlsplit
 import requests
 from boards import BOARDS, listings, DYNAMIC
 from bs4 import BeautifulSoup
-from files import EQUIP, MB
+from files import EQUIP, MB, needs_full
 
 BASE = "https://www.onbid.co.kr/op/"
 SEARCH = BASE + "cltrpbancinf/toppagemng/unfsrch/UnfSrchController/srchUnf.do"
@@ -139,10 +139,10 @@ def fetch(url, post=None, params=None, limit=5 * MB):
                 ) from None
 
 
-def analyse(data):
+def scan_file(data, full):
     with tempfile.TemporaryDirectory() as folder:
         proc = subprocess.Popen(
-            [sys.executable, "files.py"],
+            [sys.executable, "files.py"] + (["--full"] if full else []),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -164,26 +164,63 @@ def analyse(data):
         return json.loads(result)
 
 
-def inspect_files(src, no, links, store=True, supplied=None):
+def analyse(data):
+    return scan_file(data, False)["lines"]
+
+
+def cached_scan(data, digest, full):
+    result = cache.get(digest, previous.get(digest))
+    # Before staged OCR every cached document had been scanned in full.
+    if isinstance(result, list):
+        result = dict(lines=result, partial=False,
+                      expand=any(needs_full(line) for _, line in result))
+    if result is None or (full and result["partial"]):
+        result = scan_file(data, full)
+        report["분석"] += 1
+    else:
+        report["캐시"] += 1
+    cache[digest] = result
+    return result
+
+
+def inspect_files(src, no, links, store=True, supplied=None, context="", force_full=False):
     errors = 0
     evidence = []
     global archive_bytes
-    for name, url in links:
+    full = force_full or needs_full(context) or any(needs_full(name) for name, _ in links)
+    deferred = []
+    queue = [(i, None) for i in range(len(links))]
+    photo_seen = False
+    # Append skipped previews only once if a later attachment changes the scope.
+    for index, expected in queue:
+        name, url = links[index]
+        if not full and re.search(r"\.(jpe?g|png)$", name, re.I):
+            if photo_seen:
+                deferred.append((index, None))
+                continue
         try:
             limit = (48 if src == "온비드 상세" else 24) * MB
-            data = fetch(url, limit=limit) if supplied is None else supplied
+            if isinstance(supplied, list):
+                data = base64.b64decode(supplied[index], validate=True)
+            else:
+                data = fetch(url, limit=limit) if supplied is None else supplied
             if len(data) > limit:
                 raise ValueError("크기 제한")
             digest = hashlib.sha256(data).hexdigest()
-            if digest in previous or digest in cache:
-                report["캐시"] += 1
-                info = cache.get(digest, previous.get(digest))
-            else:
-                info = analyse(data)
-                report["분석"] += 1
-            cache[digest] = info
+            if expected and digest != expected:
+                raise ValueError("재분석 중 첨부 변경")
+            result = cached_scan(data, digest, full)
+            if data.startswith((b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")):
+                photo_seen = True
+            info = result["lines"]
+            if result["partial"]:
+                deferred.append((index, digest))
+            if not full and result["expand"]:
+                full = True
+                queue.extend(deferred)
+                deferred.clear()
             if (
-                src == "연세의료원"
+                not expected and src == "연세의료원"
                 and re.fullmatch(r"BD\d{9}", no)
                 and re.fullmatch(
                     r"https://sevit[.]yuhs[.]ac/rest/api/download[.]do[?]id=[a-f0-9-]{36}-file",
@@ -401,7 +438,15 @@ def onbid(db):
                     re.DOTALL,
                 )
             ]
-            evidence = inspect_files(src, no, links)
+            context = " ".join(
+                clean(a.get(k)) for a in rows.values()
+                for k in ("onbidCltrNm", "onbidPbancNm")
+            )
+            if len(rows) > 1 or any(a.get("batcBidYn") == "Y" for a in rows.values()):
+                context += " 일괄"
+            evidence = inspect_files(
+                src, no, links, context=context, force_full=bool(known.intersection(rows))
+            )
             if stat(src).get("첨부실패", 0) > before:
                 pending["details"][url] = rows
             if evidence:
@@ -511,7 +556,9 @@ def board(src, url, existing):
                         and href.startswith("https://")
                     ):
                         links.append((a.get_text(strip=True), href))
-            ev = inspect_files(src, no, links, src == "연세의료원")
+            ev = inspect_files(
+                src, no, links, src == "연세의료원", context=title, force_full=no in existing
+            )
             if (
                 not links
                 and re.search("첨부파일|다운로드", text)
@@ -589,16 +636,17 @@ def dynamic(src, row, start):
         fail(src, error)
     if src == "나라장터":
         report["나라장터상세"] = row.get("details", [])
+    groups = {}
     for notice, filename, encoded in row.get("files", []):
-        try:
-            raw = base64.b64decode(encoded, validate=True)
-            evidence = inspect_files(src, notice, [(filename, BOARDS[src])], False, raw)
-            if evidence:
-                report.setdefault("문서근거", {}).setdefault(notice, []).extend(
-                    evidence
-                )
-        except ValueError:
-            fail(src, notice + " 첨부 응답 형식")
+        groups.setdefault(notice, []).append((filename, encoded))
+    for notice, group in groups.items():
+        context = " ".join(str(r[0]) for r in row.get("review", []) if str(notice) in str(r[1]))
+        evidence = inspect_files(
+            src, notice, [(name, BOARDS[src]) for name, _ in group],
+            False, [encoded for _, encoded in group], context=context,
+        )
+        if evidence:
+            report.setdefault("문서근거", {}).setdefault(notice, []).extend(evidence)
     if stat(src)["오류"]:
         if src == "나라장터":
             pending["g2b"] = state.get("g2b", [])
