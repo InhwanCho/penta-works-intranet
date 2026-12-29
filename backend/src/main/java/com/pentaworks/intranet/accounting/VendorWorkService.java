@@ -20,6 +20,7 @@ public class VendorWorkService {
     // Keep the SQL listing and Java review suggestion on the same date formats.
     private static final String DATE_SUFFIX = "^(20[0-9]{6}|[0-9]{6}|[0-9]{1,2}[/／][0-9]{1,2})$";
     private static final Pattern SUFFIX = Pattern.compile(DATE_SUFFIX);
+    private static final Pattern TRAILING_DATE = Pattern.compile("(?:^|[^0-9])" + DATE_SUFFIX.substring(1));
     private static final Pattern SAVED_DATE = Pattern.compile("^작업·배송일 ([0-9]{4}-[0-9]{2}-[0-9]{2}) · ");
     private final JdbcTemplate jdbc;
 
@@ -61,18 +62,31 @@ public class VendorWorkService {
 
     public record Suggestion(LocalDate workDate, String note) {}
 
+    private static boolean geonseung(String vendor, String memo) {
+        return "건승라이프".equals(vendor) && memo.startsWith("건승");
+    }
+
+    static LocalDate workDate(String vendor, String prefix, String memo, LocalDate paidDate) {
+        if (geonseung(vendor, memo)) {
+            var match = TRAILING_DATE.matcher(memo);
+            return match.find() ? suffixDate(match.group(1), paidDate) : null;
+        }
+        return suffixDate(memo.substring(prefix.length()), paidDate);
+    }
+
     public Suggestion suggest(String description, LocalDate paidDate) {
         String memo = compact(description);
         var matchingRule = rules().stream()
-            .filter(rule -> memo.startsWith(rule.memoPrefix()))
             .filter(rule -> {
+                if (geonseung(rule.vendorName(), memo)) return true;
+                if (!memo.startsWith(rule.memoPrefix())) return false;
                 String suffix = memo.substring(rule.memoPrefix().length());
                 return suffix.isEmpty() || SUFFIX.matcher(suffix).matches();
             })
-            .max(Comparator.comparingInt(rule -> rule.memoPrefix().length()));
+            .max(Comparator.comparingInt(rule -> geonseung(rule.vendorName(), memo) ? Integer.MAX_VALUE : rule.memoPrefix().length()));
         if (matchingRule.isEmpty() || !matchingRule.get().active()) return null;
         Rule rule = matchingRule.get();
-        return new Suggestion(suffixDate(memo.substring(rule.memoPrefix().length()), paidDate), rule.vendorName() + " 작업·배송비");
+        return new Suggestion(workDate(rule.vendorName(), rule.memoPrefix(), memo, paidDate), rule.vendorName() + " 작업·배송비");
     }
 
     public record Filters(List<Long> ruleIds, List<String> states, LocalDate workFrom, LocalDate workTo,
@@ -101,14 +115,14 @@ public class VendorWorkService {
             JOIN accounting_bank_accounts a ON a.id=t.bank_account_id
             JOIN accounting_vendor_work_rules r ON %s
             WHERE t.withdraw_amount>0 AND a.currency='KRW' AND COALESCE(t.classification,'')<>'INTERNAL_TRANSFER'
-            ORDER BY CHAR_LENGTH(r.memo_prefix) DESC
+            ORDER BY (r.vendor_name='건승라이프' AND TRIM(t.description) LIKE '건승%') DESC, CHAR_LENGTH(r.memo_prefix) DESC
             """.formatted(memoMatchSql()), (rs, n) -> {
                 String description = rs.getString("description");
                 String note = rs.getString("review_note");
                 boolean reviewed = rs.getBoolean("reviewed_without_plan");
                 String status = reviewed ? "reviewed" : rs.getBoolean("linked") ? "linked" : "pending";
-                LocalDate workDate = reviewed ? savedDate(note) : suffixDate(
-                    compact(description).substring(rs.getString("memo_prefix").length()), rs.getDate("trans_at").toLocalDate());
+                LocalDate workDate = reviewed ? savedDate(note) : workDate(
+                    rs.getString("vendor_name"), rs.getString("memo_prefix"), compact(description), rs.getDate("trans_at").toLocalDate());
                 return new Entry(rs.getLong("id"), rs.getLong("rule_id"), rs.getBoolean("rule_active"), rs.getString("vendor_name"), description,
                     rs.getString("trans_at"), rs.getString("alias"), rs.getBigDecimal("withdraw_amount"),
                     workDate, !reviewed && workDate != null, status, note);
@@ -139,8 +153,8 @@ public class VendorWorkService {
     static String memoMatchSql() {
         String compactMemo = "LOWER(REGEXP_REPLACE(COALESCE(t.description,''), '[[:space:]]+', ''))";
         String tail = "SUBSTRING(" + compactMemo + ", CHAR_LENGTH(r.memo_prefix)+1)";
-        return "BINARY LEFT("+compactMemo+", CHAR_LENGTH(r.memo_prefix))=BINARY r.memo_prefix"
-            + " AND ("+tail+"='' OR "+tail+" REGEXP '"+DATE_SUFFIX+"')";
+        return "((r.vendor_name='건승라이프' AND LEFT("+compactMemo+",2)='건승') OR (BINARY LEFT("+compactMemo+", CHAR_LENGTH(r.memo_prefix))=BINARY r.memo_prefix"
+            + " AND ("+tail+"='' OR "+tail+" REGEXP '"+DATE_SUFFIX+"')))";
     }
 
     private static boolean inRange(LocalDate date, LocalDate from, LocalDate to) {

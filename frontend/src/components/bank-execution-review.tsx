@@ -20,7 +20,7 @@ type BankReviewData = {
   transaction: { id: number; available: number; trans_at: string; description: string; deposit_amount: number; withdraw_amount: number; account_name: string; reviewed_without_plan: boolean; review_version: number; review_note: string; reviewed_at: string | null; review_invoice_id?: number | null; receipt_party?: string | null; classification: string };
   plans: (CashPlan & { linked_amount: number; recommended: boolean; match_reason: string; reversal: boolean })[];
 };
-export function BankExecutionReview({ id, date, onCompleted }: { id: number; date: string; onCompleted: () => void }) {
+export function BankExecutionReview({ id, date, onCompleted, enterWorkDate = false }: { enterWorkDate?: boolean; id: number; date: string; onCompleted: () => void }) {
   const [from, setFrom] = useState(shiftDate(date, -45));
   const [to, setTo] = useState(shiftDate(date, 45));
   const [search, setSearch] = useState("");
@@ -31,7 +31,7 @@ export function BankExecutionReview({ id, date, onCompleted }: { id: number; dat
   const [invoiceId, setInvoiceId] = useState("");
   const [noteOverride, setNoteOverride] = useState<string | null>(null);
   const [workDateOverride, setWorkDateOverride] = useState<string | null>(null);
-  const [withoutPlanOpen, setWithoutPlanOpen] = useState(false);
+  const [withoutPlanOpen, setWithoutPlanOpen] = useState(enterWorkDate);
   const withoutPlanId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

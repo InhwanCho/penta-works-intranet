@@ -23,7 +23,12 @@ class VendorWorkDateTest {
         assertEquals(paid, service.suggest("건승라이프12/28",paid).workDate());
         assertNull(service.suggest("건승라이프2/30",paid).workDate());
         assertNull(service.suggest("엠티코리아",paid).workDate());
-        assertNull(service.suggest("건승수원센텀",paid));
+        assertEquals("건승라이프 작업·배송비", service.suggest("건승수원센텀",paid).note());
+        assertNull(service.suggest("건승수원센텀",paid).workDate());
+        assertEquals(LocalDate.of(2026,11,22), service.suggest("건승수원센텀11／22",paid).workDate());
+        assertEquals(LocalDate.of(2026,9,23), service.suggest("건승라이프20260923",paid).workDate());
+        assertNull(service.suggest("건승",paid).workDate());
+        assertNull(service.suggest("기타건승",paid));
         assertNull(service.suggest("무한로지스11/22기타",paid));
     }
 }

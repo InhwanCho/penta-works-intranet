@@ -93,11 +93,11 @@ export function VendorWorkTracking({ active = true }: {active?: boolean}) {
           </tr></thead>
           <tbody>{entries.map(entry => <tr key={entry.id}>
             <td><strong>{entry.vendorName}</strong></td>
-            <td>{entry.workDate ?? "—"}{entry.suggested && <small>적요 기준</small>}</td>
+            <td>{entry.workDate ?? (entry.status === "pending" ? "미입력" : "—")}{entry.suggested && <small>적요 기준</small>}</td>
             <td>{minute(entry.paidAt)}</td>
             <td>{entry.description}<small>{entry.account}</small>{entry.note && <small className="cash-memo">{entry.note}</small>}</td>
             <td className="number">{money(entry.amount)}</td><td>{labels[entry.status]}</td>
-            <td><button type="button" onClick={() => setReview(entry)}>{entry.status === "pending" ? "거래 확인" : "거래 보기"}</button></td>
+            <td><button type="button" onClick={() => setReview(entry)}>{entry.status === "pending" ? (entry.workDate ? "거래 확인" : "작업일 입력") : "거래 보기"}</button></td>
           </tr>)}
           {data.isPending && <tr><td colSpan={7}><AccountingLoader /></td></tr>}
           {data.isSuccess && !entries.length && <tr><td colSpan={7}><p className="cash-empty">조건에 맞는 업체 거래가 없습니다.</p></td></tr>}</tbody>
@@ -114,7 +114,7 @@ export function VendorWorkTracking({ active = true }: {active?: boolean}) {
         : <VendorRuleManagement rules={rules.data ?? []} />}
     </CashDialog>}
     {review && <CashDialog title="은행거래 연결·확인" wide onClose={() => setReview(null)}>
-      <BankExecutionReview key={review.id} id={review.id} date={review.paidAt.slice(0, 10)} onCompleted={() => setReview(null)} />
+      <BankExecutionReview enterWorkDate={!review.workDate && review.status === "pending"} key={review.id} id={review.id} date={review.paidAt.slice(0, 10)} onCompleted={() => setReview(null)} />
     </CashDialog>}
   </>;
 }
@@ -155,7 +155,7 @@ function VendorRuleManagement({ rules }: { rules: Rule[] }) {
   }
 
   return <div className="vendor-work-management">
-    <p className="cash-muted">은행 적요에서 날짜 앞에 찍히는 이름을 등록하세요. 예를 들어 무한로지스11/22이면 무한로지스를 입력합니다. 연도가 없는 날짜는 출금일을 기준으로 당일 또는 그 이전의 가장 가까운 날짜를 제안합니다. 사용 중지한 업체의 거래는 업체 필터에서 개별 조회할 수 있습니다.</p>
+    <p className="cash-muted">은행 적요에서 날짜 앞에 찍히는 이름을 등록하세요. 예를 들어 무한로지스11/22이면 무한로지스를 입력합니다. 연도가 없는 날짜는 출금일을 기준으로 당일 또는 그 이전의 가장 가까운 날짜를 제안합니다. 건승으로 시작하는 적요는 모두 건승라이프로 분류합니다. 사용 중지한 업체의 거래는 업체 필터에서 개별 조회할 수 있습니다.</p>
     <div className="cash-table-scroll" role="region" aria-label="추적 업체 목록" tabIndex={0}>
       <AccountingRecordTable primary={[0,2,3]} className="cash-table">
         <thead><tr><th scope="col">업체</th><th scope="col">은행 적요 이름</th><th scope="col">추적 상태</th><th scope="col">관리</th></tr></thead>
