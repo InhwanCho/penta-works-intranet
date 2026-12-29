@@ -213,3 +213,25 @@ class ScheduleTest(unittest.TestCase):
             )
             self.assertEqual(collect.pending["g2b"], [record])
             self.assertEqual(collect.pending["boards"], {})
+
+    @patch.dict("os.environ", {}, clear=True)
+    def test_retry_refresh_keeps_original_checkpoint(self):
+        import collect as c
+
+        key = "2026-1200-123456"
+        row = dict(onbidPbancNo="123", pbctNo="45", scrnIndctCltrMngNo=key,
+                   onbidCltrNm="MRI", pbctStatNm="closed")
+        url = c.detail(row)
+        state = {"details": {url: {key: dict(row, pbctStatNm="open")}}}
+        before = digest(state)
+        with (
+            patch.object(c, "state", state),
+            patch.object(c, "pending", {"details": {}, "gaps": {}}),
+            patch.object(c, "report", {**report, "출처": {}, "범위": "증분"}),
+            patch.object(c, "TERMS", ["MRI"]),
+            patch.object(c, "page_of", return_value=(1, [row])),
+            patch.object(c, "fetch", side_effect=ValueError("offline")),
+        ):
+            c.onbid([])
+            self.assertEqual(c.pending["details"][url][key]["pbctStatNm"], "closed")
+            self.assertEqual(digest(state), before)

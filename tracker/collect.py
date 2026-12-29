@@ -1,5 +1,6 @@
 from schedule import scan, windows, plan, since
 import base64
+import copy
 import hashlib
 import html
 import json
@@ -249,7 +250,7 @@ def onbid(db):
             or not x["amount"]
         )
     }
-    todo = {} if tracked else state.get("details", {}).copy()
+    todo = {} if tracked else copy.deepcopy(state.get("details", {}))
     report["분할"] = 0
     report["재시도상세"] = len(todo)
 
