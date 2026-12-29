@@ -27,7 +27,6 @@ import {
 
 export type Edit =
   | { kind: "projects"; record?: Project }
-  | { kind: "topics" }
   | { kind: "expenses"; record?: Expense; evidence?: boolean; cardId?: number };
 type Props = { data: Workspace; me: Actor; projectId: number; topicId: number };
 export function Documents({ docs }: { docs: Doc[] }) {
@@ -193,10 +192,8 @@ export function EditDrawer({
       const documents = [];
       for (const { file, kind } of files) documents.push({ id: (await uploadResearch(file)).id, kind });
       const body =
-        edit.kind === "topics"
-          ? { ...values, projectId: pid }
-          : edit.kind === "projects"
-            ? { ...p, ...values, starts: values.starts || null, ends: values.ends || null, documents }
+        edit.kind === "projects"
+            ? { goal: "", ...p, ...values, starts: values.starts || null, ends: values.ends || null, documents }
             : {
                 id: e?.id,
                 version: e?.version,
@@ -221,7 +218,7 @@ export function EditDrawer({
   }
   return (
     <OfficeDrawer
-      title={{ projects: "연구 과제", topics: "새 연구 주제", expenses: "연구비 청구" }[edit.kind]}
+      title={{ projects: "연구 과제", expenses: "연구비 청구" }[edit.kind]}
       onClose={() => {
         if (!busy) close();
       }}
@@ -287,19 +284,10 @@ export function EditDrawer({
           )}
           {edit.kind === "expenses" ? (
             <>
-              <label>
-                연구 주제
-                <select key={pid} required name="topicId" defaultValue={e?.topicId || topicId || ""}>
-                  <option value="">주제 선택</option>
-                  {data.topics
-                    .filter((t) => t.projectId === pid)
-                    .map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
+              <input type="hidden" name="topicId" value={
+                data.topics.find(t => t.projectId === pid && t.id === e?.topicId)?.id ??
+                data.topics.find(t => t.projectId === pid && t.name === data.projects.find(p => p.id === pid)?.name)?.id ?? ""
+              } />
               <div className="rd-pair">
                 <label>
                   구매일
@@ -500,12 +488,8 @@ export function EditDrawer({
           ) : (
             <>
               <label>
-                {edit.kind === "projects" ? "과제명" : "연구 주제"}
+                과제명
                 <input name="name" required maxLength={160} readOnly={!!p} defaultValue={p?.name} />
-              </label>
-              <label>
-                연구 목표
-                <textarea name="goal" maxLength={4000} defaultValue={p?.goal} />
               </label>
               {edit.kind === "projects" && (
                 <>
@@ -601,9 +585,8 @@ export function Costs({
   projectId,
   topicId,
   open,
-  select,
   change,
-}: Props & { open: (edit: Edit) => void; select: (id: number) => void; change: (id: number) => void }) {
+}: Props & { open: (edit: Edit) => void; change: (id: number) => void }) {
   const current = today().slice(0, 7);
   const [month, setMonth] = useState(topicId ? "" : current);
   const [q, setQ] = useState(""),
@@ -613,12 +596,11 @@ export function Costs({
   const [filters, setFilters] = useState(false),
     [exportsOpen, setExportsOpen] = useState(false);
   const topics = data.topics.filter((t) => !projectId || t.projectId === projectId);
-  const names = new Map(topics.map((t) => [t.id, t.name]));
+  const names = new Map(topics.map((t) => [t.id, data.projects.find(p => p.id === t.projectId)?.name]));
   const selected = data.expenses.filter(
     (e) =>
       (!month || e.purchased.startsWith(month)) &&
-      names.has(e.topicId) &&
-      (!topicId || e.topicId === topicId),
+      names.has(e.topicId),
   );
   const entries = selected.map((e) => ({ e, items: itemsOf(e), lack: missing(e, data.documents) }));
   const visible = entries.filter(
@@ -630,7 +612,6 @@ export function Costs({
   );
   const rows = visible.map((v) => v.e);
   const params = new URLSearchParams();
-  if (topicId) params.set("topicId", String(topicId));
   if (projectId) params.set("projectId", String(projectId));
   if (month) params.set("month", month);
   if (rows.length !== selected.length) params.set("ids", rows.map((e) => e.id).join(","));
@@ -638,7 +619,7 @@ export function Costs({
   const statuses = ["작성 중", "청구 대기", "청구 완료"];
 
   const pending = rows.filter((row) => !row.amount).length;
-  const extraCount = [topicId, status, tax].filter(Boolean).length;
+  const extraCount = [status, tax].filter(Boolean).length;
   function clearRows() {
     setOnly(false);
     setStatus("");
@@ -656,11 +637,9 @@ export function Costs({
   }
   const first = !data.expenses.length;
   const openNew = () =>
-    open({ kind: !data.projects.length ? "projects" : !topics.length ? "topics" : "expenses" });
+    open({ kind: !data.projects.length ? "projects" : "expenses" });
   const emptyLabel = !data.projects.length
     ? "과제 등록"
-    : !topics.length
-      ? "연구 주제 등록"
       : first
         ? "첫 연구비 등록"
         : "연구비 청구";
@@ -740,10 +719,6 @@ export function Costs({
         )}
         {filters && (
           <div className="rd-cost-options">
-            <select aria-label="주제" value={topicId} onChange={(ev) => select(+ev.target.value)}>
-              <option value={0}>주제 전체</option>
-              {topics.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
             {fieldFilters}
           </div>
         )}
@@ -760,7 +735,7 @@ export function Costs({
           </h3>
           <p>
             {!topics.length
-              ? "연구비를 청구할 과제와 연구 주제를 먼저 등록해 주세요."
+              ? "연구비를 청구할 과제를 먼저 등록해 주세요."
               : "국내 구매는 영수증을, 해외 구매는 영수증과 인보이스를 준비해 주세요. 인보이스 발급이 어려우면 주문내역서로 대체할 수 있습니다."}
           </p>
           <div className="rd-row">
@@ -798,7 +773,7 @@ export function Costs({
                     {[
                       "구매일",
                       "품목 · 거래처",
-                      "연구 주제",
+                      "연구 과제",
                       "결제 금액",
                       "청구 상태",
                       "공제 여부",

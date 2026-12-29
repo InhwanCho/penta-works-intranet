@@ -64,7 +64,6 @@ async function definition(records: Note[], topic?: Topic): Promise<TDocumentDefi
             "참여 연구자",
             Array.from(new Set(records.flatMap((n) => n.researchers.split(",").map((s) => s.trim())))).join(", "),
           ],
-          ...(topic?.goal ? [["연구 목표", topic.goal]] : []),
         ],
       },
       layout: "lightHorizontalLines",

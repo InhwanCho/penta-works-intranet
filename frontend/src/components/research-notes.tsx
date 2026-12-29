@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { useApiQuery } from "@/lib/use-api-query";
 import type { WorkshopRepairRow } from "@/lib/workshop-repairs";
 import { useOfficeTabActive } from "./office-tab-context";
-import { Costs, EditDrawer, Documents, type Edit } from "./research-expenses";
+import { Costs, EditDrawer, type Edit } from "./research-expenses";
 import {
   shiftMonth,
   type Workspace,
@@ -499,7 +499,7 @@ function NoteForm({
         <h2>
           연구노트 {initial ? "수정" : "작성"}　
           <small>
-            {project} 〉 {topic.name}
+            {project}
           </small>
         </h2>
         <input name="project" type="hidden" defaultValue={project} />
@@ -607,7 +607,7 @@ function NoteForm({
             </label>
             <label className="rn-wide">
               참여 연구자
-              <input name="researchers" defaultValue={initial?.researchers ?? me.name} required maxLength={255} />
+              <input name="researchers" defaultValue={initial?.researchers ?? (topic.owner || me.name)} required maxLength={255} />
               <small>실제로 참여한 분의 이름을 모두 적어 주세요.</small>
             </label>
             <div className="rn-wide rn-link-box">
@@ -859,17 +859,17 @@ function Overview({
     return { t, list, names, label };
   });
   const rows = topicRows.filter(({ t, list, names }) =>
-    [t.name, t.goal, ...names, ...list.flatMap(n => [n.title, n.activity, n.result])]
+    [t.name, ...names, ...list.flatMap(n => [n.title, n.activity, n.result])]
       .join(" ").toLowerCase().includes(q.toLowerCase().trim())
   )
     .sort((a, b) => (b.list[0]?.researchDate || "").localeCompare(a.list[0]?.researchDate || ""));
   return (
     <>
       <div className="rd-row rd-period">
-        <b>주제별 연구 기록　{rows.length}</b>
+        <b>과제별 연구 기록　{rows.length}</b>
         <input
           type="search"
-          placeholder="주제, 기록, 연구자 검색" aria-label="주제, 기록, 연구자 검색"
+          placeholder="과제, 기록, 연구자 검색" aria-label="과제, 기록, 연구자 검색"
           value={q}
           onChange={(ev) => setQ(ev.target.value)}
         />
@@ -906,7 +906,7 @@ function Overview({
         <table className="rd-grid">
           <thead>
             <tr>
-              <th>연구 주제</th>
+              <th>연구 과제</th>
               {weeks.map((w, index) => (
                 <th key={w.start} scope="col" title={w.range}>
                   {index + 1}주차
@@ -945,9 +945,9 @@ function Overview({
           </tbody>
         </table>
       </div>
-      {!rows.length && <p>표시할 주제가 없습니다.</p>}
+      {!rows.length && <p>표시할 과제가 없습니다.</p>}
       {rows.some(({ list }) => list[0]?.nextStep?.trim()) && (
-        <section className="rd-plans" aria-label="주제별 다음 실험">
+        <section className="rd-plans" aria-label="과제별 다음 실험">
           <h3>다음 실험</h3>
           {rows.map(({ t, list }) => {
             const latest = list[0];
@@ -989,9 +989,16 @@ export default function ResearchNotes({ me }: { me: Me }) {
   const data = ws.data,
     all = query.data || [],
     chosen = all.find((n) => n.id === id);
-  const topic = data?.topics.find((t) => t.id === (Number(params.get("topic")) || chosen?.topicId));
-  const parent = data?.projects.find((p) => p.id === topic?.projectId);
-  const list = all.filter((n) => topic && n.topicId === topic.id && !n.sample);
+  // Old notes keep their original topic IDs for editing and deep links.
+  const byId = new Map(data?.topics.map(t => [t.id, t]));
+  const roots = (data?.projects ?? []).flatMap(p => {
+    const root = data?.topics.find(t => t.projectId === p.id && t.name === p.name);
+    return root ? [{ ...root, owner: p.members || root.owner }] : [];
+  });
+  const rootFor = (id: number) => roots.find(t => t.projectId === byId.get(id)?.projectId);
+  const topic = rootFor(chosen?.topicId || Number(params.get("topic")));
+  const parent = data?.projects.find(p => p.id === topic?.projectId);
+  const list = all.filter(n => topic && rootFor(n.topicId)?.id === topic.id && !n.sample);
   useEffect(() => {
     if (!active) return;
     const timer = setInterval(() => {
@@ -1023,8 +1030,8 @@ export default function ResearchNotes({ me }: { me: Me }) {
   }
   if (!data || !query.data)
     return <p>{ws.error?.message || query.error?.message || "연구 자료를 불러오는 중…"}</p>;
-  const topics = data.topics.filter((t) => !pid || t.projectId === pid);
-  const costs = data.expenses.filter((e) => e.topicId === topic?.id);
+  const topics = roots.filter((t) => !pid || t.projectId === pid);
+  const costs = data.expenses.filter((e) => rootFor(e.topicId)?.id === topic?.id);
   const projectFilter = (
     <select aria-label="과제 선택" value={pid} onChange={(ev) => project(+ev.target.value)}>
       <option value={0}>전체 과제</option>
@@ -1044,7 +1051,6 @@ export default function ResearchNotes({ me }: { me: Me }) {
     setEdit(undefined);
     if (fromCard) router.replace(path + "?tab=costs", { scroll: false });
   }
-  const addTopic = () => setEdit({ kind: data.projects.length ? "topics" : "projects" });
   const current = editing && editing.id === id ? editing : undefined;
   const samples = all.filter((n) => !n.topicId);
   return (
@@ -1061,15 +1067,11 @@ export default function ResearchNotes({ me }: { me: Me }) {
           close={closeEditor}
           saved={async (newId) => {
             closeEditor();
-            await ws.refetch();
-            if (edit.kind === "projects") {
-              project(newId);
-              if (!edit.record && !writing) go();
-            }
-            if (edit.kind === "topics") {
+            const updated = await ws.refetch();
+            if (edit.kind === "projects" && !edit.record) {
               project(0);
-              if (writing) write(newId);
-              else show(newId);
+              const root = updated.data?.topics.find(t => t.projectId === newId);
+              if (writing && root) write(root.id);
             }
           }}
         />
@@ -1086,7 +1088,7 @@ export default function ResearchNotes({ me }: { me: Me }) {
             key={current?.id || topic.id + "-" + repairId}
             initial={current}
             latest={current ? chosen : undefined}
-            topic={topic}
+            topic={current ? { ...topic, id: current.topicId } : topic}
             project={parent.name}
             previous={list}
             me={me}
@@ -1103,7 +1105,7 @@ export default function ResearchNotes({ me }: { me: Me }) {
           <>
             <div className="rd-row rd-back">
               <button className="rd-link" onClick={() => go()}>
-                ← 주제별 연구 현황
+                ← 과제별 연구 현황
               </button>{" "}
               〉 {parent.name}
               <div className="rd-end rd-row">
@@ -1122,7 +1124,7 @@ export default function ResearchNotes({ me }: { me: Me }) {
                   </button>
                 </div>
                 <h1>{topic.name}</h1>
-                <p>{topic.goal}</p>
+
                 {(oldest ? [...list].reverse() : list).map((n, j) => (
                   <article key={n.id} id={"rd-note-" + n.id} className="rd-post">
                     <div>
@@ -1153,7 +1155,7 @@ export default function ResearchNotes({ me }: { me: Me }) {
                   topic.owner}
                 <hr />
                 <div className="rd-row">
-                  <b>주제 연구비</b>
+                  <b>과제 연구비</b>
                   <button className="rd-end rd-primary" onClick={() => setEdit({ kind: "expenses" })}>
                     ＋ 연구비 등록
                   </button>
@@ -1203,12 +1205,9 @@ export default function ResearchNotes({ me }: { me: Me }) {
       ) : writing ? (
         <>
           <button onClick={() => go()}>← 목록</button>
-          <h2>연구노트를 작성할 주제 선택</h2>
-          <div className="rd-row">
-            {projectFilter}
-            <button onClick={addTopic}>{data.projects.length ? "새 주제" : "과제 등록"}</button>
-          </div>
-          {topics.map((t) => (
+          <h2>연구노트를 작성할 과제 선택</h2>
+          <button onClick={() => setEdit({ kind: "projects" })}>과제 등록</button>
+          {roots.map((t) => (
             <div key={t.id} className="rd-line">
               <button onClick={() => write(t.id)}>{t.name}　기록 작성 →</button>
             </div>
@@ -1225,7 +1224,7 @@ export default function ResearchNotes({ me }: { me: Me }) {
                   ? setEdit({ kind: "projects" })
                   : tab === "costs" && topics.length
                     ? setEdit({ kind: "expenses" })
-                    : addTopic()
+                    : pid && topics.length ? write(topics[0].id) : data.projects.length ? go("?new=1") : setEdit({ kind: "projects" })
               }
             >
               <Plus size={16} />
@@ -1233,7 +1232,7 @@ export default function ResearchNotes({ me }: { me: Me }) {
                 ? "과제 등록"
                 : tab === "costs" && topics.length
                   ? "연구비 청구"
-                  : "새 주제"}
+                  : "연구노트 작성"}
             </button>
           </div>
           <div className="rd-tabs">
@@ -1251,44 +1250,21 @@ export default function ResearchNotes({ me }: { me: Me }) {
             <>
               <div className="rd-projects">
                 {data.projects.map(p => {
-                  const subjects = data.topics.filter(t => t.projectId === p.id);
-                  const records = all.filter(n => !n.sample && subjects.some(t => t.id === n.topicId));
-                  const latest = records[0];
+                  const root = roots.find(t => t.projectId === p.id);
+                  const records = all.filter(n => !n.sample && byId.get(n.topicId)?.projectId === p.id);
                   return (
                     <article className="rd-project-card" key={p.id}>
-                      <div className="rd-project-info">
-                        <div className="rd-row">
-                          <span className="rd-badge">{p.status}</span>
-                          <small>{p.starts || "시작일 미정"} ~ {p.ends || "종료일 미정"}</small>
-                          <button className="rd-end" onClick={() => setEdit({ kind: "projects", record: p })}>
-                            상세 및 수정
-                          </button>
-                        </div>
-                        <h2>{p.name}</h2>
-                        <p>{p.goal}</p>
-                        <div className="rd-members"><small>참여 연구자</small>{p.members || "미등록"}</div>
-                        <Documents docs={data.documents.filter(f => f.projectId === p.id)} />
+                      <div className="rd-row">
+                        <span className="rd-badge">{p.status}</span>
+                        <small>{p.starts || "시작일 미정"}{p.ends && " ~ " + p.ends}</small>
+                        <button className="rd-end" onClick={() => setEdit({ kind: "projects", record: p })}>수정</button>
                       </div>
-                      <div className="rd-project-notes">
-                        <div className="rd-row">
-                          <strong>연구 주제 {subjects.length}개</strong>
-                          <strong>연구노트 {records.length}건</strong>
-                          <button className="rd-end rd-link" onClick={() => { project(p.id); go(); }}>
-                            연구노트 보기 →
-                          </button>
-                        </div>
-                        {subjects.map(t => {
-                          const count = records.filter(n => n.topicId === t.id).length;
-                          return (
-                            <button key={t.id} className="rd-subject" onClick={() => show(t.id)}>
-                              {t.name}<small>{count ? count + "건" : "기록 없음"}</small>
-                            </button>
-                          );
-                        })}
-                        {latest && <Link className="rd-latest" href={url(latest.id)}>
-                          <small>최근 기록　{latest.researchDate}</small>{latest.title}
-                        </Link>}
-                      </div>
+                      <h2>{p.name}</h2>
+                      <small>{p.members || "참여자 미정"}</small>
+                      {root && <div className="rd-row">
+                        <button onClick={() => show(root.id)}>연구노트 {records.length}건</button>
+                        <button className="rd-end rd-primary" onClick={() => write(root.id)}>노트 작성</button>
+                      </div>}
                     </article>
                   );
                 })}
@@ -1302,16 +1278,16 @@ export default function ResearchNotes({ me }: { me: Me }) {
               projectId={pid}
               topicId={costTopic}
               open={setEdit}
-              select={setCostTopic}
+
               change={project}
             />
           ) : (
             <>
               <div className="rd-filter rd-row">
                 과제 {projectFilter}
-                {!data.projects.length && "과제를 등록한 후 주제를 추가하세요."}
+                {!data.projects.length && "과제를 등록해 주세요."}
               </div>
-              <Overview key={pid} month={month} setMonth={setMonth} topics={topics} notes={all} show={show} />
+              <Overview key={pid} month={month} setMonth={setMonth} topics={topics} notes={all.map(n => ({ ...n, topicId: rootFor(n.topicId)?.id ?? n.topicId }))} show={show} />
               {!!samples.length && (
                 <details>
                   <summary>기존 미분류 및 예시 노트</summary>

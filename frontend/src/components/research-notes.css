@@ -708,54 +708,18 @@ html[data-theme="dark"] #rd-top.rd {
     container-type: inline-size;
   }
   & .rd-project-card {
-    margin: 0;
-    padding: 0;
     display: flex;
     flex-direction: column;
+    gap: 10px;
     min-width: 0;
+    padding: clamp(16px, 2vw, 22px);
     background: var(--panel);
     border: var(--rd-rule);
     border-radius: 8px;
-    overflow: hidden;
   }
-  & .rd-project-info, & .rd-project-notes { padding: 20px 24px; min-width: 0; }
-  & .rd-project-info .rd-badge { display: inline-flex; }
-  & .rd-project-info h2 { margin: 18px 0 10px; line-height: 1.4; word-break: keep-all; }
-  & .rd-project-info p { margin: 0 0 18px; white-space: pre-wrap; word-break: keep-all; }
-  & .rd-members { font-size: 14px; }
-  & .rd-members small { margin-right: 14px; }
-  & .rd-project-notes { border-top: var(--rd-rule); font-size: 14px; }
-  & .rd-project-notes > .rd-row { margin-bottom: 8px; }
-  & button.rd-subject {
-    width: 100%;
-    justify-content: space-between;
-    text-align: left;
-    padding: 10px 4px;
-    font-size: 14px;
-    border: 0;
-    border-top: var(--rd-rule);
-    border-radius: 0;
-  }
-  & .rd-subject small { white-space: nowrap; }
-  & .rd-subject:hover { background: var(--rd-hover); color: var(--rd-action); }
-  & .rd-subject:active { background: var(--rd-press); }
-  & .rd-latest {
-    display: block;
-    margin-top: 10px;
-    padding: 12px 14px;
-    background: var(--rd-hover);
-    color: var(--rd-action);
-    font-weight: 600;
-    text-decoration: none;
-    border-radius: 5px;
-  }
-  & .rd-latest small { display: block; margin-bottom: 4px; font-weight: 400; }
-  & .rd-latest:hover { text-decoration: underline; text-underline-offset: 3px; }
-  & .rd-latest:active { background: var(--rd-press); }
-  @container (min-width: 860px) {
-    & .rd-project-card:only-child { display: grid; grid-template-columns: 1fr 1fr; }
-    & .rd-project-card:only-child .rd-project-notes { border-top: 0; border-left: var(--rd-rule); }
-  }
+  & .rd-project-card h2 { margin: 0; font-size: 18px; line-height: 1.45; overflow-wrap: anywhere; }
+  & .rd-project-card > small { margin-bottom: 8px; }
+  & .rd-project-card > .rd-row:last-child { margin-top: auto; padding-top: 14px; border-top: var(--rd-rule); }
   @media (max-width: 800px) {
     & .rd-calendar { display: none; }
     & .rd-mobile-list { display: block; }
@@ -767,9 +731,6 @@ html[data-theme="dark"] #rd-top.rd {
     & select[aria-label="과제 선택"] { flex: 1; }
     & .rd-period input[type="search"] { width: 100%; }
     & .rd-period [role="group"] { width: 100%; justify-content: space-between; gap: 4px; }
-    & .rd-project-info, & .rd-project-notes { padding: 16px; }
-    & .rd-project-info .rd-row small { order: 1; width: 100%; }
-    & .rd-project-info h2 { margin-top: 10px; }
     & .rd-results :is(th, td) { padding: 8px 5px; }
     & .rd-results .rd-row { gap: 8px; font-size: 13px; }
   }

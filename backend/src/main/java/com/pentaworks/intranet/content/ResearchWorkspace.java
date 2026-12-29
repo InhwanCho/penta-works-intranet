@@ -44,7 +44,6 @@ public class ResearchWorkspace {
         @Size(max=4000) @NotNull String goal,@Size(max=255) @NotNull String members,
         LocalDate starts,LocalDate ends,@NotNull @Pattern(regexp="준비|진행 중|완료|보류") String status,
         @NotNull @Size(max=20) List<@NotNull @Valid Document> documents) {}
-    public record Topic(@Positive long projectId,@NotBlank @Size(max=160) String name,@NotNull @Size(max=4000) String goal) {}
     public record Item(@NotBlank @Size(max=160) String name,@Positive @Max(1000000) int quantity,
         @PositiveOrZero @Max(999999999999L) long amount) {}
     public record Expense(Long id,Integer version,@Positive long topicId,@NotNull @PastOrPresent LocalDate purchased,
@@ -106,19 +105,13 @@ public class ResearchWorkspace {
             db.update("INSERT INTO research_projects(name,goal,members,starts,ends,status,owner_id,edited_by) VALUES(?,?,?,?,?,?,?,?)",
                 p.name.strip(),p.goal,p.members,p.starts,p.ends,p.status,a.id,a.id);
             id=db.queryForObject("SELECT LAST_INSERT_ID()",Long.class);
+            db.update("INSERT INTO research_topics(project_id,name,goal,owner_id) VALUES(?,?, '',?)",id,p.name.strip(),a.id);
         } else if(db.update("""
             UPDATE research_projects SET goal=?,members=?,starts=?,ends=?,status=?,version=version+1,edited_by=?,edited_at=NOW()
             WHERE id=? AND version=? AND (owner_id=? OR ?)
             """,p.goal,p.members,p.starts,p.ends,p.status,a.id,id,p.version,a.id,a.admin)!=1)throw conflict();
         attach(a,id,null,p.documents);
         return Map.of("id",id);
-    }
-
-    @PostMapping("/topics")
-    @Transactional
-    public Map<String,Long> topic(@Valid @RequestBody Topic t,Authentication auth) {
-        db.update("INSERT INTO research_topics(project_id,name,goal,owner_id) VALUES(?,?,?,?)",t.projectId,t.name.strip(),t.goal,actor(auth).id);
-        return Map.of("id",db.queryForObject("SELECT LAST_INSERT_ID()",Long.class));
     }
 
     static long expenseTotal(List<Item> items,String status,String deduction,Long cardId) {

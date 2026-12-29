@@ -69,7 +69,6 @@ export function exportLedger(data: Workspace, rows: Expense[]) {
     [
       "구매일",
       "과제",
-      "연구 주제",
       "거래처",
       "품목",
       "수량",
@@ -91,7 +90,6 @@ export function exportLedger(data: Workspace, rows: Expense[]) {
       table.push([
         e.purchased,
         project.name,
-        t.name,
         e.vendor,
         item.name,
         item.quantity,
@@ -109,7 +107,7 @@ export function exportLedger(data: Workspace, rows: Expense[]) {
         e.id,
       ]);
   }
-  table.push(["합계", "", "", "", "", "", sum(rows)]);
+  table.push(["합계", "", "", "", "", sum(rows)]);
   const csv = table
     .map((row) =>
       row
