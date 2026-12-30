@@ -15,3 +15,5 @@
 .finance button:not(.cash-segment button):hover{background:#dcecff}
 .finance p{font-size:14px;margin:12px 0;line-height:1.55}
 .finance [role=alert]{color:#be3a24}
+.finance-return{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:16px}
+.finance-list-back{margin-bottom:12px}
