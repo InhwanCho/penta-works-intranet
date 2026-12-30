@@ -1,0 +1,17 @@
+.finance-summary,.finance-find,.finance-edit{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.finance-summary>div{border:1px solid #8394a84d;padding:16px;flex:1 1 175px;font-size:14px;border-radius:6px}
+.finance-summary strong{display:block;font-size:22px;margin-top:7px}
+.finance-scroll{overflow:auto;max-height:60vh;border:1px solid #8394a84d}
+.finance-scroll table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px;font-variant-numeric:tabular-nums}
+.finance-scroll :is(td,th){text-align:right;padding:12px;border-bottom:1px solid #8394a838}
+.finance-scroll :is(td,th):nth-child(-n+2){text-align:left}
+.finance-scroll th{position:sticky;top:0;background:var(--surface,#edf3fa);z-index:1}
+.finance-scroll tr:hover{background:#568cc90c}
+.finance-scroll small{display:block;opacity:.72;margin-top:5px}
+.finance-find,.finance-edit{margin:14px 0}
+.finance-edit label{display:grid;gap:6px;flex:1 1 200px}
+.finance-edit :is(input,select),.finance-find input{border:1px solid #8495ae88;background:transparent;color:inherit;padding:9px;border-radius:5px;min-width:0}
+.finance button:not(.cash-segment button,.modal-close-button){cursor:pointer;padding:7px 12px;color:#265d98;background:#eff6ff;border:1px solid #aec6e3;border-radius:5px}
+.finance button:not(.cash-segment button):hover{background:#dcecff}
+.finance p{font-size:14px;margin:12px 0;line-height:1.55}
+.finance [role=alert]{color:#be3a24}

@@ -531,6 +531,7 @@ public class CashPlanService {
         var rows=jdbc.queryForList("SELECT t.*, a.currency FROM accounting_bank_transactions t JOIN accounting_bank_accounts a ON a.id=t.bank_account_id WHERE t.id=? FOR UPDATE",id);
         if(rows.isEmpty())throw new IllegalArgumentException("거래를 찾을 수 없습니다.");
         var bank=rows.get(0);
+        if("FINANCING".equals(bank.get("classification")) && !jdbc.queryForList("SELECT bank_id FROM accounting_financing WHERE bank_id=? AND managed",bank.get("id")).isEmpty())throw new IllegalArgumentException("차입금·가수금 관리에서 연결을 먼저 해제해주세요.");
         if(((Number)bank.get("review_version")).intValue()!=input.version() || input.amount()==null || input.amount().compareTo(money(bank,"deposit_amount").add(money(bank,"withdraw_amount")))!=0)throw new IllegalArgumentException("거래가 변경됐습니다. 새로고침해주세요.");
         if(text(input.note()).length()>1000 || (input.confirmed() && text(input.note()).isBlank()))throw new IllegalArgumentException("계획 없이 확인하는 사유를 1~1,000자로 입력해주세요.");
         if("INTERNAL_TRANSFER".equals(bank.get("classification")) || jdbc.queryForObject("SELECT COUNT(*) FROM accounting_payment_allocations WHERE bank_transaction_id=? AND status='CONFIRMED'",Integer.class,id)>0)throw new IllegalArgumentException("계획에 연결된 거래 또는 내부이체입니다. 연결된 내역에서 확인해주세요.");
@@ -603,6 +604,7 @@ public class CashPlanService {
         if("VOID".equals(plan.get("status")))throw new IllegalArgumentException("취소된 계획입니다.");
         var rows=jdbc.queryForList("SELECT * FROM accounting_bank_transactions WHERE id=? FOR UPDATE",input.transactionId());
         if(rows.isEmpty())throw new IllegalArgumentException("거래를 찾을 수 없습니다.");var bank=rows.get(0);
+        if("FINANCING".equals(bank.get("classification")) && !jdbc.queryForList("SELECT bank_id FROM accounting_financing WHERE bank_id=? AND managed",bank.get("id")).isEmpty())throw new IllegalArgumentException("차입금·가수금 관리에서 연결을 먼저 해제해주세요.");
         if(Boolean.TRUE.equals(bank.get("reviewed_without_plan")))throw new IllegalArgumentException("계획 없는 거래 확인을 먼저 해제해주세요.");
         if("INTERNAL_TRANSFER".equals(bank.get("classification")))throw new IllegalArgumentException("내부이체는 외부 입출금 계획에 연결할 수 없습니다.");
         if (otherAccount(plan,bank)) {

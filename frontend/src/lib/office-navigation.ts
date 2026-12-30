@@ -21,5 +21,6 @@ export const accountingNavigation = [
   { href: "/accounting/cards", label: "카드내역 · 결제예정", icon: CreditCard },
   { href: "/accounting/tax-invoices", label: "세금계산서", icon: ReceiptText },
   { href: "/accounting/receivables", label: "미수금 · 미지급금", icon: ArrowLeftRight },
+  { href: "/accounting/financing", label: "차입금 · 가수금", icon: Landmark },
   { href: "/accounting/ledger", label: "거래처 원장 · 부가세", icon: BookOpenText },
 ];
