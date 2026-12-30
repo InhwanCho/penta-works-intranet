@@ -32,7 +32,8 @@ public class CashPlanService {
         """;
     private static final String SELECT = """
         SELECT e.id,e.entry_group_key,e.title,e.direction,e.amount,e.planned_date,e.planned_bank_account_id account_id,
-        e.memo,e.status,e.version,p.original_date,p.contract_end_date,p.original_amount,p.counterparty_name,p.category_name,p.certainty,
+        e.memo,e.status,e.version,p.invoice_id,
+        (SELECT l.id FROM accounting_counterparty_ledger l WHERE l.purchase_cash_plan_id=e.id AND NOT l.voided LIMIT 1) purchase_id,p.original_date,p.contract_end_date,p.original_amount,p.counterparty_name,p.category_name,p.certainty,
         p.card_issuer,p.billing_month,p.execution_confirmed,p.execution_reviewed,p.match_keywords,p.match_days,p.review_note,p.reviewed_at,p.reviewed_by,a.alias account_name,%s settled,CASE WHEN p.execution_confirmed THEN 0 ELSE GREATEST(0,e.amount-%s) END remaining
         FROM accounting_ledger_entries e JOIN accounting_cash_plans p ON e.id=p.ledger_entry_id
         LEFT JOIN accounting_bank_accounts a ON a.id=e.planned_bank_account_id
@@ -416,6 +417,8 @@ public class CashPlanService {
                 if(title.contains("문자") && title.contains("수수료"))words.add("SMS통지수수료");
                 for(String known:List.of("건강보험","국민연금","고용보험","산재보험"))if(title.contains(known))words.add(known);
             }
+        if(!"-".equals(keywords) && plan.get("shared_keywords") instanceof List<?> shared)
+            shared.forEach(word -> words.add(word.toString()));
         return words.stream().map(String::trim).filter(w->normalize(w).length()>=2).distinct().toList();
     }
     public List<Map<String,Object>> bankHints(List<Long> ids) {
@@ -791,6 +794,10 @@ public class CashPlanService {
     private static String text(String v) { return v==null?"":v.trim(); }
     private static Long number(Object v) { return v==null?null:((Number)v).longValue(); }
     private static BigDecimal money(Map<String,Object> row,String field) { return new BigDecimal(row.get(field).toString()); }
-    private static List<Map<String,Object>> clean(List<Map<String,Object>> rows) { return rows.stream().map(row->{var copy=new LinkedHashMap<>(row);copy.replaceAll((k,v)->v instanceof java.sql.Date d?d.toLocalDate().toString():v instanceof java.sql.Timestamp t?t.toLocalDateTime().toString():v);return (Map<String,Object>)copy;}).toList(); }
+    private List<Map<String,Object>> clean(List<Map<String,Object>> rows) {
+        var directory=rows.isEmpty() || !rows.get(0).containsKey("match_keywords") ? null : new PartyDirectory(jdbc);
+        return rows.stream().map(row->{var copy=new LinkedHashMap<>(row);
+        if(directory!=null)directory.enrich(copy);
+        copy.replaceAll((k,v)->v instanceof java.sql.Date d?d.toLocalDate().toString():v instanceof java.sql.Timestamp t?t.toLocalDateTime().toString():v);return (Map<String,Object>)copy;}).toList(); }
     private void audit(long user,String action,long id,Object old,Object value) { try {jdbc.update("INSERT INTO audit_logs(user_id,action,target_type,target_id,old_value,new_value) VALUES(?,?,'CASH_PLAN',?,?,?)",user,action,id,old==null?null:mapper.writeValueAsString(old),mapper.writeValueAsString(value));}catch(java.io.IOException e){throw new IllegalStateException(e);} }
 }

@@ -1,4 +1,5 @@
 "use client";
+import {AccountingLinks} from "./accounting-links";
 import { AccountingRecordTable, useAccountingCards } from "./accounting-record-table";
 import { CashPlanDetail } from "./cash-plan-detail";
 import { SearchField } from "./search-field";
@@ -148,7 +149,7 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
   const detailPlans = detailDate ? plans.filter(p => p.planned_date === detailDate && p.status !== "VOID") : [];
   function saved(message: string) { setEditor(null); setNotice(message); }
   return <div className="cash-workspace accounting-office" data-dashboard={view === "overview" || undefined}>
-    <header className={view === "plans" ? "cash-page-heading cash-plan-heading" : "cash-page-heading"}><div><span className="cash-eyebrow">회계 · 자금관리</span><h1>{labels[view]}</h1></div><div className="cash-actions"><button onClick={refresh} disabled={!data.data || data.isFetching} aria-label="대시보드 새로고침"><RefreshCw /></button><button className="cash-create" disabled={!ready} onClick={() => setEditor("new")}><Plus />{view === "bills" ? "청구액 등록" : "계획 등록"}</button></div></header>
+    <header className={view === "plans" ? "cash-page-heading cash-plan-heading" : "cash-page-heading"}><div><span className="cash-eyebrow">회계 · 자금관리</span><h1>{labels[view]}</h1></div><div className="cash-actions">{view==="overview"&&<AccountingLinks/>}<button onClick={refresh} disabled={!data.data || data.isFetching} aria-label="대시보드 새로고침"><RefreshCw /></button><button className="cash-create" disabled={!ready} onClick={() => setEditor("new")}><Plus />{view === "bills" ? "청구액 등록" : "계획 등록"}</button></div></header>
     {data.isError && <p role="alert" className="cash-error">{data.error.message}<button onClick={() => void data.refetch()}>다시 불러오기</button></p>}
     {data.isPending && !calendarView && <AccountingLoader centered />}
     {notice && <p className="cash-notice" role="status">{notice}<button aria-label="알림 닫기" onClick={() => setNotice("")}><X /></button></p>}

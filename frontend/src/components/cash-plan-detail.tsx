@@ -2,6 +2,8 @@
 import { useState, type ReactNode } from "react";
 import { cashMoney, planStatus, seoulToday, shiftDate, type CashAccount, type CashPlan, type UndatedPlan } from "@/lib/cash-planning";
 import { useApiQuery } from "@/lib/use-api-query";
+import Link from "next/link";
+import {documentPath} from "./accounting-links";
 import { ExecutionEditor } from "./execution-editor";
 import { PlanEditor } from "./cash-workspace";
 
@@ -36,6 +38,7 @@ export function CashPlanDetail({ plan, accounts, initialTab, transaction, focusT
   return <div className="plan-detail-sheet">
     {onBack && <button type="button" onClick={e=>{if (!isSaving(e.currentTarget)) onBack();}}>← {backLabel}</button>}
     <h3>{current.title}</h3>
+    {(current.invoice_id||current.purchase_id)&&<p><Link target="_blank" href={documentPath(current.direction,(current.invoice_id||current.purchase_id)!)}>세금계산서 #{current.invoice_id||current.purchase_id} ↗</Link> · {current.remaining>0?settled>0?"부분 정산":"정산 대기":"정산 완료"}</p>}
     <p>{current.planned_date ?? "날짜 미정"} · {current.account_name || "계좌 미지정"} · {current.status === "VOID" ? "취소" : current.planned_date ? planStatus(current as CashPlan) : "예정"}</p>
     <dl><div><dt>예정 금액</dt><dd>{Number(current.amount) ? cashMoney(current.amount) : "미정"}</dd></div>
       <div><dt>연결된 {flow}액</dt><dd>{cashMoney(settled)}</dd></div>

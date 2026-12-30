@@ -62,6 +62,16 @@ public class CounterpartyLedgerService {
                   UNION ALL SELECT counterparty,kind,amount FROM accounting_original_ledger WHERE entry_date<?) balances
             GROUP BY counterparty HAVING receivable<>0 OR payable<>0
             """,cutoff,from,from);
+        var directory=new PartyDirectory(jdbc);
+        directory.normalize(rows);
+        directory.normalize(opening);
+        var consolidated=new LinkedHashMap<String,Map<String,Object>>();
+        for(var row:opening){
+            var base=consolidated.putIfAbsent((String)row.get("counterparty"),row);
+            if(base!=null)for(String key:List.of("receivable","payable"))
+                base.put(key,((BigDecimal)base.get(key)).add((BigDecimal)row.get(key)));
+        }
+        opening=new ArrayList<>(consolidated.values());
         var parties=new TreeSet<String>();
         for(var row:rows) parties.add((String)row.get("counterparty"));
         for(var row:opening) parties.add((String)row.get("counterparty"));
@@ -73,13 +83,20 @@ public class CounterpartyLedgerService {
             ? LocalDate.of(2026,12,1) : LocalDate.of(1900,1,1);
         LocalDate today=LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
         var rows=jdbc.queryForList(PLAN_ENTRIES+"""
-            SELECT DATE_FORMAT(entry_date,'%Y-%m-%d') date,counterparty,kind,description,amount
+            SELECT DATE_FORMAT(entry_date,'%Y-%m-%d') date,counterparty,kind,description,amount,
+                   NULL doc_id,NULL due,NULL business_no
             FROM accounting_original_ledger WHERE entry_date<?
             UNION ALL
-            SELECT DATE_FORMAT(entry_date,'%Y-%m-%d'),counterparty,kind,description,amount
-            FROM entries WHERE entry_date BETWEEN ? AND ?
+            SELECT DATE_FORMAT(r.entry_date,'%Y-%m-%d'),r.counterparty,r.kind,r.description,r.amount,
+                   CASE WHEN r.kind='PURCHASE' THEN r.id ELSE r.invoice_id END,
+                   DATE_FORMAT(e.planned_date,'%Y-%m-%d'),i.customer_business_no
+            FROM entries r LEFT JOIN accounting_tax_invoices i ON i.id=r.invoice_id AND r.kind IN ('SALE','RECEIPT')
+            LEFT JOIN accounting_counterparty_ledger l ON r.kind='PURCHASE' AND l.id=r.id
+            LEFT JOIN accounting_ledger_entries e ON e.id=IF(r.kind='PURCHASE',l.purchase_cash_plan_id,IF(r.kind='SALE',r.id,NULL)) AND e.status<>'VOID'
+            WHERE r.entry_date BETWEEN ? AND ?
             ORDER BY date
             """,cutoff,cutoff,today);
+        new PartyDirectory(jdbc).normalize(rows);
         return Map.of("rows",rows,"notes",jdbc.queryForList("SELECT party,direction,memo FROM accounting_balance_notes"));
     }
     public void note(String party,String direction,String memo,long user) {
@@ -171,6 +188,8 @@ public class CounterpartyLedgerService {
                        'SALE' kind,COALESCE(i.total_amount,p.amount) amount,
                        COALESCE(i.tax_amount,0) vat,p.document_id invoice_id
                 FROM plans p LEFT JOIN invoices i ON i.id=p.document_id WHERE p.direction='IN' AND COALESCE(p.category_name,'')<>'원장 잔액 정산'
+                  AND (i.id IS NOT NULL OR (p.document_id IS NULL AND EXISTS(
+                    SELECT 1 FROM accounting_payment_allocations actual WHERE actual.ledger_entry_id=p.id AND actual.status='CONFIRMED')))
                 UNION ALL
                 SELECT l.id,l.entry_date,COALESCE(o.counterparty,l.counterparty),l.description,'PURCHASE',l.amount,l.vat,NULL
                 FROM accounting_counterparty_ledger l
@@ -181,11 +200,11 @@ public class CounterpartyLedgerService {
                 FROM standalone_invoices i
                 UNION ALL
                 SELECT a.id,DATE(a.settled_at),p.counterparty,p.title,
-                       'RECEIPT',a.allocated_amount,0,NULL
+                       'RECEIPT',a.allocated_amount,0,p.document_id
                 FROM plans p JOIN accounting_payment_allocations a ON a.ledger_entry_id=p.id AND a.status='CONFIRMED'
                 WHERE p.direction='IN'
                 UNION ALL
-                SELECT a.id,DATE(a.settled_at),COALESCE(o.counterparty,l.counterparty,p.counterparty),p.title,'PAYMENT',a.allocated_amount,0,NULL
+                SELECT a.id,DATE(a.settled_at),COALESCE(o.counterparty,l.counterparty,p.counterparty),p.title,'PAYMENT',a.allocated_amount,0,l.id
                 FROM plans p JOIN accounting_payment_allocations a ON a.ledger_entry_id=p.id AND a.status='CONFIRMED'
                 LEFT JOIN accounting_counterparty_ledger l ON l.purchase_cash_plan_id=p.id AND NOT l.voided
                 LEFT JOIN original_purchase_parties o ON o.party_key=REPLACE(REPLACE(REGEXP_REPLACE(l.counterparty,'[[:space:]]+',''),'(주)',''),'주식회사','')
@@ -193,7 +212,7 @@ public class CounterpartyLedgerService {
                   AND NOT EXISTS (SELECT 1 FROM accounting_counterparty_ledger paid WHERE paid.purchase_bank_id=a.bank_transaction_id AND NOT paid.voided)
                   AND NOT EXISTS (SELECT 1 FROM accounting_bank_transactions paid WHERE paid.id=a.bank_transaction_id AND paid.original_ledger_id IS NOT NULL)
                 UNION ALL
-                SELECT -b.id,DATE(b.trans_at),COALESCE(o.counterparty,l.counterparty),b.description,'PAYMENT',b.withdraw_amount,0,NULL
+                SELECT -b.id,DATE(b.trans_at),COALESCE(o.counterparty,l.counterparty),b.description,'PAYMENT',b.withdraw_amount,0,l.id
                 FROM accounting_counterparty_ledger l JOIN accounting_bank_transactions b ON b.id=l.purchase_bank_id
                 LEFT JOIN original_purchase_parties o ON o.party_key=%s
                 WHERE l.voided=FALSE AND l.kind='PURCHASE'
@@ -206,7 +225,7 @@ public class CounterpartyLedgerService {
                 FROM accounting_bank_transactions b
                 WHERE b.reviewed_without_plan=TRUE AND b.receipt_party IS NOT NULL AND b.review_invoice_id IS NULL
                 UNION ALL
-                SELECT -b.id,DATE(b.trans_at),i.customer_name,i.description,'RECEIPT',b.deposit_amount,0,NULL
+                SELECT -b.id,DATE(b.trans_at),i.customer_name,i.description,'RECEIPT',b.deposit_amount,0,i.id
                 FROM standalone_receipts b JOIN standalone_invoices i ON i.id=b.invoice_id
             )
             """.formatted(ledgerPartyKey("i.customer_name","JSON_UNQUOTE(JSON_EXTRACT(i.document_json,'$.customer.addr'))"),
@@ -232,6 +251,8 @@ public class CounterpartyLedgerService {
                    l.purchase_approval,l.purchase_bank_id,
                    DATE_FORMAT(b.trans_at,'%Y-%m-%d %H:%i') bank_date,b.withdraw_amount bank_amount,
                    b.description bank_description,ba.alias bank_account_name,ba.account_num_masked bank_account_masked,
+                   (SELECT SUM(pa.allocated_amount) FROM accounting_payment_allocations pa
+                    WHERE pa.ledger_entry_id=l.purchase_cash_plan_id AND pa.status='CONFIRMED') plan_paid,
                    c.card_transaction_id,DATE_FORMAT(c.card_date,'%Y-%m-%d') card_date,c.card_merchant,c.card_amount
             FROM accounting_counterparty_ledger l
             LEFT JOIN accounting_kt_purchase_card_matches c ON c.invoice_id=l.id AND l.purchase_bank_id IS NULL
@@ -247,6 +268,8 @@ public class CounterpartyLedgerService {
                    l.amount,l.vat,l.deductible,l.purchase_approval,l.purchase_bank_id,l.version,
                    DATE_FORMAT(b.trans_at,'%Y-%m-%d %H:%i') bank_date,b.description bank_description,
                    b.withdraw_amount bank_amount,ba.alias bank_account_name,ba.account_num_masked bank_account_masked,
+                   (SELECT SUM(pa.allocated_amount) FROM accounting_payment_allocations pa
+                    WHERE pa.ledger_entry_id=l.purchase_cash_plan_id AND pa.status='CONFIRMED') plan_paid,
                    c.card_transaction_id,DATE_FORMAT(c.card_date,'%Y-%m-%d') card_date,c.card_merchant,c.card_amount
             FROM accounting_counterparty_ledger l
             LEFT JOIN accounting_kt_purchase_card_matches c ON c.invoice_id=l.id AND l.purchase_bank_id IS NULL
@@ -319,7 +342,7 @@ public class CounterpartyLedgerService {
               JOIN accounting_ledger_entries e ON e.direction='OUT' AND e.status='PLANNED'
               JOIN accounting_cash_plans p ON p.ledger_entry_id=e.id
               WHERE l.kind='PURCHASE' AND l.purchase_approval IS NOT NULL AND NOT l.voided AND NOT l.skip_plan_match
-                AND l.purchase_cash_plan_id IS NULL AND l.purchase_bank_id IS NULL AND l.amount>0
+                AND l.purchase_cash_plan_id IS NULL AND l.purchase_bank_id IS NULL AND l.amount>0 AND l.counterparty NOT REGEXP '^(S|에스)[[:space:]]*신경'
                 AND l.counterparty NOT LIKE '%%케이티%%' AND p.card_issuer IS NULL AND NOT p.execution_reviewed AND NOT p.execution_confirmed
                 AND e.planned_date IS NOT NULL AND NOT EXISTS(SELECT 1 FROM accounting_counterparty_ledger used WHERE used.purchase_cash_plan_id=e.id)
                 AND NOT EXISTS(SELECT 1 FROM accounting_payment_allocations a WHERE a.ledger_entry_id=e.id AND a.status='CONFIRMED')
@@ -454,10 +477,10 @@ public class CounterpartyLedgerService {
     private List<Map<String,Object>> planRows(LocalDate from,LocalDate to) {
         return jdbc.queryForList(PLAN_ENTRIES+"""
             SELECT e.id,DATE_FORMAT(e.entry_date,'%Y-%m-%d') date,e.counterparty,e.description,e.kind,e.amount,e.vat,
-                   e.invoice_id,i.status invoice_status,i.nts_state,i.deleted_at IS NOT NULL invoice_deleted,
+                   IF(e.kind='SALE',e.invoice_id,NULL) invoice_id,i.customer_business_no business_no,i.status invoice_status,i.nts_state,i.deleted_at IS NOT NULL invoice_deleted,
                    COALESCE(l.deductible,0) deductible,l.purchase_approval,l.purchase_bank_id,
                    EXISTS (SELECT 1 FROM eligible_plans p WHERE p.id=e.id AND p.invoice_id=e.invoice_id AND e.kind='SALE') invoice_link_saved
-            FROM entries e LEFT JOIN accounting_tax_invoices i ON i.id=e.invoice_id
+            FROM entries e LEFT JOIN accounting_tax_invoices i ON i.id=e.invoice_id AND e.kind='SALE'
             LEFT JOIN accounting_counterparty_ledger l ON e.kind='PURCHASE' AND l.id=e.id
             WHERE e.entry_date>=? AND e.entry_date<?
             ORDER BY e.entry_date,e.kind IN ('RECEIPT','PAYMENT'),e.id
@@ -604,6 +627,9 @@ public class CounterpartyLedgerService {
             throw new IllegalArgumentException("운영 환경에서 발급한 세금계산서를 선택해주세요.");
         if(invoice!=null && jdbc.queryForObject("SELECT COUNT(*) FROM accounting_bank_transactions WHERE review_invoice_id=?",Integer.class,invoice)>0)
             throw new IllegalArgumentException("계획 없는 입금에 연결된 세금계산서입니다.");
+        if(invoice!=null && (!jdbc.queryForList("SELECT ledger_entry_id FROM accounting_cash_plans WHERE invoice_id=? AND NOT (? AND ledger_entry_id=?)",invoice,plans,id).isEmpty()
+              || !jdbc.queryForList("SELECT id FROM accounting_counterparty_ledger WHERE invoice_id=? AND NOT voided AND NOT (? AND id=?)",invoice,plans?0:1,id).isEmpty()))
+            throw new IllegalArgumentException("이미 연결된 계산서입니다.");
         String update=plans
             ? "UPDATE accounting_cash_plans p JOIN accounting_ledger_entries e ON e.id=p.ledger_entry_id SET p.invoice_id=? WHERE e.id=? AND e.direction='IN' AND e.status<>'VOID' AND p.invoice_id <=> ?"
             : "UPDATE accounting_counterparty_ledger SET invoice_id=?,version=version+1 WHERE id=? AND kind='SALE' AND voided=FALSE AND invoice_id <=> ?";

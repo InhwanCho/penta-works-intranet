@@ -31,7 +31,7 @@ export function PurchaseInvoiceDetail({ id }: { id: string }) {
     {invoice && <>
       <div className="cash-actions invoice-actions">
         <a href="https://www.hometax.go.kr/" target="_blank" rel="noopener noreferrer">홈택스 열기 ↗</a>
-        {!invoice.card_transaction_id && <button onClick={() => setLinking(true)}>{invoice.purchase_bank_id ? "출금 연결 변경 / 해제" : "출금 찾아 연결"}</button>}
+        {!invoice.card_transaction_id && !Number(invoice.plan_paid) && <button onClick={() => setLinking(true)}>{invoice.purchase_bank_id ? "출금 연결 변경 / 해제" : "출금 찾아 연결"}</button>}
         <button disabled={!document} onClick={() => window.print()}><Printer size={16} />인쇄 / PDF 저장</button>
       </div>
       <section className="purchase-payment-summary" aria-label="지급 확인 내역">
@@ -45,7 +45,7 @@ export function PurchaseInvoiceDetail({ id }: { id: string }) {
           <span>{[invoice.bank_account_name, invoice.bank_account_masked].filter(Boolean).join(" · ")}</span>
           <span>{invoice.bank_description}</span>
           <strong>{invoice.bank_amount == null ? "—" : invoiceMoney(invoice.bank_amount)}</strong>
-        </> : <span>출금 연결 후 지급 여부를 확인할 수 있습니다.</span>}
+        </> : Number(invoice.plan_paid)>0 ? <span>지급 {invoiceMoney(invoice.plan_paid??0)} · 잔액 {invoiceMoney(Number(invoice.amount)-Number(invoice.plan_paid))}</span> : <span>출금 연결 후 지급 여부를 확인할 수 있습니다.</span>}
       </section>
       {Number(invoice.amount) > 0 && <PurchasePlanSection key={id} invoice={invoice} />}
       <p className="invoice-lookup-help">홈택스 로그인 후 ‘전자(세금)계산서 조회 → 발급 목록조회’에서 매입을 선택하고 작성일자로 조회하세요.</p>

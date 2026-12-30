@@ -10,9 +10,9 @@ import {CashDialog} from "./cash-dialog";
 import { CashPlanDetail } from "./cash-plan-detail";
 import {AccountingLoader} from "./loading-indicator";
 
-type Entry={date:string;counterparty:string;kind:string;description:string;amount:number};
+type Entry={party_id?:number;doc_id?:number;due?:string;date:string;counterparty:string;kind:string;description:string;amount:number};
 type Note={party:string;direction:string;memo:string};
-type Balance={party:string;direction:string;amount:number;entries:Entry[];last:string;since:string};
+type Balance={open:{entry:Entry;remaining:number}[];party:string;direction:string;amount:number;entries:Entry[];last:string;since:string};
 const base="/accounting/counterparty-ledger/balances";
 const labels:Record<string,string>={SALE:"매출",RECEIPT:"수금",PURCHASE:"매입",PAYMENT:"지급"};
 const keyOf=(s:string)=>s.replace(/주식회사|\(주\)|㈜|\s/g,"").toLowerCase();
@@ -21,7 +21,7 @@ function summarize(rows:Entry[]) {
   for(const row of rows) {
     const direction=["SALE","RECEIPT"].includes(row.kind)?"IN":"OUT";
     const key=direction+":"+keyOf(row.counterparty);
-    const group:Balance=groups.get(key)??{party:row.counterparty,direction,amount:0,entries:[],last:"",since:""};
+    const group:Balance=groups.get(key)??{party:row.counterparty,direction,amount:0,open:[],entries:[],last:"",since:""};
     const paid=["RECEIPT","PAYMENT"].includes(row.kind);
     group.entries.push(row);
     group.amount+=Number(row.amount)*(paid?-1:1);
@@ -29,14 +29,23 @@ function summarize(rows:Entry[]) {
     groups.set(key,group);
   }
   for(const group of groups.values()){
-    let outstanding=group.amount;
-    for(const row of [...group.entries].reverse()){
-      if(outstanding<=0)break;
-      if(["SALE","PURCHASE"].includes(row.kind)&&Number(row.amount)>0){
-        outstanding-=Number(row.amount);
-        group.since=row.date;
-      }
+    // Reserve explicitly allocated payments before spreading unassigned receipts FIFO.
+    const debts=group.entries.filter(r=>["SALE","PURCHASE"].includes(r.kind)&&Number(r.amount)>0)
+      .map(entry=>({entry,remaining:Number(entry.amount)}));
+    let free=0;
+    for(const r of group.entries){
+      const charge=["SALE","PURCHASE"].includes(r.kind);
+      if(charge&&Number(r.amount)>0)continue;
+      let credit=Number(r.amount)*(charge?-1:1);
+      const assigned=r.doc_id&&debts.find(d=>d.entry.doc_id===r.doc_id);
+      if(assigned){const used=Math.min(assigned.remaining,credit);assigned.remaining-=used;credit-=used;}
+      free+=credit;
     }
+    for(const d of debts){
+      const used=Math.min(d.remaining,free);d.remaining-=used;free-=used;
+      if(d.remaining>0)group.open.push(d);
+    }
+    group.since=group.open[0]?.entry.date??"";
   }
   return [...groups.values()].filter(g=>g.amount!==0).sort((a,b)=>b.amount-a.amount);
 }
@@ -53,7 +62,7 @@ export function PartyBalances(){
   if(!ledger.data||!forecast.data)return <div className="section-loader"><AccountingLoader label="미수금·미지급금 불러오는 중"/></div>;
   const {plans,accounts}=forecast.data;
   const groups=summarize(ledger.data.rows).filter(g=>keyOf(g.party).includes(keyOf(search)));
-  const related=(g:Balance)=>plans.filter(p=>p.direction===g.direction&&(keyOf(p.counterparty_name)===keyOf(g.party)||keyOf(p.title).includes(keyOf(g.party))));
+  const related=(g:Balance)=>plans.filter(p=>p.direction===g.direction&&((p.party_id&&p.party_id===g.entries[0]?.party_id)||keyOf(p.counterparty_name)===keyOf(g.party)||keyOf(p.title).includes(keyOf(g.party))));
   const note=(g:Balance)=>ledger.data?.notes.find(n=>n.party===g.party&&n.direction===g.direction)?.memo??"";
   const plan=plans.find(p=>p.id===edit);
   const today=seoulToday();
@@ -98,9 +107,15 @@ export function PartyBalances(){
       })}</tbody>
     </AccountingRecordTable></div>
     {!rows.length&&<p className="finance-empty">조건에 맞는 거래처가 없습니다.</p>}
-    <p className="cash-muted">{today} 원장 기준 · 경과일은 오래된 거래부터 정산했다고 가정하며 이월분은 이월일부터 계산합니다.</p>
+    <p className="cash-muted">{today} 원장 기준 · 지정 정산 후 오래된 거래부터 차감하며 이월분은 이월일부터 계산합니다.</p>
     {selected&&!edit&&<CashDialog title={selected.party} onClose={()=>setSelected(null)}>
       <div className="day-sheet"><h2>{selected.amount<0?"초과 ":""}{selected.direction==="IN"?"수금":"지급"} {selected.amount<0?"금액":"잔액"} {money(Math.abs(selected.amount))}</h2>
+      {selected.open.length>0&&<><h3>미정산 내역</h3>
+      <small>지정 정산을 먼저 반영하고 나머지는 오래된 순으로 배분한 잔액입니다.</small>
+      {selected.open.map(({entry:r,remaining},i)=><p key={i}>
+        {r.date} · {r.doc_id?<Link target="_blank" href={"/accounting/tax-invoices/"+(selected.direction==="IN"?"":"purchases/")+r.doc_id}>계산서 #{r.doc_id} ↗</Link>:r.description}
+        {" · "}<strong>{money(remaining)}</strong> · {r.due?(r.due<today?"기한 경과 ":"예정 ")+r.due:"예정일 미정"}
+      </p>)}</>}
       <h3>관련 입출금 계획</h3>
       {related(selected).map(p=><p key={p.id}><button onClick={()=>setEdit(p.id)}>{p.planned_date||"미정"} · {p.title} · {money(p.remaining)}</button></p>)}
       {selected.amount>0&&<button onClick={()=>{setRequestKey(crypto.randomUUID());setEdit("new");setMessage("");}}>잔액에서 계획 등록</button>}

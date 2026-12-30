@@ -268,6 +268,10 @@ export function TaxInvoices() {
       </Modal>}
       {correctId===selected.id && <CorrectionForm key={selected.id} invoice={selected} close={()=>setCorrectId(null)} done={()=>{setCorrectId(null);void detail.refetch();}}/>}
       {selected.original_id && <Link href={base+"/"+selected.original_id}>원본 세금계산서 보기</Link>}
+      {isDetail && !!selected.linkedPlans?.length && <section className="purchase-payment-summary">
+        {selected.linkedPlans.map(p=><span key={p.id}>입금계획 #{p.id} · {p.planned_date??"일자 미정"} · {invoiceMoney(p.amount)}</span>)}
+        <strong>계산서 잔액 {invoiceMoney(Number(selected.total_amount)-(selected.receipts??[]).reduce((s,r)=>s+Number(r.amount),0))}</strong>
+      </section>}
       {isDetail && !!selected.receipts?.length && <section className="purchase-payment-summary" aria-label="확인된 입금 내역">
         <span className="tax-badge transmitted">입금 확인</span>
         {selected.receipts.map(receipt => <span key={receipt.id}>

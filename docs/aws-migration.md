@@ -49,3 +49,8 @@ Ubuntu 24.04, Docker Engine 및 Compose, 16GB RAM 환경이다. 관리자는 Tai
 서버 전환 시 ~/.local/state/imaging-tracker/yonsei의 공개 근거 파일도 권한을 제한해 백업·복원한다. 누적 한도는 512MiB다. 별도 브라우저 이미지 빌드와 외부 공식 사이트 연결을 확인한다. 나라장터 API를 추가로 사용하는 환경에서는 G2B_ENV의 키 파일만 별도 비밀 저장소로 옮긴다. 모의 실행에서 첫 조사와 매월 1일은 3개월, 일요일은 1개월, 평상시는 최근 3일과 실패 구간을 확인한다.
 
 연구 과제 이전 시 073_project_topics를 적용한다. 과제명과 같은 주제가 신규 기록의 연결 기준이며 기존 주제 ID는 이전 링크와 연구노트·지출의 참조를 위해 유지한다.
+
+### 074_party_links
+배포 전 DB와 업로드를 백업한다. deploy/deploy.sh에서 074_party_links.sql을 실행한 뒤 schema_migrations와 accounting_party_aliases를 확인한다. CP 번호는 accounting_counterparties.id를 그대로 사용하므로 이관 시 기존 ID를 유지한다. accounting_party_terms와 accounting_link_events도 함께 이관한다.
+
+2026년 11월까지는 기존 원장, 12월부터는 계산서와 실제 정산 기록을 사용한다. 첫 실행은 서버 기동 75초 후, 이후 5분 간격이다. 이중 실행을 막기 위해 이전 서버의 스케줄러를 중지하고 전환한다. 연결 확인에서 보류 사유와 이력, 해제를 확인한다. 해제한 문서는 자동 재연결하지 않는다. 장애 시 스케줄러를 먼저 정지하고 변경 이력과 백업을 대조한다. 단순 코드 롤백은 이미 반영한 정산을 취소하지 않는다.

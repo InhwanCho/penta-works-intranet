@@ -1,0 +1,17 @@
+.ac-links {display:grid;gap:14px;padding:4px 2px 20px;color:inherit;min-width:0}
+.ac-links article,.ac-links-head,.ac-links form {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.ac-links article,.ac-links form {border-bottom:1px solid #8293a638;padding:12px 0}
+.ac-links article div {flex:1 1 280px;overflow-wrap:anywhere}
+.ac-links a {color:var(--primary,#326799);font-weight:600}
+.ac-links small {display:block;font-size:13px;line-height:1.6;opacity:.8;margin-top:4px}
+.ac-links label {display:grid;flex:1 1 175px;gap:6px;font-size:14px}
+.ac-links label:has(input[type=checkbox]) {display:flex;align-items:center}
+.ac-links input:not([type=checkbox]),.ac-links select {min-width:0;max-width:100%;border:1px solid #8293a66b;border-radius:6px;padding:8px;color:inherit;background:var(--panel,white)}
+.ac-links form:first-of-type label {flex-basis:45%}
+.ac-links-head :is(input,select) {flex:1 1 220px}
+.ac-links button,.ac-links-trigger {border:1px solid #8293a668;background:transparent;color:inherit;border-radius:6px;padding:7px 12px;cursor:pointer}
+.ac-links button:is(:hover,[aria-pressed=true]),.ac-links-trigger:hover {background:#478ada1a}
+.ac-links button:disabled {cursor:wait;opacity:.6}
+.ac-links .cash-segment {display:flex;gap:4px;flex-wrap:wrap}
+@media(max-width:620px){.ac-links form:first-of-type label {flex-basis:100%}}
+@media print{.ac-links-trigger{display:none!important}}
