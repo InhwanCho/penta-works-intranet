@@ -1,4 +1,5 @@
 "use client";
+import { useAccountingStep } from "./use-accounting-step";
 import { AccountingRecordTable } from "./accounting-record-table";
 import {useState} from "react";
 import Link from "next/link";
@@ -52,10 +53,10 @@ function summarize(rows:Entry[]) {
 export function PartyBalances(){
   const ledger=useApiQuery<{rows:Entry[];notes:Note[]}>(base);
   const forecast=useApiQuery<ForecastData>("/accounting/cash/forecast");
-  const [mode,setMode]=useState("IN"),[search,setSearch]=useState("");
-  const [selected,setSelected]=useState<Balance|null>(null);
+  const [mode,setMode]=useAccountingStep("IN","tab"),[search,setSearch]=useState("");
+  const [selected,setSelected]=useAccountingStep<Balance|null>(null);
   const [memo,setMemo]=useState(""),[message,setMessage]=useState("");
-  const [edit,setEdit]=useState<number|"new"|null>(null);
+  const [edit,setEdit]=useAccountingStep<number|"new"|null>(null);
   const [busy,setBusy]=useState(false);
   const [requestKey,setRequestKey]=useState("");
   if(ledger.isError||forecast.isError)return <p role="alert">{ledger.error?.message||forecast.error?.message}</p>;
@@ -108,7 +109,7 @@ export function PartyBalances(){
     </AccountingRecordTable></div>
     {!rows.length&&<p className="finance-empty">조건에 맞는 거래처가 없습니다.</p>}
     <p className="cash-muted">{today} 원장 기준 · 지정 정산 후 오래된 거래부터 차감하며 이월분은 이월일부터 계산합니다.</p>
-    {selected&&!edit&&<CashDialog title={selected.party} onClose={()=>setSelected(null)}>
+    {selected&&<CashDialog title={selected.party} onClose={()=>setSelected(null)}>
       <div className="day-sheet"><h2>{selected.amount<0?"초과 ":""}{selected.direction==="IN"?"수금":"지급"} {selected.amount<0?"금액":"잔액"} {money(Math.abs(selected.amount))}</h2>
       {selected.open.length>0&&<><h3>미정산 내역</h3>
       <small>지정 정산을 먼저 반영하고 나머지는 오래된 순으로 배분한 잔액입니다.</small>

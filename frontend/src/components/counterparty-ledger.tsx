@@ -1,4 +1,5 @@
 "use client";
+import { useAccountingStep } from "./use-accounting-step";
 import {AccountingLinks} from "./accounting-links";
 import { AccountingRecordTable } from "./accounting-record-table";
 import { useMemo, useState } from "react";
@@ -30,12 +31,12 @@ export function CounterpartyLedger() {
   setYear(Math.floor(index/4));
   setQuarter(index%4+1);
  }
- const [party,setParty]=useState(""),[mode,setMode]=useState<"sales" | "purchases">("sales"),[editor,setEditor]=useState<LedgerRow|"new"|null>(null);
- const [purchase,setPurchase]=useState<LedgerRow|null>(null);
- const [linkRow,setLinkRow]=useState<LedgerRow|null>(null);
- const [batch,setBatch]=useState<Batch|null>(null);
+ const [party,setParty]=useState(""),[mode,setMode]=useAccountingStep<"sales" | "purchases">("sales","tab"),[editor,setEditor]=useAccountingStep<LedgerRow|"new"|null>(null);
+ const [purchase,setPurchase]=useAccountingStep<LedgerRow|null>(null);
+ const [linkRow,setLinkRow]=useAccountingStep<LedgerRow|null>(null);
+ const [batch,setBatch]=useAccountingStep<Batch|null>(null);
  const [batchMessage,setBatchMessage]=useState("");
- const [summaryOpen,setSummaryOpen]=useState(false);
+ const [summaryOpen,setSummaryOpen]=useAccountingStep(false);
  const [plans,setPlans]=useState(true);
  const data=useApiQuery<Data>(`/accounting/counterparty-ledger?year=${year}&quarter=${quarter}&plans=${plans}`);
  const totals=useMemo(()=>vatTotals(data.data?.documentRows??data.data?.rows??[]),[data.data]);

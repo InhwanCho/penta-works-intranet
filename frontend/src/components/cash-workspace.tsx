@@ -1,4 +1,5 @@
 "use client";
+import { useAccountingStep } from "./use-accounting-step";
 import {AccountingLinks} from "./accounting-links";
 import { AccountingRecordTable, useAccountingCards } from "./accounting-record-table";
 import { CashPlanDetail } from "./cash-plan-detail";
@@ -44,9 +45,9 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
   const [direction, setDirection] = useState("");
   const [scheduleFilter,setScheduleFilter]=useState<ColumnFilterValue>(emptyColumnFilter);
   const [selected, setSelected] = useState(today);
-  const [detailDate, setDetailDate] = useState<string | null>(null);
+  const [detailDate, setDetailDate] = useAccountingStep<string | null>(null);
   const [mode, setMode] = useState<"month" | "week">("month");
-  const [editor, setEditor] = useState<CashPlan | "new" | null>(null);
+  const [editor, setEditor] = useAccountingStep<CashPlan | "new" | null>(null);
   const [notice, setNotice] = useState("");
   const plansOnly = view === "plans" || view === "bills";
   const calendarView = view === "overview" || view === "calendar";
@@ -141,11 +142,11 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
   const createForDay = useCallback((date: string) => {
     setSelected(date);
     setEditor("new");
-  }, []);
+  }, [setEditor]);
   const openDate = useCallback((date: string) => {
     setSelected(date);
     setDetailDate(date);
-  }, []);
+  }, [setDetailDate]);
   const detailPlans = detailDate ? plans.filter(p => p.planned_date === detailDate && p.status !== "VOID") : [];
   function saved(message: string) { setEditor(null); setNotice(message); }
   return <div className="cash-workspace accounting-office" data-dashboard={view === "overview" || undefined}>
@@ -180,7 +181,7 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
         </section>}
       </>}
     </>}
-    {detailDate && !editor && <CashDialog title={new Intl.DateTimeFormat("ko-KR", {month:"long",day:"numeric",weekday:"short",year:"numeric"}).format(new Date(detailDate+"T12:00:00"))} onClose={() => setDetailDate(null)}>
+    {detailDate && <CashDialog title={new Intl.DateTimeFormat("ko-KR", {month:"long",day:"numeric",weekday:"short",year:"numeric"}).format(new Date(detailDate+"T12:00:00"))} onClose={() => setDetailDate(null)}>
       <div className="day-sheet">
         <div className="cash-actions">
           <button aria-label="전날" disabled={detailDate <= gridStart} onClick={() => openDate(shiftDate(detailDate,-1))}><ChevronLeft /></button>
@@ -217,9 +218,8 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
     {editor === "new" && <CashDialog title={view === "bills" ? "카드 청구액 등록" : "입출금 계획 등록"} onClose={()=>setEditor(null)}>
       <PlanEditor plan={null} bill={view==="bills"} date={calendarView ? selected : month+"-15"} accounts={accounts} onSaved={saved}/>
     </CashDialog>}
-    {editor && editor !== "new" && <CashDialog title="입출금 상세" onClose={()=>setEditor(null)}>
-      <CashPlanDetail key={editor.id} plan={editor} accounts={accounts} onSaved={saved}
-        onBack={detailDate ? ()=>setEditor(null) : undefined} backLabel="날짜 상세"/>
+    {editor && editor !== "new" && <CashDialog title="입출금 상세" backLabel={detailDate?"날짜 상세":"이전"} onClose={()=>setEditor(null)}>
+      <CashPlanDetail key={editor.id} plan={editor} accounts={accounts} onSaved={saved} />
     </CashDialog>}
   </div>;
 }

@@ -1,4 +1,5 @@
 "use client";
+import { useAccountingStep } from "./use-accounting-step";
 import { AccountingRecordTable } from "./accounting-record-table";
 import { CashPlanDetail } from "./cash-plan-detail";
 import { OfficeToast, useOfficeToast } from "./office-toast";
@@ -39,13 +40,13 @@ const batchAmount = ({ plan, transaction }: BatchItem) => Number(transaction?.av
 
 export function ExecutionReview() {
   const [selected, setSelected] = useState<number[]>([]);
-  const [batch, setBatch] = useState<BatchItem[] | null>(null);
+  const [batch, setBatch] = useAccountingStep<BatchItem[] | null>(null);
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchResults, setBatchResults] = useState<Record<number,string>>({});
   const [toast, setToast] = useOfficeToast<{completed: number; failures: string[]}>();
   const [month, setMonth] = useState(seoulToday().slice(0, 7));
-  const [tab, setTab] = useState("all");
-  const [editor, setEditor] = useState<CashPlan | UndatedPlan | "new" | null>(null);
+  const [tab, setTab] = useAccountingStep("all","tab");
+  const [editor, setEditor] = useAccountingStep<CashPlan | UndatedPlan | "new" | null>(null);
   const [notice, setNotice] = useState("");
   const [direction, setDirection] = useState("");
   const [bankDate, setBankDate] = useState<ColumnFilterValue>(emptyColumnFilter);
@@ -58,8 +59,8 @@ export function ExecutionReview() {
   const [searchInput, setSearch] = useState("");
   const debouncedSearch=useDebouncedValue(searchInput);
   const search = searchInput ? debouncedSearch : "";
-  const [editing, setEditing] = useState<{ plan: CashPlan; suggested?: Candidate } | null>(null);
-  const [bank, setBank] = useState<BankTransaction | null>(null);
+  const [editing, setEditing] = useAccountingStep<{ plan: CashPlan; suggested?: Candidate } | null>(null);
+  const [bank, setBank] = useAccountingStep<BankTransaction | null>(null);
   const active = useOfficeTabActive();
   function changeMonth(value: string) {
     setMonth(value);

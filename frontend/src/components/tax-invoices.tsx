@@ -1,4 +1,5 @@
 "use client";
+import { useAccountingStep } from "./use-accounting-step";
 import { customerIssues } from "@/lib/invoice-checks";
 import { FilePicker } from "@/components/file-picker";
 import { AccountingRecordTable } from "./accounting-record-table";
@@ -53,7 +54,7 @@ export function TaxInvoices() {
   const purchaseFilters = usePurchaseFilters();
   const purchaseDetailId = pathname.match(/^\/accounting\/tax-invoices\/purchases\/([1-9]\d*)$/)?.[1];
   const detail = useApiQuery<Invoice>(pathname, isDetail);
-  const [importSalesOpen, setImportSalesOpen] = useState(false);
+  const [importSalesOpen, setImportSalesOpen] = useAccountingStep(false);
   const [localSelection, setSelected] = useState<Invoice | "new" | null>(null);
   const sourceRequired = isDetail && detail.data?.environment === "hometax";
   const source = useApiQuery<InvoiceSource>(pathname + "/source", sourceRequired);
@@ -63,7 +64,7 @@ export function TaxInvoices() {
   const mail=useApiQuery<MailHistory>(pathname+"/emails",mailEnabled);
   const hasResentEmail = mailEnabled && mail.data?.rows.some(row => row.result === "ACCEPTED" || row.result === "UNKNOWN") === true;
   const providerMail=useApiQuery<{opened:string; rows:{seq:string;type:string;date:string;memo:string}[]}>(pathname+"/emails/provider",hasResentEmail);
-  const [recipient,setRecipient]=useState<{id:number;email:string}|null>(null);
+  const [recipient,setRecipient]=useAccountingStep<{id:number;email:string}|null>(null);
   const autoSyncPath = useRef("");
   const [syncingPath, setSyncingPath] = useState("");
   const syncTarget = isDetail && selected && selected !== "new" && selected.status === "ISSUED" && !["4","5"].includes(String(selected.nts_state)) ? pathname : "";
@@ -77,22 +78,46 @@ export function TaxInvoices() {
       .finally(() => setSyncingPath(current => current === syncTarget ? "" : current));
   }, [isDetail, syncTarget]);
   const syncing = syncingPath === pathname;
-  const [correctId,setCorrectId] = useState<number|null>(null);
+  const [correctId,setCorrectId] = useAccountingStep<number|null>(null);
   const [newTime,setNewTime] = useState("02:00");
-  const [reschedule, setReschedule] = useState<string | null>(null);
+  const [reschedule, setReschedule] = useAccountingStep<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const workspace = useRef<HTMLDivElement>(null);
   const writing = localSelection === "new" || editingId !== null;
+  const origin=useRef<{list:string;detail:string;panel:number;top:number;left:number;page:number}|null>(null);
+  function rememberInvoice(detail:string){
+    const root=workspace.current;
+    const box=root?.querySelector(".tax-list-scroll");
+    origin.current={list:pathname,detail,panel:root?.closest(".office-tab-panel")?.scrollTop??0,
+      top:box?.scrollTop??0,left:box?.scrollLeft??0,page:window.scrollY};
+  }
+  function returnToList(){
+    const listPath=purchaseView?base+"/purchases":base;
+    if(origin.current?.detail===pathname&&origin.current.list===listPath)router.back();
+    else router.replace(listPath);
+  }
   useLayoutEffect(() => {
     const panel = workspace.current?.closest<HTMLElement>(".office-tab-panel");
-    if (panel?.hidden) return;
-    panel?.scrollTo({top: 0, behavior: "instant"});
+    if (!panel||panel.hidden) return;
+    const from=origin.current;
+    if(from?.list===pathname&&!writing){
+      const restore=()=>{
+        panel.scrollTop=from.panel;
+        window.scrollTo(0,from.page);
+        workspace.current?.querySelector(".tax-list-scroll")?.scrollTo(from.left,from.top);
+      };
+      restore();
+      const frame=requestAnimationFrame(restore);
+      return ()=>cancelAnimationFrame(frame);
+    }
+    if(from?.detail!==pathname)origin.current=null;
+    panel.scrollTo({top: 0, behavior: "instant"});
     window.scrollTo({top: 0, behavior: "instant"});
   }, [pathname, writing]);
   const draftDetail = isDetail && selected !== "new" && selected?.id !== editingId;
   const [toast, setToast] = useOfficeToast<{text: string; tone: "success" | "failure" | "warning"}>();
-  const [customerManager, setCustomerManager] = useState(false);
-  const [profile, setProfile] = useState(false);
+  const [customerManager, setCustomerManager] = useAccountingStep(false);
+  const [profile, setProfile] = useAccountingStep(false);
   const [editorDirty, setEditorDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -124,7 +149,7 @@ export function TaxInvoices() {
     try { await action(); } catch (e) { setError(e instanceof Error ? e.message : "처리하지 못했습니다."); } finally { setBusy(false); }
   }
   function closeEditor() {
-    if (isDetail) router.replace(base);
+    if (isDetail) returnToList();
     setEditingId(null); setSelected(null); setEditorDirty(false);  setError(""); setMessage("");
   }
   function create() { setEditingId(null); setSelected("new");  setError(""); setMessage(""); }
@@ -146,9 +171,9 @@ export function TaxInvoices() {
   if(recurring)return <div className="accounting-dashboard tax-workspace accounting-office">
     {listHeader}<RecurringInvoices/>
   </div>;
-  if(purchaseView)return <div className="accounting-dashboard tax-workspace accounting-office">
+  if(purchaseView)return <div ref={workspace} className="accounting-dashboard tax-workspace accounting-office">
     {!purchaseDetailId && listHeader}
-    <PurchaseInvoices detailId={purchaseDetailId} filterState={purchaseFilters} />
+    <PurchaseInvoices remember={rememberInvoice} onBack={returnToList} detailId={purchaseDetailId} filterState={purchaseFilters} />
   </div>;
   return <div ref={workspace} className="accounting-dashboard tax-workspace accounting-office" data-unsaved={editorDirty} data-navigation-busy={busy}>
     {toast && <OfficeToast tone={toast.tone} onClose={() => setToast(null)}>{toast.text}</OfficeToast>}
@@ -322,14 +347,14 @@ export function TaxInvoices() {
         setToast({tone:"success",text:`홈택스 매출 ${result.added}건 등록 · 기존 ${result.existing}건 · 계획 연결 ${result.linked}건`});
       }} />}
       {!validDates && <p className="error" role="alert">조회 기간을 200일 이내로 선택해주세요.</p>}{list.isError && <p className="error" role="alert">{list.error.message}</p>}{list.isLoading && validDates && <AccountingLoader centered label="세금계산서를 불러오는 중" />}
-      {list.data && validDates && <><div className="tax-list"><div className="tax-list-scroll"><AccountingRecordTable largeTextCardsUntil={1199} primary={[1,2,3]}><thead><tr><th scope="col">번호</th><th>공급받는자</th><th>합계금액</th>
+      {list.data && validDates && <><div className="tax-list"><div className="tax-list-scroll"><AccountingRecordTable largeTextCardsUntil={1199} primary={[1,2,3,6]}><thead><tr><th scope="col">번호</th><th>공급받는자</th><th>합계금액</th>
         <th><TableColumnFilter label="상태" value={status} options={[...Object.entries(invoiceStatuses).filter(([id]) => id !== "CANCELLED"), ["TRANSMITTED","국세청 전송 완료"]].map(([value,label]) => ({value,label}))} onChange={value => { setStatus(value); setPage(1); }} /></th>
         <th><TableColumnFilter label="작성일자" dates options={[]} value={{...emptyColumnFilter, from:written.from,to:written.to, sort:bySupply?"":sort}} onChange={value => { setWritten(value); if(value.sort){setBySupply(false);setSort(value.sort);} setPage(1); }} /></th>
         <th aria-sort={!bySupply?"none":sort==="asc"?"ascending":"descending"}><TableColumnFilter label="공급일자" dates value={{...supplyFilter,sort:bySupply?sort||"desc":""}} onChange={next=>{
           setSupplyFilter(next);
           if(next.sort || bySupply){setBySupply(true);setSort(next.sort || "desc");}
           setPage(1);
-        }}/></th><th>상세</th></tr></thead><tbody>{list.data.rows.map((row, index) => <tr key={row.id} onDoubleClick={event => { if (!(event.target as Element).closest("a")) { setEditingId(null); router.push(base + "/" + row.id); } }}><td className="invoice-sequence">{sort === "asc" ? (page - 1) * 30 + index + 1 : list.data!.total - (page - 1) * 30 - index}</td><td>{row.customer_name}{row.customer_address && <small>{recipientRegion(row.customer_address)}</small>}<small>{formatBusinessNo(row.customer_business_no ?? "")}</small></td><td className="number">{invoiceMoney(row.total_amount)}</td><td className="tax-status-cell"><span className={`tax-badge ${invoiceStatusKey(row).toLowerCase()}`}>{row.original_id?"수정 · ":""}{invoiceDisplayStatus(row)}</span>{row.status === "SCHEDULED" && <small>{row.scheduled_date} {row.scheduled_time || "02:00"}</small>}{invoiceStatusDetail(row) && <small>{invoiceStatusDetail(row)}</small>}{row.environment === "test" && <small>테스트</small>}</td><td>{row.write_date}{row.nts_expected && <small title="바로빌 익영업일 자동전송 설정 기준">국세청 전송 예정 {row.nts_expected}</small>}</td><td>{row.supply_date || "—"}</td><td><Link href={base + "/" + row.id} onClick={() => setEditingId(null)}>상세보기</Link></td></tr>)}</tbody></AccountingRecordTable></div>
+        }}/></th><th>상세</th></tr></thead><tbody>{list.data.rows.map((row, index) => <tr key={row.id} onDoubleClick={event => { if (!(event.target as Element).closest("a")) { rememberInvoice(base+"/"+row.id); setEditingId(null); router.push(base + "/" + row.id); } }}><td className="invoice-sequence">{sort === "asc" ? (page - 1) * 30 + index + 1 : list.data!.total - (page - 1) * 30 - index}</td><td>{row.customer_name}{row.customer_address && <small>{recipientRegion(row.customer_address)}</small>}<small>{formatBusinessNo(row.customer_business_no ?? "")}</small></td><td className="number">{invoiceMoney(row.total_amount)}</td><td className="tax-status-cell"><span className={`tax-badge ${invoiceStatusKey(row).toLowerCase()}`}>{row.original_id?"수정 · ":""}{invoiceDisplayStatus(row)}</span>{row.status === "SCHEDULED" && <small>{row.scheduled_date} {row.scheduled_time || "02:00"}</small>}{invoiceStatusDetail(row) && <small>{invoiceStatusDetail(row)}</small>}{row.environment === "test" && <small>테스트</small>}</td><td>{row.write_date}{row.nts_expected && <small title="바로빌 익영업일 자동전송 설정 기준">국세청 전송 예정 {row.nts_expected}</small>}</td><td>{row.supply_date || "—"}</td><td><Link href={base + "/" + row.id} onNavigate={()=>{rememberInvoice(base+"/"+row.id);setEditingId(null);}}>상세보기</Link></td></tr>)}</tbody></AccountingRecordTable></div>
         {!list.data.total && <div className="tax-empty"><FileText size={24} /><strong>발행된 세금계산서가 없습니다</strong><p>‘세금계산서 발행’으로 작성을 시작하세요.</p></div>}
         <div className="tax-pagination"><span>총 {list.data.total.toLocaleString()}건</span><div><button disabled={page <= 1 || busy} onClick={() => setPage(p => p - 1)}>이전</button><span>{page} / {Math.max(1, Math.ceil(list.data.total / 30))}</span><button disabled={page * 30 >= list.data.total || busy} onClick={() => setPage(p => p + 1)}>다음</button></div></div>
       </div></>}
@@ -340,7 +365,7 @@ export function TaxInvoices() {
 function CustomerBook({ close, onSelect, initialSearch = "" }: { close: () => void; onSelect?: (party: Party) => void; initialSearch?: string }) {
   const [keyword, setKeyword] = useState(initialSearch);
   const query = useDebouncedValue(keyword.trim());
-  const [draft, setDraft] = useState<Party | null>(null);
+  const [draft, setDraft] = useAccountingStep<Party | null>(null);
   const [version, setVersion] = useState<number | undefined>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -631,8 +656,8 @@ function InvoiceEditor({ invoice, settings, busy, act, onSaved, onIssued, onIssu
   const [issuer, setIssuer] = useState<Party>(() => invoice?.issuer || settings.issuer);
   const [issuerDraft, setIssuerDraft] = useState<Party>(issuer);
   const [issuerEditing, setIssuerEditing] = useState(false);
-  const [picker, setPicker] = useState(false);
-  const [productPicker, setProductPicker] = useState(false);
+  const [picker, setPicker] = useAccountingStep(false);
+  const [productPicker, setProductPicker] = useAccountingStep(false);
   const [productSearch, setProductSearch] = useState("");
   const debouncedProductSearch=useDebouncedValue(productSearch);
   const [pickedProducts, setPickedProducts] = useState<number[]>([]);
@@ -809,7 +834,7 @@ function usePurchaseFilters() {
  return {condition,setCondition,keyword,setKeyword,month,setMonth,filters,setFilters};
 }
 
-function PurchaseInvoices({detailId,filterState}:{detailId?:string;filterState:ReturnType<typeof usePurchaseFilters>}){
+function PurchaseInvoices({detailId,filterState,remember,onBack}:{remember:(url:string)=>void;onBack:()=>void;detailId?:string;filterState:ReturnType<typeof usePurchaseFilters>}){
  const router=useRouter();
  const {condition,setCondition,keyword,setKeyword,month,setMonth,filters,setFilters}=filterState;
  const normalize=(value:string)=>value.replace(/[\s-]/g,"").toLowerCase();
@@ -834,12 +859,12 @@ function PurchaseInvoices({detailId,filterState}:{detailId?:string;filterState:R
  }));
  if(filters["작성일자"]?.sort==="asc")rows.sort((a,b)=>a.date.localeCompare(b.date));
  function changeMonth(next:string){if(next){setMonth(next);setFilters({});}}
- if(detailId)return <PurchaseInvoiceDetail key={detailId} id={detailId}/>;
+ if(detailId)return <PurchaseInvoiceDetail onBack={onBack} key={detailId} id={detailId}/>;
  return <section className="purchase-invoice-list"><div className="accounting-filter-bar accounting-filter-spaced cash-plan-filter-card">
  <label>검색 조건<select value={condition} onChange={e=>setCondition(e.target.value)}><option value="corpName">상호</option><option value="description">품목 / 적요</option><option value="approval">승인번호</option></select></label>
  <label>검색어<SearchField wrapperClassName="tax-search-input" leading={<Search size={16} aria-hidden/>} placeholder="검색어" value={keyword} onValueChange={setKeyword} maxLength={200}/></label>
  <InvoiceMonth month={month} change={changeMonth}/></div>
- <div className="tax-list"><div className="tax-list-scroll"><AccountingRecordTable largeTextCardsUntil={1359} primary={[1,2,3]}><thead><tr><th>번호</th>{columns.map(({label,kind,read})=><th key={label}><TableColumnFilter label={label} dates={kind==="date"} amounts={kind==="amount"} allowNegative value={filters[label]??emptyColumnFilter} options={kind==="text"?Array.from(new Set((query.data??[]).map(r=>String(read(r))))).sort().map(value=>({value,label:value})):[]} onChange={next=>setFilters(prev=>({...prev,[label]:next}))}/></th>)}<th>상세</th></tr></thead><tbody>{rows.map((r,index)=><tr key={r.id} onDoubleClick={event=>{if(!(event.target as Element).closest("a,button"))router.push(`${base}/purchases/${r.id}`);}}><td className="invoice-sequence">{rows.length-index}</td><td>{r.counterparty}</td><td className="number">{invoiceMoney(r.amount)}</td><td className="tax-status-cell"><span className={`tax-badge ${purchasePaymentStatus(r)!=="출금 미확인"?"transmitted":"unknown"}`}>{purchasePaymentStatus(r)}</span></td><td>{r.date}</td><td>{purchaseDescription(r)}</td><td>{r.card_date || r.bank_date || "—"}{r.bank_account_name && <small>{r.bank_account_name}</small>}</td><td className="number">{r.card_amount!=null?invoiceMoney(r.card_amount):r.bank_amount==null?"—":invoiceMoney(r.bank_amount)}</td><td><Link href={`${base}/purchases/${r.id}`}>상세보기</Link></td></tr>)}</tbody></AccountingRecordTable></div><div className="tax-pagination"><span>총 {rows.length.toLocaleString()}건</span></div></div>
+ <div className="tax-list"><div className="tax-list-scroll"><AccountingRecordTable largeTextCardsUntil={1359} primary={[1,2,3,8]}><thead><tr><th>번호</th>{columns.map(({label,kind,read})=><th key={label}><TableColumnFilter label={label} dates={kind==="date"} amounts={kind==="amount"} allowNegative value={filters[label]??emptyColumnFilter} options={kind==="text"?Array.from(new Set((query.data??[]).map(r=>String(read(r))))).sort().map(value=>({value,label:value})):[]} onChange={next=>setFilters(prev=>({...prev,[label]:next}))}/></th>)}<th>상세</th></tr></thead><tbody>{rows.map((r,index)=><tr key={r.id} onDoubleClick={event=>{if(!(event.target as Element).closest("a,button")){remember(base+"/purchases/"+r.id);router.push(base+"/purchases/"+r.id);}}}><td className="invoice-sequence">{rows.length-index}</td><td>{r.counterparty}</td><td className="number">{invoiceMoney(r.amount)}</td><td className="tax-status-cell"><span className={`tax-badge ${purchasePaymentStatus(r)!=="출금 미확인"?"transmitted":"unknown"}`}>{purchasePaymentStatus(r)}</span></td><td>{r.date}</td><td>{purchaseDescription(r)}</td><td>{r.card_date || r.bank_date || "—"}{r.bank_account_name && <small>{r.bank_account_name}</small>}</td><td className="number">{r.card_amount!=null?invoiceMoney(r.card_amount):r.bank_amount==null?"—":invoiceMoney(r.bank_amount)}</td><td><Link href={`${base}/purchases/${r.id}`} onNavigate={()=>remember(base+"/purchases/"+r.id)}>상세보기</Link></td></tr>)}</tbody></AccountingRecordTable></div><div className="tax-pagination"><span>총 {rows.length.toLocaleString()}건</span></div></div>
  {query.isLoading&&<AccountingLoader centered label="매입 계산서를 불러오는 중"/>}{query.isError&&<p role="alert">{query.error.message}</p>}{Boolean(query.data?.length)&&rows.length===0&&<p className="cash-empty">필터 조건에 맞는 계산서가 없습니다.</p>}{query.data?.length===0&&<p className="cash-empty">이 달에 등록된 매입 세금계산서가 없습니다.</p>}
  </section>;
 }

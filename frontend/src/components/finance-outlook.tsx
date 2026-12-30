@@ -1,4 +1,5 @@
 "use client";
+import { useAccountingStep } from "./use-accounting-step";
 import { AccountingRecordTable } from "./accounting-record-table";
 import { CashDialog } from "./cash-dialog";
 import { BalanceChart } from "./balance-chart";
@@ -16,7 +17,7 @@ export function Forecast() {
   const [end,setEnd] = useState(monthBounds(month).to);
   const [bank,setBank] = useState("");
   const [overrides,setOverrides] = useState<Record<number,boolean>>({});
-  const [detail,setDetail] = useState<string|null>(null);
+  const [detail,setDetail] = useAccountingStep<string|null>(null);
   const query = useApiQuery<ForecastData>("/accounting/cash/forecast");
   if (!query.data) return query.isError ? <p role="alert">{query.error.message}</p> : <AccountingLoader centered />;
   const {accounts,plans}=query.data;

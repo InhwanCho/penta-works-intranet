@@ -1,7 +1,8 @@
 "use client";
 
+import { useAccountingStep } from "./use-accounting-step";
 import { AccountingRecordTable } from "./accounting-record-table";
-import Link from "next/link";
+
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, Printer } from "lucide-react";
@@ -17,15 +18,15 @@ import { PurchaseBankPicker } from "./counterparty-ledger";
 import { CashDialog } from "./cash-dialog";
 import { PlanEditor } from "./cash-workspace";
 
-export function PurchaseInvoiceDetail({ id }: { id: string }) {
+export function PurchaseInvoiceDetail({ id,onBack }: { id: string;onBack:()=>void }) {
   const query = useApiQuery<PurchaseInvoice>(`/accounting/counterparty-ledger/purchase-invoices/${id}`);
   const source = useApiQuery<InvoiceSource>(`/accounting/counterparty-ledger/purchase-invoices/${id}/source`, !!query.data);
   const active = useOfficeTabActive();
-  const [linking, setLinking] = useState(false);
+  const [linking, setLinking] = useAccountingStep(false);
   const invoice = query.data;
   const document = invoice && source.data ? purchaseDocument(invoice, source.data) : null;
   return <>
-    <header className="cash-page-heading cash-plan-heading tax-page-heading"><h2 className="tax-page-title">매입 세금계산서 상세</h2><Link className="tax-back" href="/accounting/tax-invoices/purchases"><ArrowLeft size={16} />목록으로</Link></header>
+    <header className="cash-page-heading cash-plan-heading tax-page-heading"><h2 className="tax-page-title">매입 세금계산서 상세</h2><button type="button" className="tax-back" onClick={onBack}><ArrowLeft size={16} />목록으로</button></header>
     {query.isLoading && <AccountingLoader label="매입 세금계산서를 불러오는 중" />}
     {query.isError && <p role="alert">{query.error.message} <button onClick={() => void query.refetch()}>다시 불러오기</button></p>}
     {invoice && <>
@@ -73,7 +74,7 @@ type CashPlanCandidate = {
 function PurchasePlanSection({ invoice }: { invoice: PurchaseInvoice }) {
   const path = `/accounting/counterparty-ledger/purchase-invoices/${invoice.id}/cash-plan`;
   const [expanded, setExpanded] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useAccountingStep(false);
   const [input, setInput] = useState("");
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);

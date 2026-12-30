@@ -1,4 +1,5 @@
 "use client";
+import { useAccountingStep } from "./use-accounting-step";
 import { useOfficePathname, useOfficeTabActive } from "./office-tab-context";
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
@@ -20,13 +21,27 @@ function CardWorkspace() {
   const [bills,setBills]=useState(false);
   const [billsOpened,setBillsOpened]=useState(false);
   useEffect(()=>{
-    if (window.location.hash==="#bills") { setBills(true);setBillsOpened(true); }
-  },[]);
+    function sync(){
+      if(location.pathname!=="/accounting/cards")return;
+      const next=location.hash==="#bills";
+      setBills(next);
+      if(next)setBillsOpened(true);
+    }
+    sync();
+    window.addEventListener("popstate",sync);
+    return ()=>window.removeEventListener("popstate",sync);
+  },[active]);
+  function select(next:boolean){
+    if(bills===next)return;
+    history.pushState({},"",location.pathname+location.search+(next?"#bills":""));
+    setBills(next);
+    if(next)setBillsOpened(true);
+  }
   return <section className="accounting-office cash-workspace card-workspace">
     <header className="cash-page-heading"><h1>카드내역 · 결제예정</h1></header>
     <div className="cash-segment" aria-label="카드 조회 구분">
-      <button type="button" aria-pressed={!bills} className={!bills?"selected":""} onClick={()=>{setBills(false);window.history.replaceState(window.history.state,"",window.location.pathname+window.location.search);}}>카드 사용내역</button>
-      <button type="button" aria-pressed={bills} className={bills?"selected":""} onClick={()=>{setBills(true);setBillsOpened(true);window.history.replaceState(window.history.state,"","#bills");}}>결제예정</button>
+      <button type="button" aria-pressed={!bills} className={!bills?"selected":""} onClick={()=>select(false)}>카드 사용내역</button>
+      <button type="button" aria-pressed={bills} className={bills?"selected":""} onClick={()=>select(true)}>결제예정</button>
     </div>
     <div hidden={bills}><AccountingTransactions active={active && !bills} /></div>
     {billsOpened && <div hidden={!bills}><CashWorkspace view="bills" visible={bills} /></div>}
@@ -35,7 +50,7 @@ function CardWorkspace() {
 
 function BankWorkspace() {
   const active = useOfficeTabActive();
-  const [tab, setTab] = useState<"transactions" | "vendors" | "oneOff" | "transfer">("transactions");
+  const [tab, setTab] = useAccountingStep<"transactions" | "vendors" | "oneOff" | "transfer">("transactions","tab");
   return <section className="accounting-office cash-workspace">
     <header className="accounting-section-head"><h2>은행거래</h2><Link className="accounting-back" href="/accounting/plans">입출금 확인 →</Link></header>
     <div className="cash-segment" aria-label="은행거래 조회 구분">

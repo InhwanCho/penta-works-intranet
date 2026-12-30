@@ -1,5 +1,6 @@
 "use client";
 
+import { useAccountingStep } from "./use-accounting-step";
 import { AccountingRecordTable } from "./accounting-record-table";
 import { useState } from "react";
 import { api } from "@/lib/api";
@@ -27,8 +28,8 @@ export function VendorWorkTracking({ active = true }: {active?: boolean}) {
   const [month, setMonth] = useState("");
   const [status, setStatus] = useState(emptyColumnFilter);
   const [page, setPage] = useState(1);
-  const [manage, setManage] = useState(false);
-  const [review, setReview] = useState<Entry | null>(null);
+  const [manage, setManage] = useAccountingStep(false);
+  const [review, setReview] = useAccountingStep<Entry | null>(null);
   const rules = useApiQuery<Rule[]>(rulePath, active);
   const query = new URLSearchParams({ month, page: String(page) });
   if (vendor.selected !== null) query.set("ruleIds", vendor.selected.join(",") || "0");

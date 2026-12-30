@@ -1,4 +1,5 @@
 "use client";
+import { useAccountingStep } from "./use-accounting-step";
 import sp from "./card-spending.module.css";
 import { FilePicker } from "@/components/file-picker";
 import { AccountingRecordTable } from "./accounting-record-table";
@@ -41,7 +42,7 @@ export function AccountingTransactions({ compactHeader = false, oneOff = false, 
   const path = useOfficePathname();
   const bank = !path.startsWith("/accounting/cards");
   const upload = path === "/accounting/cards/upload";
-  const [analysis, setAnalysis] = useState(false);
+  const [analysis, setAnalysis] = useAccountingStep(false,"tab");
   const fieldId = useId();
   const [defaultDates] = useState(() => {
     const date = seoulToday();
@@ -74,10 +75,10 @@ export function AccountingTransactions({ compactHeader = false, oneOff = false, 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [cardDetail, setCardDetail] = useState<Row | null>(null);
-  const [detailPlanId, setDetailPlanId] = useState<number | null>(null);
+  const [cardDetail, setCardDetail] = useAccountingStep<Row | null>(null);
+  const [detailPlanId, setDetailPlanId] = useAccountingStep<number | null>(null);
   const detail = useApiQuery<{plan: CashPlan}>(`/accounting/cash/plans/${detailPlanId}/match-rule`, detailPlanId !== null);
-  const [memoRow, setMemoRow] = useState<Row | null>(null);
+  const [memoRow, setMemoRow] = useAccountingStep<Row | null>(null);
   const status = useApiQuery<{ schemaReady: boolean; autoSyncEnabled: boolean; bankReady: boolean }>("/accounting/status", active);
   const enabled = status.data?.schemaReady === true;
   const accounts = useApiQuery<Source[]>("/accounting/bank-accounts", active && enabled && !upload && (bank || !!cardDetail));
@@ -222,7 +223,7 @@ export function AccountingTransactions({ compactHeader = false, oneOff = false, 
         {transactions.isError && <p role="alert" className="error">{transactions.error.message}</p>}{(status.isPending || (transactions.isPending && enabled && validDates)) && <AccountingLoader centered />}
         {transactions.data && validDates && <>
           <div className="accounting-totals">{bank && description && <span>‘{description}’ 검색 결과</span>}<span>{transactions.data.total.toLocaleString()}건</span>{bank ? <><span>입금 <strong className="money-in">{money(transactions.data.summary.depositAmount)}</strong></span><span>출금 <strong>{money(transactions.data.summary.withdrawAmount)}</strong></span></> : <><span>순승인 합계 <strong>{money(transactions.data.summary.netAmount)}</strong></span>{transactions.data.summary.billedAmount != null && <span>청구금액 합계 <strong>{money(transactions.data.summary.billedAmount)}</strong></span>}</>}</div>
-          <div className="accounting-table-scroll"><AccountingRecordTable largeTextCardsUntil={bank ? 1239 : 1759} primary={bank ? (oneOff ? [0,3,4,5,8] : [0,3,5,6,8]) : [0,2,3,6]} className={bank?"bank-dense-table":undefined}><thead><tr>{(bank ? ["거래일시", "입출금", "계좌", "적요", ...(!oneOff?["연결 계획"]:[]), "입금", "출금", "거래후잔액", ...(oneOff ? ["확인 사유"] : []), "메모"] : ["사용일", "카드", "가맹점", "순승인", "순매입", "청구금액", "상태", "청구월", "결제일", "결제계좌", "청구확정", "비고", "청구정보", ...(management ? ["관리"] : [])]).map(h => <th key={h} scope="col">{renderHeader(h)}</th>)}</tr></thead><tbody>{transactions.data.rows.map(r => <tr key={r.id}>{bank ? <><td><time>{minute(r.trans_at)}</time></td><td>
+          <div className="accounting-table-scroll"><AccountingRecordTable largeTextCardsUntil={bank ? 1239 : 1759} primary={bank ? (oneOff ? [0,3,4,5,8] : [0,3,5,6,8]) : [0,2,3,6,12]} className={bank?"bank-dense-table":undefined}><thead><tr>{(bank ? ["거래일시", "입출금", "계좌", "적요", ...(!oneOff?["연결 계획"]:[]), "입금", "출금", "거래후잔액", ...(oneOff ? ["확인 사유"] : []), "메모"] : ["사용일", "카드", "가맹점", "순승인", "순매입", "청구금액", "상태", "청구월", "결제일", "결제계좌", "청구확정", "비고", "청구정보", ...(management ? ["관리"] : [])]).map(h => <th key={h} scope="col">{renderHeader(h)}</th>)}</tr></thead><tbody>{transactions.data.rows.map(r => <tr key={r.id}>{bank ? <><td><time>{minute(r.trans_at)}</time></td><td>
             <span className={Number(r.deposit_amount) > 0 ? "money-in" : undefined}>{Number(r.deposit_amount) > 0 ? "입금" : "출금"}</span>
           </td><td>{r.bank_name}</td><td className="finance-description">
             <div className="bank-description-layout">
@@ -359,7 +360,7 @@ const spendGroups = [
 type SpendRow={merchant:string;periodMonth:number;cardId:number;qty:number;spend:number};
 function Spending({cards,enabled}:{cards:Source[];enabled:boolean}){
   const [year,setYear]=useState(Number(seoulToday().slice(0,4)));
-  const [month,setMonth]=useState(0);
+  const [month,setMonth]=useAccountingStep(0);
   const [card,setCard]=useState("");
   const data=useApiQuery<SpendRow[]>("/accounting/card-spending?year="+year,enabled);
   const rows=(data.data??[]).filter(r=>!card||String(r.cardId)===card||cards.some(c=>c.id===r.cardId&&c.issuer===card));

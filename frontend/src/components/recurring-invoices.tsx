@@ -1,4 +1,5 @@
 "use client";
+import { useAccountingStep } from "./use-accounting-step";
 import { customerIssues, manualSelections, duplicateGroups, validNumber } from "@/lib/invoice-checks";
 
 import { useState } from "react";
@@ -268,9 +269,9 @@ function BatchSchedule({rows,busy,error,cancel,save,calendar}:{calendar?:Calenda
 
 export function RecurringInvoices(){
   const current=koreaToday().slice(0,7);
-  const [batch,setBatch]=useState<Series[]|null>(null);
+  const [batch,setBatch]=useAccountingStep<Series[]|null>(null);
   const [changing,setChanging]=useState<string|null>(null);
-  const [stage,setStage]=useState<"list"|"select"|"edit"|"preview">("list");
+  const [stage,setStage]=useAccountingStep<"list"|"select"|"edit"|"preview">("list",["list","select","edit","preview"]);
   const [month,setMonth]=useState(shiftMonth(current,-1));
   const [start,setStart]=useState(current),[end,setEnd]=useState("");
   const [day,setDay]=useState(31);

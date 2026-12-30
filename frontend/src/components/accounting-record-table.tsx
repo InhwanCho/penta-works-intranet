@@ -1,6 +1,7 @@
 "use client";
 
 import { Children, Fragment, isValidElement, useCallback, useSyncExternalStore, type ComponentProps, type MouseEventHandler, type ReactElement, type ReactNode } from "react";
+import { useAccountingStep } from "./use-accounting-step";
 import { usePreferences } from "./preferences-provider";
 
 function useScreenWidth(maxWidth: number) {
@@ -41,6 +42,7 @@ type RecordTableProps = ComponentProps<"table"> & {
 export function AccountingRecordTable({primary, largeTextCardsUntil = 0, children, ...props}: RecordTableProps) {
   const { largeText } = usePreferences();
   const mobile = useAccountingCards();
+  const [expanded,setExpanded]=useAccountingStep<string[]|null>(null);
   const laptop = useScreenWidth(largeText ? largeTextCardsUntil : 0);
   if (!mobile && !laptop) return <table {...props}>{children}</table>;
   const sections = elements(children);
@@ -55,6 +57,7 @@ export function AccountingRecordTable({primary, largeTextCardsUntil = 0, childre
     {filters.length > 0 && <details className="account-record-filters"><summary>목록 필터 및 선택</summary><div>{filters.map((column,i) => <div key={i}>{heading(column.props.children) === "선택" ? <label>{column.props.children}전체 선택</label> : column.props.children}</div>)}</div></details>}
     {sections.filter(section => section.type === "tbody" || section.type === "tfoot").map((section, group) =>
       <div className="account-record-grid" data-totals={section.type === "tfoot" || undefined} key={group}>{elements(section.props.children).map(row => {
+        const record=group+":"+String(row.key);
         let index = 0;
         const main: ReactNode[] = [], extra: ReactNode[] = [];
         for (const cell of elements(row.props.children)) {
@@ -69,7 +72,12 @@ export function AccountingRecordTable({primary, largeTextCardsUntil = 0, childre
         }
         return <article className="account-record" key={row.key} onDoubleClick={mobile ? undefined : row.props.onDoubleClick}>
           <dl>{main}</dl>
-          {extra.length > 0 && <details><summary>상세</summary><dl>{extra}</dl></details>}
+          {extra.length > 0 && <details open={expanded?.includes(record)??false}><summary onClick={event=>{
+            if(event.currentTarget.closest('dialog,[role="dialog"]'))return;
+            event.preventDefault();
+            const next=expanded?.includes(record)?expanded.filter(k=>k!==record):[...(expanded??[]),record];
+            setExpanded(next.length?next:null);
+          }}>상세</summary><dl>{extra}</dl></details>}
         </article>;
       })}</div>)}
   </div>;

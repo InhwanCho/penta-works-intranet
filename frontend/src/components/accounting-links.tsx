@@ -1,4 +1,5 @@
 "use client";
+import { useAccountingStep } from "./use-accounting-step";
 import {useState} from "react";
 import {createPortal} from "react-dom";
 import Link from "next/link";
@@ -22,7 +23,7 @@ export const documentPath=(dir:string,id:number)=>"/accounting/tax-invoices/"+(d
 const labels:Record<string,string>={PAY:"은행 정산",CREATE:"계획 생성",LINK:"계산서 연결",ADJUST:"추정액 조정"};
 
 export function AccountingLinks({directoryOnly=false,partyId}:{directoryOnly?:boolean;partyId?:number}){
- const [tab,open]=useState("");
+ const [tab,open]=useAccountingStep("");
  const [party,choose]=useState(partyId??0);
  const [group,setGroup]=useState("");
  const [confirmed,confirmName]=useState("");
