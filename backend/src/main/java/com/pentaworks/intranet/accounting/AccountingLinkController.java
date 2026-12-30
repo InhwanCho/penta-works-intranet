@@ -36,7 +36,7 @@ public class AccountingLinkController {
         var months=new HashMap<Long,Set<String>>();
         for(var row:db.queryForList("""
             SELECT counterparty,NULL AS biz,entry_date AS dt FROM accounting_original_ledger
-              WHERE kind IN ('SALE','PURCHASE') AND entry_date<'2026-12-01'
+              WHERE exclusion_reason IS NULL AND kind IN ('SALE','PURCHASE') AND entry_date<'2026-12-01'
             UNION ALL SELECT customer_name,customer_business_no,write_date FROM accounting_tax_invoices
               WHERE write_date>='2026-12-01' AND environment<>'test' AND status='ISSUED'
                 AND deleted_at IS NULL AND nts_state='4' AND original_id IS NULL

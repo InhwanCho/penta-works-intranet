@@ -57,3 +57,6 @@ Ubuntu 24.04, Docker Engine 및 Compose, 16GB RAM 환경이다. 관리자는 Tai
 
 ### 075_depositors
 accounting_party_aliases의 DEPOSITOR는 사용자가 확인한 입금자명이다. 입금 적요가 정확히 일치할 때만 사용하며 출금에는 적용하지 않는다. 이전 버전은 이 역할을 양방향으로 해석하므로 롤백 전 DEPOSITOR를 백업하고 HINT로 전환한다.
+
+### 076_ledger_exclusions
+기존 원장에 exclusion_reason을 추가한다. 오류입금과 반환처럼 매출·수금에서 제외하는 행은 원본 금액과 날짜를 보관하고 사유를 기재한다. 재이관 시 제외 사유도 함께 복원한다. 기존 버전으로 되돌리면 제외된 원장 행이 다시 집계된다.

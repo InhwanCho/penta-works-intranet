@@ -45,21 +45,21 @@ public class CounterpartyLedgerService {
                        (o.counterparty LIKE '참잘함한방(수원%' AND JSON_VALUE(i.document_json,'$.customer.addr') LIKE '%수원시%')
                        OR (o.counterparty='참잘함한방(강동)' AND JSON_VALUE(i.document_json,'$.customer.addr') LIKE '%강동구%')
                      ELSE REPLACE(REPLACE(i.customer_name,' ',''),'(주)','주식회사')=REPLACE(REPLACE(o.counterparty,' ',''),'(주)','주식회사') END
-                WHERE o.kind='SALE' AND i.status='ISSUED' AND i.nts_state='4'
+                WHERE o.exclusion_reason IS NULL AND o.kind='SALE' AND i.status='ISSUED' AND i.nts_state='4'
                   AND i.environment<>'test' AND i.deleted_at IS NULL
             )
             SELECT -o.id id,DATE_FORMAT(o.entry_date,'%Y-%m-%d') date,o.counterparty,o.description,o.kind,o.amount,0 vat,
                    o.account_name source_account,c.invoice_id,c.invoice_status,c.nts_state
             FROM accounting_original_ledger o LEFT JOIN candidates c
               ON c.row_id=o.id AND c.row_count_matches=1 AND c.invoice_matches=1
-            WHERE o.entry_date>=? AND o.entry_date<? ORDER BY o.entry_date,o.id
+            WHERE o.exclusion_reason IS NULL AND o.entry_date>=? AND o.entry_date<? ORDER BY o.entry_date,o.id
             """,from,to));
         documentRows.stream().filter(r->!LocalDate.parse(r.get("date").toString()).isBefore(cutoff)).forEach(rows::add);
         var opening=jdbc.queryForList(PLAN_ENTRIES+"""
             SELECT counterparty,SUM(CASE kind WHEN 'SALE' THEN amount WHEN 'RECEIPT' THEN -amount ELSE 0 END) receivable,
                    SUM(CASE kind WHEN 'PURCHASE' THEN amount WHEN 'PAYMENT' THEN -amount ELSE 0 END) payable
             FROM (SELECT counterparty,kind,amount FROM entries WHERE entry_date>=? AND entry_date<?
-                  UNION ALL SELECT counterparty,kind,amount FROM accounting_original_ledger WHERE entry_date<?) balances
+                  UNION ALL SELECT counterparty,kind,amount FROM accounting_original_ledger WHERE exclusion_reason IS NULL AND entry_date<?) balances
             GROUP BY counterparty HAVING receivable<>0 OR payable<>0
             """,cutoff,from,from);
         var directory=new PartyDirectory(jdbc);
@@ -85,7 +85,7 @@ public class CounterpartyLedgerService {
         var rows=jdbc.queryForList(PLAN_ENTRIES+"""
             SELECT DATE_FORMAT(entry_date,'%Y-%m-%d') date,counterparty,kind,description,amount,
                    NULL doc_id,NULL due,NULL business_no
-            FROM accounting_original_ledger WHERE entry_date<?
+            FROM accounting_original_ledger WHERE exclusion_reason IS NULL AND entry_date<?
             UNION ALL
             SELECT DATE_FORMAT(r.entry_date,'%Y-%m-%d'),r.counterparty,r.kind,r.description,r.amount,
                    CASE WHEN r.kind='PURCHASE' THEN r.id ELSE r.invoice_id END,
@@ -181,7 +181,7 @@ public class CounterpartyLedgerService {
                 WHERE m.invoice_count=1 AND m.receipt_count=1
             ), original_purchase_parties AS (
                 SELECT %s party_key,MIN(counterparty) counterparty
-                FROM accounting_original_ledger WHERE kind='PURCHASE'
+                FROM accounting_original_ledger WHERE exclusion_reason IS NULL AND kind='PURCHASE'
                 GROUP BY party_key HAVING COUNT(DISTINCT counterparty)=1
             ), entries AS (
                 SELECT p.id,COALESCE(i.write_date,p.planned_date) entry_date,p.counterparty,p.title description,
@@ -219,7 +219,7 @@ public class CounterpartyLedgerService {
                 UNION ALL
                 SELECT -b.id,DATE(b.trans_at),o.counterparty,o.description,'PAYMENT',b.withdraw_amount,0,NULL
                 FROM accounting_bank_transactions b JOIN accounting_original_ledger o ON o.id=b.original_ledger_id
-                WHERE o.kind='PURCHASE'
+                WHERE o.exclusion_reason IS NULL AND o.kind='PURCHASE'
                 UNION ALL
                 SELECT -b.id,DATE(b.trans_at),b.receipt_party,b.description,'RECEIPT',b.deposit_amount,0,NULL
                 FROM accounting_bank_transactions b

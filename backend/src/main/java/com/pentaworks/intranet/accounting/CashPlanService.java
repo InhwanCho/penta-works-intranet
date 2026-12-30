@@ -487,7 +487,7 @@ public class CashPlanService {
         if(date.isBefore(LocalDate.of(2026,12,1))) return List.of();
         return jdbc.queryForList("""
             SELECT DISTINCT counterparty FROM accounting_original_ledger
-            WHERE kind IN ('SALE','RECEIPT') ORDER BY counterparty
+            WHERE exclusion_reason IS NULL AND kind IN ('SALE','RECEIPT') ORDER BY counterparty
             """,String.class);
     }
     private List<Map<String,Object>> reviewInvoices(Map<String,Object> bank,Long invoiceId) {
