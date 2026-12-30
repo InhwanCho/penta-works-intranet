@@ -9,7 +9,7 @@ import {CashDialog} from "./cash-dialog";
 import "./accounting-links.css";
 
 const base="/accounting/links";
-type Issue={direction:string;document:number;party:string;amount:number;item:string;reason:string;candidates:string};
+type Issue={direction:string;document:number;party:string;amount:number;item:string;reason:string;candidates:string;partyId:number;hint:string};
 type Event={id:number;document_id:number;direction:string;action:string;plan_id:number;title:string;amount:number;created_at:string;reversed_at?:string;bank_transaction_id?:number;old_amount?:number;allocated_amount?:number};
 type Data={review:{issues:Issue[];changes:unknown[]};history:Event[]};
 type Party={id:number;name:string;business_no?:string;transactions:number;months:number};
@@ -25,6 +25,7 @@ export function AccountingLinks({directoryOnly=false,partyId}:{directoryOnly?:bo
  const [tab,open]=useState("");
  const [party,choose]=useState(partyId??0);
  const [group,setGroup]=useState("");
+ const [confirmed,confirmName]=useState("");
  const [search,query]=useState("");
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState("");
@@ -35,13 +36,13 @@ export function AccountingLinks({directoryOnly=false,partyId}:{directoryOnly?:bo
  const shared=data?.aliases.filter(a=>a.party_id===party)??[];
  const aliases=(role:string)=>shared.filter(a=>a.role===role&&a.label!==chosen?.name).map(a=>a.label).join(", ");
  const issues=status.data?.review.issues;
- function select(id:number){choose(id);setMessage("");}
+ function select(id:number){confirmName("");choose(id);setMessage("");}
  async function save(path:string,body:object){
    if(busy)return;
    setBusy(true);setMessage("");
    try {
      const result=await api<number|{changes:unknown[]}>(base+path,{method:"POST",body:JSON.stringify(body)});
-     if(path==="/parties"&&typeof result==="number")choose(result);
+     if(path==="/parties"&&typeof result==="number"){choose(result);confirmName("");}
      await Promise.all([status.refetch(),...(tab==="거래처 관리"?[directory.refetch()]:[])]);
      setMessage(path==="/run"&&typeof result==="object"?result.changes.length+"건 반영했습니다.":"저장했습니다.");
    } catch(e){setMessage(String(e));}finally{setBusy(false);}
@@ -62,6 +63,7 @@ export function AccountingLinks({directoryOnly=false,partyId}:{directoryOnly?:bo
        {issues?.map(i=><article key={i.direction+i.document}>
           <div><Link href={documentPath(i.direction,i.document)} target="_blank">{i.party} ↗</Link> · {i.item}
           <small>{i.reason}{i.candidates&&" · "+i.candidates}</small></div>
+          {i.hint&&<button type="button" disabled={busy} onClick={()=>{select(i.partyId);confirmName(i.hint);open("거래처 관리")}}>{i.hint} 입금자 확인</button>}
           <strong>{i.direction==="IN"?"매출":"매입"} {money(i.amount)}</strong>
        </article>)}
        {!issues&&<p>연결 내역 조회 중…</p>}
@@ -86,7 +88,7 @@ export function AccountingLinks({directoryOnly=false,partyId}:{directoryOnly?:bo
          {data.parties.filter(p=>p.id===party||(!group||activity(p)===group)&&[number(p.id),p.name,p.business_no,...data.aliases.filter(a=>a.party_id===p.id).map(a=>a.label)].join(" ").toLowerCase().includes(search.toLowerCase().trim())).map(p=><option key={p.id} value={p.id}>{number(p.id)}　{p.name} · {activity(p)} ({p.transactions}건 / {p.months}개월)</option>)}
         </select></div>
         <small>매입·매출이 발생한 달이 3개월 이상이면 반복으로 표시합니다. 반복 계획은 결제 조건을 설정한 경우에만 생성합니다.</small>
-        <form key={party+JSON.stringify(shared)} onSubmit={e=>{
+        <form key={party+JSON.stringify(shared)+confirmed} onSubmit={e=>{
           e.preventDefault();e.stopPropagation();const values=Object.fromEntries(new FormData(e.currentTarget));
           void save("/parties",{...values,id:party,revision:(chosen?.business_no??"")+shared.map(a=>"|"+a.role+":"+a.label).join("")});
         }}>
@@ -94,8 +96,9 @@ export function AccountingLinks({directoryOnly=false,partyId}:{directoryOnly?:bo
         <label>사업자등록번호<input name="business" defaultValue={chosen?.business_no??""} placeholder="숫자 10자리"/></label>
         <label>동일 거래처 별칭<input name="aliases" defaultValue={aliases("NAME")} placeholder="원장과 계획을 통합할 상호"/></label>
         <label>은행 적요 일치 시 자동 연결 허용<input name="bank" defaultValue={aliases("BANK")} placeholder="법인명 또는 은행에 표시되는 약칭"/></label>
-        <label>추천 전용 검색어<input name="hints" defaultValue={aliases("HINT")} placeholder="개인 입금자명, 약칭 등"/></label>
-        <small>쉼표로 구분하세요. 별칭과 검색어는 이 거래처의 모든 계획에 공유됩니다. 개인 이름은 추천 전용으로 등록하세요.</small>
+        <label>확인한 입금자명 · 입금만 자동 연결<input name="depositors" defaultValue={[aliases("DEPOSITOR"),confirmed].filter(Boolean).join(", ")} placeholder="확인한 개인 이름"/></label>
+        <label>추천 전용 검색어<input name="hints" defaultValue={shared.filter(a=>a.role==="HINT"&&a.label!==confirmed).map(a=>a.label).join(", ")} placeholder="개인 입금자명, 약칭 등"/></label>
+        <small>쉼표로 구분하세요. 별칭과 검색어는 이 거래처의 모든 계획에 공유됩니다. 확인한 입금자명은 저장 후 다음 대조부터 적용됩니다. 동명이인이나 불확실한 이름은 추천 전용으로 두세요.</small>
         <button disabled={busy} type="submit">거래처 저장</button>
         </form>
         {party>0&&<>

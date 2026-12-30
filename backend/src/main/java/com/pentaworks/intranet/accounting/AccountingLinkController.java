@@ -64,7 +64,7 @@ public class AccountingLinkController {
     @PostMapping("/undo/{id}")
     public void undo(@PathVariable long id,Authentication auth){links.undo(id,accounting.user(auth.getName()));}
 
-    public record Edit(long id,String name,String business,String aliases,String hints,String bank,String revision){}
+    public record Edit(long id,String name,String business,String aliases,String hints,String bank,String depositors,String revision){}
     private void require(boolean valid,String message){if(!valid)throw new IllegalArgumentException(message);}
     private void audit(long party,Object before,Object after,Authentication auth) throws Exception{
         db.update("INSERT INTO audit_logs(user_id,action,target_type,target_id,old_value,new_value) VALUES(?,'UPDATE','PARTY_LINK',?,?,?)",
@@ -93,7 +93,8 @@ public class AccountingLinkController {
             db.update("DELETE FROM accounting_party_aliases WHERE party_id=?",id);
         }
         var values=new LinkedHashMap<String,String>();
-        values.put("NAME",name+","+edit.aliases());values.put("BANK",edit.bank());values.put("HINT",edit.hints());
+        values.put("NAME",name+","+edit.aliases());values.put("BANK",edit.bank());require(edit.depositors()!=null,"새로고침 후 저장해주세요.");
+        values.put("DEPOSITOR",edit.depositors());values.put("HINT",edit.hints());
         Set<String> seen=new HashSet<>();
         for(var entry:values.entrySet())for(String part:entry.getValue().split("[,，\\n]")){
             String label=part.strip(),key=PartyDirectory.key(label);

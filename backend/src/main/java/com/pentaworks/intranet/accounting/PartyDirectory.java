@@ -5,7 +5,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 final class PartyDirectory {
     record Party(long id,String name,String business) {}
-    final Map<String,Party> names=new HashMap<>(), bank=new HashMap<>(), hints=new HashMap<>(), business=new HashMap<>();
+    final Map<String,Party> names=new HashMap<>(), bank=new HashMap<>(), depositors=new HashMap<>(), hints=new HashMap<>(), business=new HashMap<>();
     final Map<Long,List<String>> words=new HashMap<>();
     final Set<String> ambiguous=new HashSet<>();
     static String key(Object o) {
@@ -33,11 +33,17 @@ final class PartyDirectory {
                 if(old!=null && !old.equals(p))ambiguous.add(p.business());
             }
             if("NAME".equals(a.get("role")))names.put(key(label),p);
-            if(!"HINT".equals(a.get("role")))bank.put(key(label),p);
+            if("DEPOSITOR".equals(a.get("role")))depositors.put(label.strip(),p);
+            else if(!"HINT".equals(a.get("role")))bank.put(key(label),p);
             else hints.put(key(label),p);
             words.computeIfAbsent(p.id(),k->new ArrayList<>()).add(label);
         }
         ambiguous.forEach(business::remove);
+    }
+    Party bankParty(String text,long deposit,long withdrawal){
+        var personal=depositors.get(text.strip());
+        if(personal!=null)return deposit>0 && withdrawal==0?personal:null;
+        return bank.get(key(text));
     }
     Party find(Object value){return names.get(key(value));}
     Party invoice(Object name,Object number) {

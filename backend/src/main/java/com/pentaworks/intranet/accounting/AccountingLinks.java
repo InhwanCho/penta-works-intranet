@@ -35,7 +35,7 @@ public class AccountingLinks {
     record Plan(long id,String dir,PartyDirectory.Party party,LocalDate day,long amount,long account,
                 long settled,boolean reviewed,boolean estimated,long version,boolean used,int days){}
     record Bank(long id,String dir,PartyDirectory.Party party,LocalDate day,long amount,long account,String text,boolean hint){}
-    record Issue(String direction,long document,String party,long amount,String item,String reason,String candidates){}
+    record Issue(String direction,long document,String party,long amount,String item,String reason,String candidates,long partyId,String hint){}
     record Change(String direction,long document,String party,long amount,String action,long plan,long bank){}
     record Result(List<Issue> issues,List<Change> changes){}
     private static final String DOCS="""
@@ -102,13 +102,15 @@ public class AccountingLinks {
              AND NOT EXISTS(SELECT 1 FROM accounting_payment_allocations a WHERE a.bank_transaction_id=b.id)
              AND NOT EXISTS(SELECT 1 FROM accounting_counterparty_ledger l WHERE l.purchase_bank_id=b.id AND NOT l.voided)
             """)){
-            var p=d.bank.get(PartyDirectory.key(r.get("description")));
+            long in=num(r,"deposit_amount"),out=num(r,"withdraw_amount");
+            var text=Objects.toString(r.get("description"),"");
+            var p=d.bankParty(text,in,out);
             var q=d.bank.get(PartyDirectory.key(r.get("counterparty_text")));
             if(p==null)p=q;
             boolean hint=p==null;
             if(hint)p=d.hints.get(PartyDirectory.key(r.get("description")));
             if(p==null || (q!=null && !p.equals(q)) || PartyDirectory.excluded(r.get("description")))continue;
-            long in=num(r,"deposit_amount"),out=num(r,"withdraw_amount");
+
             if((in>0)==(out>0))continue;
             list.add(new Bank(num(r,"id"),in>0?"IN":"OUT",p,date(r,"dt"),in+out,num(r,"acc"),(String)r.get("description"),hint));
         }
@@ -152,7 +154,7 @@ public class AccountingLinks {
             else if(plan!=null && plan.settled==doc.amount)continue;
             else if(plan==null && handled.contains(doc.dir+doc.id))reason="해제된 연결 · 자동 재연결 보류";
             if(!reason.isEmpty()){
-                issues.add(new Issue(doc.dir,doc.id,doc.label,doc.amount,doc.item,reason,candidate));continue;
+                issues.add(new Issue(doc.dir,doc.id,doc.label,doc.amount,doc.item,reason,candidate,0,""));continue;
             }
             var term=terms.stream().filter(t->num(t,"party_id")==p.id() && doc.dir.equals(t.get("direction"))).findFirst().orElse(null);
             var target=YearMonth.from(doc.day).plusMonths(term==null?0:num(term,"month_offset"));
@@ -227,7 +229,9 @@ public class AccountingLinks {
             }
             if(plan!=null && reason.isEmpty() && plan.day!=null && plan.day.isBefore(today()) && available.isEmpty())
                 reason="예정일 경과 · 미정산 잔액 "+(doc.amount-plan.settled)+"원";
-            if(!reason.isEmpty())issues.add(new Issue(doc.dir,doc.id,doc.label,doc.amount,doc.item,reason,candidate));
+            if(!reason.isEmpty())issues.add(new Issue(doc.dir,doc.id,doc.label,doc.amount,doc.item,reason,candidate,p.id(),
+                doc.dir.equals("IN") && available.size()==1 && available.get(0).hint && available.get(0).amount==doc.amount
+                ?available.get(0).text:""));
         }
         return new Result(issues,changes);
     }

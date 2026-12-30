@@ -54,3 +54,6 @@ Ubuntu 24.04, Docker Engine 및 Compose, 16GB RAM 환경이다. 관리자는 Tai
 배포 전 DB와 업로드를 백업한다. deploy/deploy.sh에서 074_party_links.sql을 실행한 뒤 schema_migrations와 accounting_party_aliases를 확인한다. CP 번호는 accounting_counterparties.id를 그대로 사용하므로 이관 시 기존 ID를 유지한다. accounting_party_terms와 accounting_link_events도 함께 이관한다.
 
 2026년 11월까지는 기존 원장, 12월부터는 계산서와 실제 정산 기록을 사용한다. 첫 실행은 서버 기동 75초 후, 이후 5분 간격이다. 이중 실행을 막기 위해 이전 서버의 스케줄러를 중지하고 전환한다. 연결 확인에서 보류 사유와 이력, 해제를 확인한다. 해제한 문서는 자동 재연결하지 않는다. 장애 시 스케줄러를 먼저 정지하고 변경 이력과 백업을 대조한다. 단순 코드 롤백은 이미 반영한 정산을 취소하지 않는다.
+
+### 075_depositors
+accounting_party_aliases의 DEPOSITOR는 사용자가 확인한 입금자명이다. 입금 적요가 정확히 일치할 때만 사용하며 출금에는 적용하지 않는다. 이전 버전은 이 역할을 양방향으로 해석하므로 롤백 전 DEPOSITOR를 백업하고 HINT로 전환한다.
