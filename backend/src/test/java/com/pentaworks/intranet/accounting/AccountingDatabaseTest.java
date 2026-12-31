@@ -14,6 +14,41 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @EnabledIfEnvironmentVariable(named="ACCOUNTING_TEST_DB_URL", matches="jdbc:mariadb://127\\.0\\.0\\.1:[0-9]+/mysql")
 class AccountingDatabaseTest {
+    private CardExcelParser.CardRow bill(int index,String vendor,long amount,int day){
+        Map<String,Object> fields=new HashMap<>();
+        fields.put("merchant_name",vendor);
+        fields.put("approval_date",LocalDate.of(2026,12,day));
+        fields.put("event_type","SNAPSHOT");
+        fields.put("time_precision","DAY");
+        fields.put("billed_amount",java.math.BigDecimal.valueOf(amount));
+        fields.put("statement_principal",java.math.BigDecimal.valueOf(amount));
+        fields.put("currency","KRW");
+        return new CardExcelParser.CardRow("HANA","5531********1234",String.format("%064d",index),"이용상세내역",index,fields,Map.of());
+    }
+    @Test void researchStatementMatchesOnce(){
+        var scripts=new ResourceDatabasePopulator();
+        for(String s:List.of("059_research_notes","063_research_workspace","071_research_card_link","079_research_statement"))
+            scripts.addScript(new FileSystemResource("../database/init/"+s+".sql"));
+        scripts.execute(jdbc.getDataSource());
+        jdbc.update("INSERT INTO research_projects(name,goal,members,status) VALUES('Test','','','진행 중')");
+        jdbc.update("INSERT INTO research_topics(project_id,name,goal) VALUES(1,'RF','')");
+        jdbc.update("""
+            INSERT INTO research_expenses(topic_id,purchased,vendor,items,amount,purpose,overseas,deduction,status,author_id,edited_by) VALUES
+            (1,'2026-12-28','타오바오 (shop)','[{"amount":0,"quantity":10}]',0,'USD 2.20 포함 USD 75.67',1,'검토 전','작성 중',1,1),
+            (1,'2026-12-31','디바이스마트','[{"amount":9900},{"amount":7700},{"amount":2700}]',20300,'',0,'검토 전','작성 중',1,1),
+            (1,'2026-12-29','중복상사','[{"amount":5000}]',5000,'',0,'검토 전','작성 중',1,1),
+            (1,'2026-12-29','취소상사','[{"amount":5000}]',5000,'',0,'검토 전','작성 중',1,1)
+            """);
+        jdbc.update("INSERT INTO research_statement_rules(expense_id,issuer,merchant_pattern,expected_usd,allow_missing_fx) VALUES(1,NULL,NULL,75.67,1),(2,'HANA','네이버파이낸셜',NULL,0)");
+        var cancelled=bill(5,"취소상사",5000,29);
+        cancelled.fields().put("approval_status","승인취소");
+        var batch=new CardExcelParser.Parsed("HANA","a".repeat(64),List.of(bill(1,"WORLD.TAOBAO.COM",113200,28),
+            bill(2,"네이버파이낸셜㈜",20300,31),bill(3,"중복상사",5000,29),bill(4,"중복상사",5000,29),cancelled));
+        assertEquals(2,service.importCards(batch,"hana.xls",1).get("researchLinked"));
+        assertEquals(0,service.importCards(batch,"hana.xls",1).get("researchLinked"));
+        assertEquals(List.of(113200,20300),jdbc.queryForList("SELECT amount FROM research_expenses WHERE card_transaction_id IS NOT NULL ORDER BY id",Integer.class));
+        assertEquals(113200,jdbc.queryForObject("SELECT JSON_VALUE(items,'$[0].amount') FROM research_expenses WHERE id=1",Integer.class));
+    }
     JdbcTemplate admin,jdbc;String db;AccountingService service;CardExcelParser parser=new CardExcelParser();
     @BeforeEach void setup(){String url=System.getenv("ACCOUNTING_TEST_DB_URL");admin=new JdbcTemplate(new DriverManagerDataSource(url,"root",""));db="accounting_api_test_"+UUID.randomUUID().toString().replace("-","");admin.execute("CREATE DATABASE "+db);
         var data=new DriverManagerDataSource(url.replace("/mysql","/"+db),"root","");jdbc=new JdbcTemplate(data);

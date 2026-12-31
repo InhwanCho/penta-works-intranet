@@ -26,7 +26,7 @@ const bankDirections = [{ value:"IN", label:"입금" }, { value:"OUT", label:"�
 type Source = BankCollectionAccount & { id: number; issuer?: string; bank_code?: string; bank_name?: string; account_num_masked?: string; card_num_masked?: string };
 type Row = Record<string, string | number | null>;
 type Transactions = { rows: Row[]; total: number; summary: Record<string, string | number> };
-type Result = { total: number; inserted: number; updated: number; unchanged: number };
+type Result = { researchLinked?: number; total: number; inserted: number; updated: number; unchanged: number };
 type Preview = Result & { newCards?: string[]; departments?: Record<string, number>; bill?: {statementDate:string;plannedDate:string;amount:number}; fileHash: string; netAmount: string | number; rows: { row: number; cardNumber: string; date: string; merchant: string; amount: number | string; status: string; approvalStatus: string }[] };
 type UploadRecord = { legacy_baseline: boolean | number; id: number; filename: string; issuer: string; row_count: number; inserted_count: number; updated_count: number; status: string; created_at: string };
 const money = (v: unknown) => v === null || v === undefined ? "—" : `${Number(v).toLocaleString("ko-KR", { maximumFractionDigits: 2 })}원`;
@@ -36,7 +36,7 @@ function defaultStartDate(date: string, bank: boolean) {
   return new Date(Date.UTC(year, bank ? month - 1 : month - 2, 1)).toISOString().slice(0, 10);
 }
 function Mark({ code, bank = false }: { code: unknown; bank?: boolean }) { const name = String(code ?? ""); return <span className={`finance-mark ${name.toLowerCase()}`} aria-hidden>{bank ? <Landmark /> : <CreditCard />}<b>{({ IBK: "기업", HANA: "하나", BC: "BC" } as Record<string, string>)[name] ?? (bank ? "은행" : "카드")}</b></span>; }
-const formatResult = (r: Result) => `신규 ${r.inserted}건 · 갱신 ${r.updated}건 · 중복 ${r.unchanged}건`;
+const formatResult = (r: Result) => `신규 ${r.inserted}건 · 갱신 ${r.updated}건 · 중복 ${r.unchanged}건${r.researchLinked == null ? "" : " · 연구비 자동 연결 " + r.researchLinked + "건"}`;
 
 export function AccountingTransactions({ compactHeader = false, oneOff = false, active = true }: { compactHeader?: boolean; oneOff?: boolean; active?: boolean }) {
   const path = useOfficePathname();

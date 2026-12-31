@@ -66,3 +66,6 @@ accounting_party_aliases의 DEPOSITOR는 사용자가 확인한 입금자명이�
 
 ### 078_equipment
 매입 증빙의 tax_type(1 과세, 2 영세율, 3 면세), deduction_reviewed, original_purchase_id와 원본 원장 ID를 보존한다. 전환일 이전 잔액은 기존 원장으로, 세액은 승인 증빙으로 한 번씩 계산한다. accounting_equipment와 accounting_equipment_links를 함께 이관하고 OUT은 매입 원장 ID, IN은 매출 계산서 ID로 대조한다. 과거 버전으로 복귀할 때에는 수집 스크립트도 함께 복귀하고 증빙 연결과 감사 기록을 보존한다.
+
+### 079_research_statement
+research_statement_rules는 연구비별 카드사, 허용 가맹점 별칭(쉼표 구분), USD 대조액, 외화 누락 허용 및 수동 해제 상태를 보관한다. 연구비 ID와 함께 이관한다. 신규 청구액이 들어온 명세서에서 같은 구매일의 미연결 작성 중 연구비와 상호 일대일인 결제만 연결한다. 수동 해제하면 자동 재연결을 중단한다. 업로드 취소는 해당 연구비에서 카드 연결을 먼저 해제한다.

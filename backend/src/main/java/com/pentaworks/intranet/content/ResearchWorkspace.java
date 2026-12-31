@@ -161,6 +161,8 @@ public class ResearchWorkspace {
             """,e.topicId,e.purchased,e.vendor,items,total,e.purpose,e.overseas,e.deduction,e.status,a.id,id,e.version,a.finance,a.id)!=1)throw conflict();
         if(e.unlinkCard || e.cardTransactionId!=null)
             db.update("UPDATE research_expenses SET card_transaction_id=? WHERE id=?",e.cardTransactionId,id);
+        if(e.unlinkCard)
+            db.update("INSERT INTO research_statement_rules(expense_id,disabled) VALUES(?,1) ON DUPLICATE KEY UPDATE disabled=1",id);
         attach(a,null,id,e.documents);
         return Map.of("id",id);
     }

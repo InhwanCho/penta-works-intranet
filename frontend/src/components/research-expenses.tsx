@@ -239,6 +239,7 @@ export function EditDrawer({
                 <CardPicker
                   initialMonth={(card?.purchased || date).slice(0, 7)}
                   expenseId={e?.id}
+                  purchase={e}
                   choose={chooseCard}
                   cancel={() => setPicker(false)}
                 />

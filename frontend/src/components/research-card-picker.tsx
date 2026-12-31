@@ -14,11 +14,13 @@ export type CardPayment = {
 };
 
 export function CardPicker({
+  purchase,
   initialMonth,
   choose,
   cancel,
   expenseId,
 }: {
+  purchase?: {purchased:string; amount:number; vendor:string};
   initialMonth: string;
   choose: (payment: CardPayment) => void;
   cancel: () => void;
@@ -27,12 +29,19 @@ export function CardPicker({
   const [month, setMonth] = useState(initialMonth || today().slice(0, 7));
   const [query, setQuery] = useState("");
   const cards = useApiQuery<CardPayment[]>(base + "/cards?month=" + month, !!month);
+  const candidate = (c:CardPayment) => {
+    if (!purchase || c.expenseId || purchase.purchased !== c.purchased) return false;
+    if (Number(purchase.amount)>0) return Number(purchase.amount)===Number(c.amount);
+    const name=purchase.vendor.split("(")[0].trim().toLowerCase();
+    return (name.length>1 && c.vendor.toLowerCase().includes(name)) ||
+      (/타오바오|taobao/i.test(name) && /taobao|alipay|타오바오/i.test(c.vendor));
+  };
   const results = cards.data?.filter((c) =>
     [c.vendor, c.cardName, c.masked, c.purchased, c.amount]
       .join(" ")
       .toLowerCase()
       .includes(query.trim().toLowerCase().replaceAll(",", "")),
-  );
+  ).sort((a,b)=>Number(candidate(b))-Number(candidate(a)));
   return (
     <div className="rd-card-picker">
       <div className="rd-row">
@@ -74,7 +83,7 @@ export function CardPicker({
             return (
               <button type="button" key={c.id} disabled={used} onClick={() => choose(c)}>
                 <span>
-                  {c.vendor}
+                  {candidate(c) && <strong>연결 후보 · </strong>}{c.vendor}
                   <small>
                     {c.purchased} · {c.dateBasis} · {c.cardName} {c.masked} · #{c.id}
                   </small>

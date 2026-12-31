@@ -164,6 +164,7 @@ public class AccountingService {
                 if(!Boolean.parseBoolean(String.valueOf(card.get("active"))) && !"1".equals(String.valueOf(card.get("active"))))throw new IllegalArgumentException("비활성 카드는 업로드할 수 없습니다.");
                 cardIds.put(row.cardNumber(),((Number)card.get("id")).longValue());
             }
+            Set<Long> firstBills=new HashSet<>();
             long uploadId=newId("accounting_card_uploads",new LinkedHashMap<>(Map.of("filename",filename,"issuer",parsed.issuer(),"file_hash",parsed.fileHash(),"row_count",parsed.rows().size(),"uploaded_by",user)));
             int added=0,updated=0,unchanged=0;
             for(var row:parsed.rows()) {
@@ -176,6 +177,8 @@ public class AccountingService {
                 if(old==null){f.put("card_id",card);f.put("source_event_key",row.key());f.put("imported_by",user);insert("accounting_card_transactions",f);added++;}
                 else {update("accounting_card_transactions",f,old.get("id"));jdbc.update("UPDATE accounting_card_transactions SET last_imported_at=CURRENT_TIMESTAMP(6) WHERE id=?",old.get("id"));audit(user,"UPDATE","ACCOUNTING_CARD",old.get("id"),withoutRaw(old),row.fields());updated++;}
                 Map<String,Object> current=existingCard(card,row.key());
+                if(fields.get("billed_amount")!=null && (old==null||old.get("billed_amount")==null))
+                    firstBills.add(((Number)current.get("id")).longValue());
                 jdbc.update("UPDATE accounting_card_transactions SET revision=revision+1 WHERE id=?",current.get("id"));
                 long revision=((Number)current.get("revision")).longValue()+1;
                 jdbc.update("INSERT INTO accounting_card_upload_changes(upload_id,transaction_id,before_value,expected_revision) VALUES(?,?,?,?)",uploadId,current.get("id"),old==null?null:json(snapshot(old)),revision);
@@ -183,7 +186,8 @@ public class AccountingService {
             jdbc.update("UPDATE accounting_card_uploads SET inserted_count=?,updated_count=?,unchanged_count=? WHERE id=?",added,updated,unchanged,uploadId);
             // Link only unambiguous approvals; historical cancellations may have no original in this file.
             for(long card:cardIds.values())jdbc.update("UPDATE accounting_card_transactions c JOIN (SELECT card_id,approval_no,approval_date,MIN(id) id,COUNT(*) n FROM accounting_card_transactions WHERE event_type='APPROVAL' AND card_id=? GROUP BY card_id,approval_no,approval_date) a ON c.card_id=a.card_id AND c.approval_no=a.approval_no AND c.approval_date=a.approval_date SET c.related_approval_id=a.id WHERE c.event_type='CANCELLATION' AND a.n=1 AND c.related_approval_id IS NULL",card);
-            Map<String,Object> result=Map.of("total",parsed.rows().size(),"inserted",added,"updated",updated,"unchanged",unchanged,"issuer",parsed.issuer(),"fileHash",parsed.fileHash(),"uploadId",uploadId);
+            int linked=ResearchStatement.link(jdbc,mapper,firstBills,user,uploadId);
+            Map<String,Object> result=Map.of("researchLinked",linked,"total",parsed.rows().size(),"inserted",added,"updated",updated,"unchanged",unchanged,"issuer",parsed.issuer(),"fileHash",parsed.fileHash(),"uploadId",uploadId);
             audit(user,"CREATE","ACCOUNTING_IMPORT",null,null,result);return result;
         });
     }
