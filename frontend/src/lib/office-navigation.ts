@@ -22,5 +22,6 @@ export const accountingNavigation = [
   { href: "/accounting/tax-invoices", label: "세금계산서", icon: ReceiptText },
   { href: "/accounting/receivables", label: "미수금 · 미지급금", icon: ArrowLeftRight },
   { href: "/accounting/financing", label: "차입금 · 가수금", icon: Landmark },
+  { href: "/accounting/equipment", label: "장비별 손익", icon: ChartLine },
   { href: "/accounting/ledger", label: "거래처 원장 · 부가세", icon: BookOpenText },
 ];

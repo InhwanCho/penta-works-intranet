@@ -49,9 +49,10 @@ public class CounterpartyLedgerService {
                   AND i.environment<>'test' AND i.deleted_at IS NULL
             )
             SELECT -o.id id,DATE_FORMAT(o.entry_date,'%Y-%m-%d') date,o.counterparty,o.description,o.kind,o.amount,0 vat,
-                   o.account_name source_account,c.invoice_id,c.invoice_status,c.nts_state
+                   o.account_name source_account,orig.id purchase_id,orig.purchase_approval,orig.tax_type,orig.purchase_bank_id,c.invoice_id,c.invoice_status,c.nts_state
             FROM accounting_original_ledger o LEFT JOIN candidates c
               ON c.row_id=o.id AND c.row_count_matches=1 AND c.invoice_matches=1
+            LEFT JOIN accounting_counterparty_ledger orig ON orig.original_purchase_id=o.id AND NOT orig.voided AND o.kind='PURCHASE'
             WHERE o.exclusion_reason IS NULL AND o.entry_date>=? AND o.entry_date<? ORDER BY o.entry_date,o.id
             """,from,to));
         documentRows.stream().filter(r->!LocalDate.parse(r.get("date").toString()).isBefore(cutoff)).forEach(rows::add);
@@ -247,7 +248,7 @@ public class CounterpartyLedgerService {
         """;
     public Object purchaseInvoices(java.time.YearMonth month){
         return jdbc.queryForList("""
-            SELECT l.id,DATE_FORMAT(l.entry_date,'%Y-%m-%d') date,l.counterparty,l.description,l.amount,l.vat,
+            SELECT l.id,DATE_FORMAT(l.entry_date,'%Y-%m-%d') date,l.counterparty,l.description,l.amount,l.vat,l.tax_type,l.deductible,l.deduction_reviewed,l.original_purchase_id,
                    l.purchase_approval,l.purchase_bank_id,
                    DATE_FORMAT(b.trans_at,'%Y-%m-%d %H:%i') bank_date,b.withdraw_amount bank_amount,
                    b.description bank_description,ba.alias bank_account_name,ba.account_num_masked bank_account_masked,
@@ -265,7 +266,7 @@ public class CounterpartyLedgerService {
     public Map<String,Object> purchaseInvoice(long id){
         var rows=jdbc.queryForList("""
             SELECT l.id,DATE_FORMAT(l.entry_date,'%Y-%m-%d') date,l.counterparty,l.kind,l.description,
-                   l.amount,l.vat,l.deductible,l.purchase_approval,l.purchase_bank_id,l.version,
+                   l.amount,l.vat,l.deductible,l.tax_type,l.deduction_reviewed,l.original_purchase_id,l.purchase_approval,l.purchase_bank_id,l.version,
                    DATE_FORMAT(b.trans_at,'%Y-%m-%d %H:%i') bank_date,b.description bank_description,
                    b.withdraw_amount bank_amount,ba.alias bank_account_name,ba.account_num_masked bank_account_masked,
                    (SELECT SUM(pa.allocated_amount) FROM accounting_payment_allocations pa
@@ -478,7 +479,7 @@ public class CounterpartyLedgerService {
         return jdbc.queryForList(PLAN_ENTRIES+"""
             SELECT e.id,DATE_FORMAT(e.entry_date,'%Y-%m-%d') date,e.counterparty,e.description,e.kind,e.amount,e.vat,
                    IF(e.kind='SALE',e.invoice_id,NULL) invoice_id,i.customer_business_no business_no,i.status invoice_status,i.nts_state,i.deleted_at IS NOT NULL invoice_deleted,
-                   COALESCE(l.deductible,0) deductible,l.purchase_approval,l.purchase_bank_id,
+                   COALESCE(l.deductible,0) deductible,l.deduction_reviewed,IF(e.kind='SALE',JSON_VALUE(i.document_json,'$.taxType'),l.tax_type) tax_type,l.purchase_approval,l.purchase_bank_id,
                    EXISTS (SELECT 1 FROM eligible_plans p WHERE p.id=e.id AND p.invoice_id=e.invoice_id AND e.kind='SALE') invoice_link_saved
             FROM entries e LEFT JOIN accounting_tax_invoices i ON i.id=e.invoice_id AND e.kind='SALE'
             LEFT JOIN accounting_counterparty_ledger l ON e.kind='PURCHASE' AND l.id=e.id
@@ -648,11 +649,11 @@ public class CounterpartyLedgerService {
         requireReady();validate(p);
         jdbc.queryForMap("SELECT id FROM users WHERE id=? FOR UPDATE",user);
         Object old=null;
-        if(id!=null){old=jdbc.queryForMap("SELECT * FROM accounting_counterparty_ledger WHERE id=? FOR UPDATE",id);if(jdbc.queryForObject("SELECT COUNT(*) FROM accounting_counterparty_ledger WHERE id=? AND version=? AND voided=FALSE",Integer.class,id,p.version())!=1)throw new IllegalArgumentException("다른 변경사항이 있습니다. 새로고침해주세요.");}
+        if(id!=null){old=jdbc.queryForMap("SELECT * FROM accounting_counterparty_ledger WHERE id=? FOR UPDATE",id);if(((Map<?,?>)old).get("purchase_approval")!=null)throw new IllegalArgumentException("매입 증빙은 상세 화면에서 공제 여부만 변경할 수 있습니다.");if(jdbc.queryForObject("SELECT COUNT(*) FROM accounting_counterparty_ledger WHERE id=? AND version=? AND voided=FALSE",Integer.class,id,p.version())!=1)throw new IllegalArgumentException("다른 변경사항이 있습니다. 새로고침해주세요.");}
         if(id==null){jdbc.update("INSERT INTO accounting_counterparty_ledger(entry_date,counterparty,kind,description,amount,vat,deductible,created_by,updated_by) VALUES(?,?,?,?,?,?,?,?,?)",p.date(),p.counterparty().trim(),p.kind(),p.description().trim(),p.amount(),p.vat(),p.deductible(),user,user);id=jdbc.queryForObject("SELECT LAST_INSERT_ID()",Long.class);}
         else jdbc.update("UPDATE accounting_counterparty_ledger SET entry_date=?,counterparty=?,kind=?,description=?,amount=?,vat=?,deductible=?,version=version+1,updated_by=? WHERE id=?",p.date(),p.counterparty().trim(),p.kind(),p.description().trim(),p.amount(),p.vat(),p.deductible(),user,id);
         audit(id,user,old,p);return Map.of("id",id);
     }
-    @Transactional public void cancel(long id,int version,long user){requireReady();var old=jdbc.queryForMap("SELECT * FROM accounting_counterparty_ledger WHERE id=? FOR UPDATE",id);if(jdbc.update("UPDATE accounting_counterparty_ledger SET voided=TRUE,version=version+1,updated_by=? WHERE id=? AND version=? AND voided=FALSE",user,id,version)!=1)throw new IllegalArgumentException("다른 변경사항이 있습니다. 새로고침해주세요.");audit(id,user,old,Map.of("voided",true));}
+    @Transactional public void cancel(long id,int version,long user){requireReady();var old=jdbc.queryForMap("SELECT * FROM accounting_counterparty_ledger WHERE id=? FOR UPDATE",id);if(jdbc.update("UPDATE accounting_counterparty_ledger SET voided=TRUE,version=version+1,updated_by=? WHERE id=? AND version=? AND voided=FALSE AND purchase_approval IS NULL",user,id,version)!=1)throw new IllegalArgumentException("다른 변경사항이 있습니다. 새로고침해주세요.");audit(id,user,old,Map.of("voided",true));}
     private void audit(long id,long user,Object old,Object value){try{jdbc.update("INSERT INTO audit_logs(user_id,action,target_type,target_id,old_value,new_value) VALUES(?,'UPDATE','COUNTERPARTY_LEDGER',?,?,?)",user,id,old==null?null:mapper.writeValueAsString(old),mapper.writeValueAsString(value));}catch(Exception e){throw new IllegalStateException(e);}}
 }

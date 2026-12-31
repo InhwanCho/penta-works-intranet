@@ -1,4 +1,5 @@
 "use client";
+import {taxLabel} from "@/lib/equipment";
 
 import { useAccountingStep } from "./use-accounting-step";
 import { AccountingRecordTable } from "./accounting-record-table";
@@ -26,10 +27,21 @@ export function PurchaseInvoiceDetail({ id,onBack }: { id: string;onBack:()=>voi
   const invoice = query.data;
   const document = invoice && source.data ? purchaseDocument(invoice, source.data) : null;
   return <>
-    <header className="cash-page-heading cash-plan-heading tax-page-heading"><h2 className="tax-page-title">매입 세금계산서 상세</h2><button type="button" className="tax-back" onClick={onBack}><ArrowLeft size={16} />목록으로</button></header>
-    {query.isLoading && <AccountingLoader label="매입 세금계산서를 불러오는 중" />}
+    <header className="cash-page-heading cash-plan-heading tax-page-heading"><h2 className="tax-page-title">매입 증빙 상세</h2><button type="button" className="tax-back" onClick={onBack}><ArrowLeft size={16} />목록으로</button></header>
+    {query.isLoading && <AccountingLoader label="매입 증빙을 불러오는 중" />}
     {query.isError && <p role="alert">{query.error.message} <button onClick={() => void query.refetch()}>다시 불러오기</button></p>}
     {invoice && <>
+      <section className="purchase-payment-summary">
+       <strong>{taxLabel(invoice.tax_type)}</strong><span>{invoice.date} · {invoice.counterparty} · {invoice.purchase_approval}</span>
+       <span>공급가액 {invoiceMoney(Number(invoice.amount)-Number(invoice.vat))} · 세액 {invoiceMoney(invoice.vat)}</span>
+       {invoice.original_purchase_id&&<span>기존 원장 연결 완료</span>}
+       {Number(invoice.tax_type)===1&&!!Number(invoice.vat)&&<select aria-label="매입세액 공제 여부" disabled={query.isFetching}
+         value={Number(invoice.deductible)?"yes":Number(invoice.deduction_reviewed)?"no":""}
+         onChange={async e=>{
+          try{await api("/accounting/equipment/deduction",{method:"POST",body:JSON.stringify({id:invoice.id,version:invoice.version,deductible:e.target.value==="yes"})});await query.refetch();}
+          catch(err){alert((err as Error).message);}
+         }}><option value="" disabled>공제 미확인</option><option value="yes">공제</option><option value="no">불공제</option></select>}
+      </section>
       <div className="cash-actions invoice-actions">
         <a href="https://www.hometax.go.kr/" target="_blank" rel="noopener noreferrer">홈택스 열기 ↗</a>
         {!invoice.card_transaction_id && !Number(invoice.plan_paid) && <button onClick={() => setLinking(true)}>{invoice.purchase_bank_id ? "출금 연결 변경 / 해제" : "출금 찾아 연결"}</button>}

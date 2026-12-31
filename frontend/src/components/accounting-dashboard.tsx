@@ -14,6 +14,7 @@ const Balances = dynamic(() => import("./party-balances").then(m => m.PartyBalan
 const Forecast = dynamic(() => import("./finance-outlook").then(m => m.Forecast));
 const ExecutionReview = dynamic(() => import("./execution-review").then(m => m.ExecutionReview));
 const Financing = dynamic(() => import("./financing").then(m => m.Financing));
+const Equipment = dynamic(() => import("./equipment").then(m => m.Equipment));
 const CounterpartyLedger = dynamic(() => import("./counterparty-ledger").then(m => m.CounterpartyLedger));
 
 function CardWorkspace() {
@@ -71,6 +72,7 @@ function BankWorkspace() {
 export function AccountingDashboard() {
   const pathname = useOfficePathname();
   if (pathname === "/accounting/financing") return <Financing />;
+  if (pathname === "/accounting/equipment") return <Equipment />;
   if (pathname === "/accounting/receivables") return <Balances />;
   if (pathname === "/accounting/forecast") return <Forecast />;
   if (pathname === "/accounting/plans") return <ExecutionReview />;

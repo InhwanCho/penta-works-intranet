@@ -1,4 +1,5 @@
 "use client";
+import {taxLabel} from "@/lib/equipment";
 import { useAccountingStep } from "./use-accounting-step";
 import {AccountingLinks} from "./accounting-links";
 import { AccountingRecordTable } from "./accounting-record-table";
@@ -13,7 +14,7 @@ import { CashDialog } from "./cash-dialog";
 import { api } from "@/lib/api";
 import { useApiQuery } from "@/lib/use-api-query";
 import { cashMoney as money, seoulToday, signedCashMoney } from "@/lib/cash-planning";
-import { ledgerAmounts, vatTotals, type InvoiceRecommendation, type LedgerRow } from "@/lib/counterparty-ledger";
+import { ledgerAmounts, vatBreakdown, vatTotals, type InvoiceRecommendation, type LedgerRow } from "@/lib/counterparty-ledger";
 import { AccountingLoader } from "./loading-indicator";
 
 type Data = { documentRows?:LedgerRow[]; rows: LedgerRow[]; recommendations: Recommendation[]; opening: { counterparty: string; receivable: number; payable: number }[]; parties: string[]; from: string; to: string };
@@ -39,6 +40,7 @@ export function CounterpartyLedger() {
  const [summaryOpen,setSummaryOpen]=useAccountingStep(false);
  const [plans,setPlans]=useState(true);
  const data=useApiQuery<Data>(`/accounting/counterparty-ledger?year=${year}&quarter=${quarter}&plans=${plans}`);
+ const detail=vatBreakdown(data.data?.documentRows??data.data?.rows??[]);
  const totals=useMemo(()=>vatTotals(data.data?.documentRows??data.data?.rows??[]),[data.data]);
  const matches=useMemo(()=>{
   const key=searchKey(party);
@@ -107,12 +109,16 @@ export function CounterpartyLedger() {
        <dl><dt>받을 잔액</dt><dd>{money(balances.receivable)}</dd><dt>지급할 잔액</dt><dd>{money(balances.payable)}</dd></dl>
      </section>
      <section><h3>전체 거래처 · 예상 부가세</h3>
-       <dl><dt>매출세액</dt><dd>{money(totals.sales)}</dd>
+       <dl><dt>과세 매입 공급가액</dt><dd>{money(detail.taxable)}</dd>
+       <dt>면세 매입</dt><dd>{money(detail.exempt)}</dd><dt>영세율 매입</dt><dd>{money(detail.zero)}</dd>
+       {detail.unknown!==0&&<><dt>유형 미확인 매입</dt><dd>{money(detail.unknown)}</dd></>}
+       <dt>공제 미확인 세액</dt><dd>{money(detail.pending)}</dd><dt>불공제 세액</dt><dd>{money(detail.blocked)}</dd>
+       <dt>매출세액</dt><dd>{money(totals.sales)}</dd>
        <dt>공제 대상 매입세액</dt><dd>{money(totals.purchases)}</dd>
        <dt>{totals.net<0?"환급":"납부"} 예상 차액</dt><dd><strong>{money(Math.abs(totals.net))}</strong></dd>
        <dt>납부 준비월</dt><dd>{paymentMonth}</dd></dl>
      </section>
-     <section><h3>계산 기준</h3><p>{plans?"국세청 전송이 완료된 매출은 세금계산서의 작성일과 세액을 반영합니다. 같은 거래처·월·금액의 입금 계획과 일치하면 한 번만 집계합니다. 계획 없이 확인한 입금도 세금계산서와 한 쌍으로 일치하면 수금에 포함합니다. 매입은 승인번호가 확인된 세금계산서만 표시합니다. 예상 부가세는 매출계산서 세액에서 공제 대상으로 표시한 매입계산서 세액을 뺀 금액입니다.":"등록한 거래 전체 기준의 단순 추정입니다. 매출·매입의 부가세만 집계하며 수금·지급은 세액을 늘리지 않습니다. 예정고지·기납부세액·가산세·기타 공제는 반영하지 않았습니다. 은행 입출금 및 세금계산서 화면의 자료는 자동 합산되지 않으므로 증빙별로 한 번씩 등록하세요. 매입 공제 여부는 증빙을 확인해 지정하세요."} <a href="https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7693&mi=2310" target="_blank" rel="noreferrer">국세청 계산 기준</a></p></section>
+     <section><h3>계산 기준</h3><p>{plans?"국세청 전송이 완료된 매출은 세금계산서의 작성일과 세액을 반영합니다. 같은 거래처·월·금액의 입금 계획과 일치하면 한 번만 집계합니다. 계획 없이 확인한 입금도 세금계산서와 한 쌍으로 일치하면 수금에 포함합니다. 매입은 승인번호가 확인된 전자계산서와 세금계산서를 집계합니다. 면세 매입은 공제할 세액이 없으며, 공제 미확인 세액은 공제액에서 제외합니다. 예상 부가세는 매출계산서 세액에서 공제 대상으로 표시한 매입계산서 세액을 뺀 금액입니다.":"등록한 거래 전체 기준의 단순 추정입니다. 매출·매입의 부가세만 집계하며 수금·지급은 세액을 늘리지 않습니다. 예정고지·기납부세액·가산세·기타 공제는 반영하지 않았습니다. 은행 입출금 및 세금계산서 화면의 자료는 자동 합산되지 않으므로 증빙별로 한 번씩 등록하세요. 매입 공제 여부는 증빙을 확인해 지정하세요."} <a href="https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7693&mi=2310" target="_blank" rel="noreferrer">국세청 계산 기준</a></p></section>
    </div>
  </CashDialog>}
  {data.isError&&<p role="alert">{data.error.message}</p>}{data.isPending&&<AccountingLoader centered />}
@@ -151,7 +157,7 @@ export function CounterpartyLedger() {
      <span className="ledger-entry-kind" data-kind={r.kind}>{kinds[r.kind]}</span>
      {r.source_account && r.source_account!=="외상매출금" && <span className="ledger-account-name">{r.source_account} · </span>}
      {r.purchase_approval?r.description.replace(" · "+r.purchase_approval,""):r.description}
-     {!plans&&r.kind==="PURCHASE"&&(r.deductible?" · 공제":" · 불공제")}
+     {r.tax_type&&<small>{taxLabel(r.tax_type)}</small>}{!plans&&!r.purchase_approval&&r.kind==="PURCHASE"&&(r.deductible?" · 공제":" · 불공제")}
    </td><td className="number">{debit?money(debit):"—"}</td><td className="number">{credit?money(credit):"—"}</td><td className="number">{signedCashMoney(balance)}</td>{mode==="sales"&&<td>{r.kind==="SALE"&&(!r.source_account||!!r.invoice_id)?<div className="ledger-invoice-actions">
      {r.invoice_id && !r.invoice_deleted ? <>
        <Link href={`/accounting/tax-invoices/${r.invoice_id}`} className="ledger-invoice-status"
@@ -165,7 +171,7 @@ export function CounterpartyLedger() {
        </button>
        <span className="ledger-print-only">{r.invoice_deleted?"삭제된 문서":"미연결"}</span>
      </>}
-   </div>:"—"}</td>}{mode==="purchases"&&<td>{r.purchase_approval?<button className="ledger-invoice-connect" onClick={()=>setPurchase(r)}>{r.purchase_bank_id?"지급 연결됨":"출금 연결"}</button>:"—"}</td>}{!plans&&<><td className="number">{["SALE","PURCHASE"].includes(r.kind)?money(Number(r.amount)-Number(r.vat)):"—"}</td><td className="number">{["SALE","PURCHASE"].includes(r.kind)?money(r.vat):"—"}</td><td><button onClick={()=>setEditor(r)}>수정</button></td></>}</tr>;
+   </div>:"—"}</td>}{mode==="purchases"&&<td>{r.purchase_id?<Link href={"/accounting/tax-invoices/purchases/"+r.purchase_id}>계산서 보기</Link>:r.purchase_approval?<button className="ledger-invoice-connect" onClick={()=>setPurchase(r)}>{r.purchase_bank_id?"지급 연결됨":"출금 연결"}</button>:"—"}</td>}{!plans&&<><td className="number">{["SALE","PURCHASE"].includes(r.kind)?money(Number(r.amount)-Number(r.vat)):"—"}</td><td className="number">{["SALE","PURCHASE"].includes(r.kind)?money(r.vat):"—"}</td><td>{!r.purchase_approval&&<button onClick={()=>setEditor(r)}>수정</button>}</td></>}</tr>;
     })}</tbody>
     {entries.length>0 && <tfoot><tr>
       <th scope="row" colSpan={2}>조회 기간 합계</th>

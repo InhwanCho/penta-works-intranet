@@ -1,0 +1,9 @@
+.eqdesk{min-width:0;color:#25364b;font-size:14px}
+.eqdesk header,.eqdesk form{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:18px 0}
+.eqdesk form{align-items:end}.eqdesk label,.eqdesk small{display:block;color:#536984}
+.eqdesk :is(input,select,button){background:white;border:1px solid #ccd6e1;border-radius:5px;padding:8px 12px;color:inherit;max-width:100%}
+.eqdesk label :is(input,select){display:block;margin-top:6px}
+.eqdesk button,.eqdesk a{color:#215b96;cursor:pointer}.eqdesk button:enabled:hover,.eqdesk form button:enabled{background:#215b96;color:white}.eqdesk button:disabled{opacity:.5;cursor:default}
+.eqmetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));background:#f1f6fc;border-radius:8px;color:#516883}
+.eqmetrics div{padding:16px;font-size:13px}.eqmetrics strong{display:block;font-size:19px;margin-top:8px;color:#193f69}
+.eqdesk p{margin:12px 0 24px;color:#57697e}.eqdesk h3{font-size:16px;margin:10px 0}.eqscroll{overflow:auto;max-height:420px}.eqscroll table{width:100%;min-width:780px}.eqscroll :is(td,th){text-align:left;padding:10px;border-bottom:1px solid #e1e7ed}.eqscroll th{position:sticky;top:0;background:#f5f7fa}.eqscroll td.number{text-align:right}
