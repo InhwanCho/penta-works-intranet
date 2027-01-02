@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, ChevronLeft, ChevronRight, LogOut, Settings, X, ALargeSmall, Moon, Sun } from "lucide-react";
-import { accountingNavigation, dailyAccounting, financeNavigation, officeNavigation } from "@/lib/office-navigation";
+import { accountingNavigation, dailyAccounting, dailyOffice, financeNavigation, officeNavigation, officeResources } from "@/lib/office-navigation";
 import { useApiQuery } from "@/lib/use-api-query";
 import { api } from "@/lib/api";
 
@@ -41,11 +41,16 @@ const accountingPress = {
 const menuItems = [...accountingNavigation, ...officeNavigation];
 const isMenuPath = (path: string) => menuItems.some(item => item.href === path);
 
-const internalNavigation = officeNavigation.filter(item => item.id !== "accounting");
+const internalGroups = [
+  { id: "office", label: "사내 업무", items: dailyOffice },
+  { id: "resources", label: "공지·회의·자료", items: officeResources },
+] as const;
 const accountingGroups = [
-  { label: "회계", items: dailyAccounting },
-  { label: "재무 관리", items: financeNavigation },
-];
+  { id: "accounting", label: "회계", items: dailyAccounting },
+  { id: "finance", label: "재무 관리", items: financeNavigation },
+] as const;
+
+type GroupId = (typeof internalGroups | typeof accountingGroups)[number]["id"];
 
 type User = { name: string; role: "ADMIN" | "ACCOUNTING" | "USER" };
 
@@ -118,18 +123,36 @@ export default function OfficeFrame({ children }: { children: React.ReactNode })
     ?? (section === "accounting" ? accountingNavigation.find(item => item.href !== "/accounting" && pathname.startsWith(item.href)) : officeNavigation.find(item => item.id === active));
 
   const canUseAccounting = me?.role === "ADMIN" || me?.role === "ACCOUNTING";
-  const [dailyOpen, setDailyOpen] = useState(true);
-  const defaultGroup = financeNavigation.some(item => item.href === currentItem?.href) ? "재무 관리" : "사내 업무";
-  const [secondary, setSecondary] = useState<string | null>(defaultGroup);
+  const onFinance = financeNavigation.some(item => item.href === currentItem?.href);
+  const onResources = officeResources.some(item => item.href === currentItem?.href);
+  const [expandedGroups, setExpandedGroups] = useState({
+    accounting: true, finance: onFinance, office: !onFinance, resources: onResources,
+  });
   useEffect(() => {
-    setSecondary(defaultGroup);
-    if (section === "accounting") setDailyOpen(true);
-  }, [pathname, section, defaultGroup]);
+    setExpandedGroups(previous => ({
+      accounting: section === "accounting" || previous.accounting,
+      finance: onFinance,
+      office: !onFinance,
+      resources: onResources,
+    }));
+  }, [pathname, section, onFinance, onResources]);
 
-  const groups = [
-    ...(canUseAccounting ? accountingGroups : []),
-    { label: "사내 업무", items: internalNavigation },
-  ];
+  function toggleGroup(id: GroupId) {
+    setExpandedGroups(previous => {
+      const opening = !previous[id];
+      const next = { ...previous, [id]: opening };
+      // Finance shares the available space with both internal groups.
+      if (opening && id === "finance") {
+        next.office = false;
+        next.resources = false;
+      } else if (opening && (id === "office" || id === "resources")) {
+        next.finance = false;
+      }
+      return next;
+    });
+  }
+
+  const groups = canUseAccounting ? [...accountingGroups, ...internalGroups] : internalGroups;
 
   async function logout() {
     await api("/auth/logout", { method: "POST" });
@@ -146,7 +169,9 @@ export default function OfficeFrame({ children }: { children: React.ReactNode })
     {section !== "accounting" && <nav className="internal-mobile-menu" aria-label="사내 업무 메뉴">
       <select aria-label="사내 업무 메뉴" value={["admin", "emergency"].includes(section) ? `/${section}` : officeNavigation.find(item=>item.id===active)?.href ?? "/"}
         onChange={event=>router.push(event.target.value)}>
-        {internalNavigation.map(item=><option key={item.id} value={item.href}>{item.label}</option>)}
+        {internalGroups.map(group => <optgroup key={group.id} label={group.label}>
+          {group.items.map(item => <option key={item.href} value={item.href}>{item.label}</option>)}
+        </optgroup>)}
         {me?.role==="ADMIN" && <>
           <option value="/admin">구성원 관리</option>
           <option value="/emergency">비상연락망</option>
@@ -173,15 +198,11 @@ export default function OfficeFrame({ children }: { children: React.ReactNode })
     <aside id="office-sidebar" className="sidebar record-sidebar" aria-label="주 메뉴">
       <Link className="logo" href="/" aria-label="업무 홈으로 이동"><Image className="brand-symbol" src="/favicon/android-chrome-192x192.png" width={42} height={42} alt="" priority /><b>PENTA <small>OFFICE</small></b></Link>
       <div className="sidebar-menus">
-        {groups.map(({ label, items }) => {
-          const daily = label === "회계";
-          const expanded = daily ? dailyOpen : secondary === label;
-          return <nav key={label} aria-label={label} data-expanded={expanded}>
+        {groups.map(({ id, label, items }) => {
+          const expanded = expandedGroups[id];
+          return <nav key={id} aria-label={label} data-expanded={expanded}>
             <h2 className="sidebar-group-title">
-              <button type="button" aria-expanded={expanded} onClick={() => {
-                if (daily) setDailyOpen(open => !open);
-                else setSecondary(expanded ? null : label);
-              }}>
+              <button type="button" aria-expanded={expanded} onClick={() => toggleGroup(id)}>
                 {label}
                 {expanded ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
               </button>

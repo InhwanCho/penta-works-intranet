@@ -4,14 +4,24 @@ export type OfficeSection = "home" | "notices" | "meetings" | "hospitals" | "wor
 type MenuItem = { href: string; label: string; sidebarLabel?: string; icon: LucideIcon };
 
 // List, detail and writing screens share the same labels, order and icons.
-export const officeNavigation: (MenuItem & { id: OfficeSection })[] = [
+type OfficeItem = MenuItem & { id: OfficeSection };
+
+export const dailyOffice: OfficeItem[] = [
   { id: "home", href: "/", label: "업무 홈", icon: Home },
+  { id: "workshop-repairs", href: "/workshop-repairs", label: "수리 기록", icon: Wrench },
+  { id: "research-notes", href: "/research-notes", label: "연구개발 관리", icon: NotebookTabs },
+  { id: "mri-tracking", href: "/mri-tracking", label: "국내 영상장비 추적", icon: ScanLine },
+];
+
+export const officeResources: OfficeItem[] = [
   { id: "notices", href: "/notices", label: "공지사항", icon: Megaphone },
   { id: "meetings", href: "/meetings", label: "주간 회의록", icon: NotebookTabs },
-  { id: "workshop-repairs", href: "/workshop-repairs", label: "수리 기록", icon: Wrench },
-  { id: "mri-tracking", href: "/mri-tracking", label: "국내 영상장비 추적", icon: ScanLine },
-  { id: "research-notes", href: "/research-notes", label: "연구개발 관리", icon: NotebookTabs },
   { id: "manuals", href: "/manuals", label: "업무 매뉴얼", icon: BookOpenText },
+];
+
+export const officeNavigation: OfficeItem[] = [
+  ...dailyOffice,
+  ...officeResources,
   { id: "accounting", href: "/accounting", label: "회계", icon: WalletCards },
 ];
 

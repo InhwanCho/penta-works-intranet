@@ -226,11 +226,11 @@ html[data-theme] .office-frame .office-tab-panel .workspace>header { position:st
   .office-frame:not(.sidebar-collapsed) #office-sidebar nav a.active svg { stroke-width:2; }
   .office-frame:not(.sidebar-collapsed) #office-sidebar .nav-bottom { margin-top:auto; padding-top:12px; }
 }
-@media screen and (min-width:901px) and (max-height:820px) {
+@media screen and (min-width:901px) and (max-height:899px) {
   html[data-theme]:not(.large-text) .office-frame:not(.sidebar-collapsed) > .sidebar {
-    --menu-row:31px;
+    --menu-row:30px;
     --menu-gap:0px;
     --menu-heading:28px;
-    --menu-divider:5px;
+    --menu-divider:4px;
   }
 }
