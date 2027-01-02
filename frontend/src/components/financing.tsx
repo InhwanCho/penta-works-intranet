@@ -108,7 +108,7 @@ export function Financing(){
  const plan=modal==="출금계획 등록";
  const initial=modal==="기초잔액 설정";
  return <div className="cash-workspace accounting-office finance">
- <header className="cash-page-heading"><h1>차입금 · 가수금</h1><button onClick={()=>show("출금계획 등록")}>출금계획 등록</button></header>
+ <header className="cash-page-heading"><h1>차입금 · 가수금</h1><button className="cash-create" onClick={()=>show("출금계획 등록")}>출금계획 등록</button></header>
  <section className="finance-summary">{[["확정 입금",saved.reduce((n,r)=>n+r.incoming,0)],["원금 상환",saved.reduce((n,r)=>n+(r.outgoing?r.principal:0),0)],["이자 지급",saved.reduce((n,r)=>n+r.interest,0)]].map(([title,value])=><div key={title}>{title}<strong>{won(+value)}</strong></div>)}</section>
  <p>2026년 1월부터 등록한 거래 기준입니다. 확인 대기 금액은 합계에서 제외됩니다.</p>
  <div className="cash-segment">{["거래처별 현황","등록 내역","확인 필요","출금계획","제외 내역"].map(t=><button key={t} aria-pressed={tab===t} className={tab===t?"selected":""} onClick={()=>switchTab(t)}>{t}{t==="확인 필요"&&!term?" "+pending.length:""}</button>)}</div>

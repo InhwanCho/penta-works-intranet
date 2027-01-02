@@ -55,11 +55,12 @@ export default function DetailPage() {
     finally { setStatusBusy(false); }
   }
   return <div className="shell record-shell"><main className="detail-page record-main">
-    <header className="write-header">
+    <header className="write-header office-record-heading">
+      <h1>{String(row.title ?? row.equipment_name ?? "")}</h1>
       <button className="icon-button" onClick={() => router.push(section === "repairs" && row.hospital_id ? `/hospitals/${row.hospital_id}` : `/${section}`)} aria-label="목록으로 돌아가기"><ArrowLeft /> 목록으로</button>
     </header>
     <div className="detail-layout"><article className={`detail-wrap ${section === "repairs" ? "repair-detail-wrap" : ""}`}>
-      <div className="detail-heading"><div><span>{labels[section]}{section === "repairs" && <span className="repair-record-number">#{params.id.padStart(4, "0")}</span>}</span><h1>{String(row.title ?? row.equipment_name ?? "")}</h1><p>{detailMeta(section, row)}</p>{section === "repairs" && <div className="repair-heading-status"><RepairStatus value={row.status} />{canManage && <select aria-label="서비스 상태 변경" value={String(row.status)} disabled={statusBusy} onChange={(event) => void changeRepairStatus(event.target.value)}><option value="RECEIVED">접수</option><option value="IN_PROGRESS">진행 중</option><option value="REVISIT">재방문 필요</option><option value="COMPLETED">완료</option></select>}</div>}</div>{(canEdit || canManage) && <div className="detail-actions">{canEdit && <button onClick={() => router.push(`/edit/${section}/${params.id}`)}><Pencil /> 수정</button>}{canManage && <button className="danger" onClick={() => void remove()}><Trash2 /> 삭제</button>}</div>}</div>
+      <div className="detail-heading"><div><span>{labels[section]}{section === "repairs" && <span className="repair-record-number">#{params.id.padStart(4, "0")}</span>}</span><p>{detailMeta(section, row)}</p>{section === "repairs" && <div className="repair-heading-status"><RepairStatus value={row.status} />{canManage && <select aria-label="서비스 상태 변경" value={String(row.status)} disabled={statusBusy} onChange={(event) => void changeRepairStatus(event.target.value)}><option value="RECEIVED">접수</option><option value="IN_PROGRESS">진행 중</option><option value="REVISIT">재방문 필요</option><option value="COMPLETED">완료</option></select>}</div>}</div>{(canEdit || canManage) && <div className="detail-actions">{canEdit && <button onClick={() => router.push(`/edit/${section}/${params.id}`)}><Pencil /> 수정</button>}{canManage && <button className="danger" onClick={() => void remove()}><Trash2 /> 삭제</button>}</div>}</div>
       {section === "meetings" && <MeetingContent row={row} />}
       {section === "repairs" && <RepairDetail row={row} />}
       {section !== "manuals" && section !== "repairs" && section !== "meetings" && <section className="detail-content"><MarkdownViewer value={content} /></section>}

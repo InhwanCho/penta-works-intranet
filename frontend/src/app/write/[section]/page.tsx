@@ -242,12 +242,12 @@ export default function WritePage() {
   if (!valid || !me || !ready) return valid ? <div className="shell record-shell"><main className="record-main"><LoadingIndicator label="작성 화면을 불러오는 중" scope="workspace" /></main></div> : <LoadingIndicator scope="screen" />;
 
   return <div className="shell record-shell"><main className="write-page record-main">
-    <header className="write-header">
+    <header className="write-header office-record-heading">
+      <h1>{editing ? titles[section].replace("작성", "수정") : titles[section]}</h1>
       <button className="icon-button" onClick={() => router.back()} aria-label="뒤로 가기"><ArrowLeft /> 뒤로 가기</button>
     </header>
     <section className="write-wrap">
       <div className="write-title"><div>
-        <h1>{editing ? titles[section].replace("작성", "수정") : titles[section]}</h1>
         <p>입력한 내용은 이 브라우저에 임시로 보관됩니다. 저장하면 사내에 공유됩니다.</p>
         {section !== "meetings" && <p>새로고침한 뒤에는 아직 올리지 않은 파일을 다시 선택하세요.</p>}
       </div></div>

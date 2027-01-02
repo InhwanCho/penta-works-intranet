@@ -18,10 +18,13 @@ export function Equipment(){
  if(!q.data)return <p>{q.error?.message||"장비를 불러오는 중…"}</p>;
  const {items,documents}=q.data;
  const item=items.find(i=>i.id===selected)??(selected===0?blank:items[0]??blank);
- return <section className="eqdesk"><header><h2>장비별 손익</h2>
+ return <section className="eqdesk accounting-office cash-workspace">
+ <header className="cash-page-heading"><h1>장비별 손익</h1>
+ <button className="cash-create" onClick={()=>pick(0)}>＋ 장비 추가</button></header>
+ <div className="accounting-filter-bar"><label>장비 선택
  <select aria-label="장비 선택" value={item.id} onChange={e=>pick(+e.target.value)}>
  {items.map(i=><option key={i.id} value={i.id}>{i.title}</option>)}<option value={0}>새 장비 등록</option></select>
- <button onClick={()=>pick(0)}>＋ 장비 추가</button></header>
+ </label></div>
  <Editor key={item.id+"-"+item.version} item={item} docs={documents} pick={pick}/></section>;
 }
 function Editor({item,docs,pick}:{item:Item;docs:Doc[];pick:(id:number)=>void}){
@@ -54,7 +57,7 @@ function Editor({item,docs,pick}:{item:Item;docs:Doc[];pick:(id:number)=>void}){
  <label>장비명<input required maxLength={160} value={title} onChange={e=>name(e.target.value)}/></label>
  <label>예상 판매가 (부가세 포함 · 원)<input inputMode="numeric" placeholder="미정" value={price?Number(price).toLocaleString("ko-KR"):""} onChange={e=>change(e.target.value.replace(/\D/g,"").slice(0,15))}/></label>
  <label>예상 매출 구분<select value={type} onChange={e=>setType(+e.target.value)}><option value={1}>과세 10%</option><option value={2}>영세율</option><option value={3}>면세</option></select></label>
- <button disabled={busy||!dirty||!title.trim()}>저장</button></form>
+ <button className="primary" disabled={busy||!dirty||!title.trim()}>저장</button></form>
  {error&&<p role="alert">{error}</p>}
  {!!item.id&&<><div className="eqmetrics">{Object.entries({"총원가":m.cost,"손익분기 판매가 (세금 포함)":m.breakEven,"예상 매출세액":m.tax,"예상 손익":m.expected,"실제 매출 공급가액":m.actual===null?null:m.sales,"실제 손익":m.actual}).map(([k,v])=><div key={k}>{k}<strong style={{color:v!==null&&v<0?"#b42318":undefined}}>{money(v)}</strong></div>)}</div>
  <p>연결한 증빙 기준입니다. 매출에서 부가세를 제외하고, 원가에서는 공제가 확인된 매입세액만 차감합니다. {m.pending>0&&"공제 미확인 "+m.pending+"건은 세액 포함."} {dirty&&"증빙을 연결하기 전에 변경사항을 저장하세요."}</p>

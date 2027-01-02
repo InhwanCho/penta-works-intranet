@@ -19,33 +19,43 @@ const CounterpartyLedger = dynamic(() => import("./counterparty-ledger").then(m 
 
 function CardWorkspace() {
   const active = useOfficeTabActive();
-  const [bills,setBills]=useState(false);
-  const [billsOpened,setBillsOpened]=useState(false);
-  useEffect(()=>{
-    function sync(){
-      if(location.pathname!=="/accounting/cards")return;
-      const next=location.hash==="#bills";
-      setBills(next);
-      if(next)setBillsOpened(true);
+  const [tab, setTab] = useState("transactions");
+  const [billsOpened, setBillsOpened] = useState(false);
+  const [actions, setActions] = useState<HTMLDivElement | null>(null);
+  const bills = tab === "bills";
+
+  useEffect(() => {
+    function sync() {
+      if (location.pathname !== "/accounting/cards") return;
+      const next = location.hash === "#bills" ? "bills" : location.hash === "#analysis" ? "analysis" : "transactions";
+      setTab(next);
+      if (next === "bills") setBillsOpened(true);
     }
     sync();
-    window.addEventListener("popstate",sync);
-    return ()=>window.removeEventListener("popstate",sync);
-  },[active]);
-  function select(next:boolean){
-    if(bills===next)return;
-    history.pushState({},"",location.pathname+location.search+(next?"#bills":""));
-    setBills(next);
-    if(next)setBillsOpened(true);
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, [active]);
+
+  function select(next: string) {
+    if (tab === next) return;
+    const hash = next === "transactions" ? "" : "#" + next;
+    history.pushState({}, "", location.pathname + location.search + hash);
+    setTab(next);
+    if (next === "bills") setBillsOpened(true);
   }
+
   return <section className="accounting-office cash-workspace card-workspace">
-    <header className="cash-page-heading"><h1>카드내역 · 결제예정</h1></header>
-    <div className="cash-segment" aria-label="카드 조회 구분">
-      <button type="button" aria-pressed={!bills} className={!bills?"selected":""} onClick={()=>select(false)}>카드 사용내역</button>
-      <button type="button" aria-pressed={bills} className={bills?"selected":""} onClick={()=>select(true)}>결제예정</button>
+    <header className="cash-page-heading">
+      <h1>카드내역 · 결제예정</h1>
+      <div ref={setActions} hidden={!bills} />
+    </header>
+    <div className="cash-segment" role="group" aria-label="카드 조회 구분">
+      {[["transactions", "카드 사용내역"], ["analysis", "지출 분석"], ["bills", "결제예정"]].map(([id, label]) =>
+        <button key={id} type="button" aria-pressed={tab === id} onClick={() => select(id)}>{label}</button>
+      )}
     </div>
-    <div hidden={bills}><AccountingTransactions active={active && !bills} /></div>
-    {billsOpened && <div hidden={!bills}><CashWorkspace view="bills" visible={bills} /></div>}
+    <div hidden={bills}><AccountingTransactions compactHeader analysis={tab === "analysis"} active={active && !bills} /></div>
+    {billsOpened && <div hidden={!bills}><CashWorkspace view="bills" visible={bills} actionHost={actions} /></div>}
   </section>;
 }
 

@@ -1,4 +1,5 @@
 "use client";
+import { createPortal } from "react-dom";
 import { useAccountingStep } from "./use-accounting-step";
 import {AccountingLinks} from "./accounting-links";
 import { AccountingRecordTable, useAccountingCards } from "./accounting-record-table";
@@ -28,7 +29,7 @@ type View = "overview" | "calendar" | "plans" | "bills";
 const labels = { overview: "대시보드", calendar: "자금달력", plans: "입출금 계획", bills: "카드 결제예정" };
 const errorText = (e: unknown) => e instanceof Error ? e.message : "처리하지 못했습니다.";
 
-export function CashWorkspace({ view, visible: panelVisible = true }: { view: View; visible?: boolean }) {
+export function CashWorkspace({ view, visible: panelVisible = true, actionHost }: { view: View; visible?: boolean; actionHost?: HTMLDivElement | null }) {
   const pathname = usePathname();
   const active = useOfficePathname() === pathname && panelVisible;
   const today = seoulToday();
@@ -149,8 +150,14 @@ export function CashWorkspace({ view, visible: panelVisible = true }: { view: Vi
   }, [setDetailDate]);
   const detailPlans = detailDate ? plans.filter(p => p.planned_date === detailDate && p.status !== "VOID") : [];
   function saved(message: string) { setEditor(null); setNotice(message); }
+  const actions = <div className="cash-actions">{view==="overview"&&<AccountingLinks/>}<button onClick={refresh} disabled={!data.data || data.isFetching} aria-label={labels[view] + " 새로고침"}><RefreshCw /></button><button className="cash-create" disabled={!ready} onClick={() => setEditor("new")}><Plus />{view === "bills" ? "청구액 등록" : "계획 등록"}</button></div>;
   return <div className="cash-workspace accounting-office" data-dashboard={view === "overview" || undefined}>
-    <header className={view === "plans" ? "cash-page-heading cash-plan-heading" : "cash-page-heading"}><div><span className="cash-eyebrow">회계 · 자금관리</span><h1>{labels[view]}</h1></div><div className="cash-actions">{view==="overview"&&<AccountingLinks/>}<button onClick={refresh} disabled={!data.data || data.isFetching} aria-label="대시보드 새로고침"><RefreshCw /></button><button className="cash-create" disabled={!ready} onClick={() => setEditor("new")}><Plus />{view === "bills" ? "청구액 등록" : "계획 등록"}</button></div></header>
+    {actionHost ? createPortal(actions, actionHost) : (
+      <header className={view === "plans" ? "cash-page-heading cash-plan-heading" : "cash-page-heading"}>
+        <div><span className="cash-eyebrow">회계 · 자금관리</span><h1>{labels[view]}</h1></div>
+        {actions}
+      </header>
+    )}
     {data.isError && <p role="alert" className="cash-error">{data.error.message}<button onClick={() => void data.refetch()}>다시 불러오기</button></p>}
     {data.isPending && !calendarView && <AccountingLoader centered />}
     {notice && <p className="cash-notice" role="status">{notice}<button aria-label="알림 닫기" onClick={() => setNotice("")}><X /></button></p>}

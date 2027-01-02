@@ -1,7 +1,7 @@
 /* Match the plans header even when a page has no action or only a text link. */
 @media screen and (min-width: 761px) {
-  html[data-theme]:not(.large-text) .office-frame .workspace :is(
-    .page-head, .cash-page-heading, .accounting-section-head, .workshop-heading, .office-page-heading
+  html[data-theme]:not(.large-text) .office-frame :is(.workspace, .record-main) :is(
+    .office-record-heading, .page-head, .cash-page-heading, .accounting-section-head, .workshop-heading, .office-page-heading
   ) {
     display: flex;
     align-items: center;
@@ -28,4 +28,255 @@
       border-radius: 3px;
     }
   }
+}
+
+/* The product navigation and the toolbars inside editors have separate sizing. */
+@media screen and (min-width: 761px) {
+  html[data-theme]:not(.large-text) .office-frame .workspace {
+    --office-button: 30px;
+    --office-input: 32px;
+    --office-section-gap: 20px;
+
+    & :is(.cash-page-heading, .accounting-section-head) > .accounting-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+    }
+
+    & :is(.cash-page-heading, .accounting-section-head) > .accounting-back svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    & :is(.office-tabs-row, .cash-segment, .review-tabs) {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    & :is(.tax-workspace .tax-kind-tabs, #rd-top .rd-tabs) {
+      margin: var(--office-section-gap) 0 16px;
+      border: 0;
+      padding: 0;
+    }
+
+    /* The banks and cards grids already supply a 16px gap after the tabs. */
+    & .cash-segment ~ div .accounting-filter-spaced:first-child {
+      margin-top: 0;
+    }
+
+    & :is(.cash-segment, .review-tabs) > button { margin: 0; }
+    & .office-page-heading { justify-content: space-between; }
+    & .workshop-directory .review-toolbar { margin-bottom: 16px; }
+    & .internal-office > .page-head { margin-bottom: var(--office-section-gap); }
+    & .workshop-page > .workshop-heading { margin-bottom: 4px; }
+    & .workshop-directory .review-toolbar > label {
+      font-size: 12px;
+      line-height: 20px;
+      color: var(--muted);
+    }
+    & .meeting-directory-heading {
+      display: grid;
+      justify-content: stretch;
+      gap: 6px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+    }
+    & .meeting-directory-heading p { font-size: 12px; line-height: 20px; }
+    & .meeting-directory-heading .clearable-search { width: min(100%, 420px); }
+    & #rd-top .rd-cost-bar { padding-top: 0; }
+    & .party-totals { margin: 0; }
+    & .party-totals strong { font-size: 14px; }
+    & .party-totals button { line-height: 18px; }
+    & :is(.workshop-directory, .meeting-directory-heading) {
+      --office-field-height: var(--office-input);
+    }
+
+    & .office-filter-row select,
+    & :is(.workshop-directory .review-toolbar, .meeting-directory-heading,
+          #rd-top :is(.rd-filter, .rd-period, .rd-cost-bar)) :is(select, input:not([type=checkbox],[type=radio])) {
+      height: var(--office-input);
+      min-height: var(--office-input);
+      padding-block: 5px;
+      padding-left: 9px;
+      font-size: 13px;
+      line-height: 20px;
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      color: var(--ink);
+      background-color: var(--panel);
+    }
+
+    & #rd-top > .rd-filter {
+      background: transparent;
+      padding: 0;
+      border: 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    & :is(.page-actions, .office-page-heading, .cash-actions) { gap: 8px; }
+
+    & :is(.page-actions, .office-page-heading, .office-filter-row, .office-tabs-row,
+          .cash-segment, .review-tabs, .repeat-actions, #rd-top :is(.rd-period, .rd-cost-bar)) button:not(.search-clear-button),
+    & :is(.cash-page-heading, .accounting-section-head) > .accounting-back {
+      box-sizing: border-box;
+      min-height: var(--office-button);
+      height: auto;
+      padding: 5px 10px;
+      border: 1px solid var(--line);
+      border-radius: 3px;
+      background: var(--panel);
+      color: var(--ink);
+      font-size: 12px;
+      line-height: 18px;
+      font-weight: 400;
+      box-shadow: none;
+    }
+
+    & :is(.office-tabs-row, .office-filter-row, .page-actions, .office-page-heading,
+          #rd-top :is(.rd-period, .rd-cost-bar)) button:not(:disabled):hover,
+    & :is(.cash-page-heading, .accounting-section-head) > .accounting-back:hover {
+      background: var(--acct-hover);
+      border-color: var(--acct-edge);
+    }
+
+    & :is(.office-tabs-row, .office-filter-row, .review-tabs, .cash-segment) button[aria-pressed=true]:not(:disabled),
+    & :is(.page-actions .primary, .office-page-heading .rd-primary, .workshop-heading .cash-create):not(:disabled) {
+      color: white !important;
+      background: var(--acct-primary) !important;
+      border-color: var(--acct-primary) !important;
+      &:hover { background: var(--acct-primary-hover) !important; }
+      &:active { background: var(--acct-primary-down) !important; }
+    }
+  }
+}
+
+
+.office-frame .office-record-heading h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.office-frame .office-record-heading button { flex-shrink: 0; }
+html.large-text .office-frame .office-record-heading h1 { font-size: 26px; }
+
+@media screen and (min-width: 761px) {
+  html[data-theme]:not(.large-text) .office-frame[data-internal] .record-main {
+    & .office-record-heading {
+      margin: 22px 24px 0;
+      padding: 0 0 16px;
+      background: transparent;
+    }
+    & .write-form input:not([type=checkbox], [type=radio], [type=file]) {
+      --office-field-height: 32px;
+      font-size: 13px;
+      padding-block: 5px;
+    }
+    & :is(.office-record-heading, .detail-actions, .write-actions) button {
+      height: auto;
+      min-height: 30px;
+      font-size: 12px;
+      line-height: 18px;
+      padding: 5px 10px;
+      border: 1px solid var(--line);
+      border-radius: 3px;
+    }
+    & .office-record-heading button { color: var(--ink); background: var(--panel); }
+    & .office-record-heading button:hover { background: var(--acct-hover); }
+    & .office-record-heading svg { width: 16px; height: 16px; }
+    & .write-actions button.primary {
+      background: var(--acct-primary) !important;
+      border-color: var(--acct-primary) !important;
+      color: white !important;
+    }
+  }
+}
+@media screen {
+  .office-frame[data-internal] .office-tabs-row button[aria-pressed=true] {
+    background: var(--acct-primary) !important;
+    border-color: var(--acct-primary) !important;
+    color: white !important;
+  }
+}
+
+/* Keep the touch layout stacked and reserve room for the internal mobile menu. */
+@media screen and (max-width: 760px) {
+  html[data-theme] .office-frame {
+    &[data-internal] .workspace > .content { padding: 29px 14px 36px; }
+    & :is(.workspace, .record-main) :is(.page-head, .workshop-heading, .office-page-heading,
+        #rd-top .office-page-heading, .office-record-heading, .cash-page-heading, .accounting-section-head) {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+      padding-block: 0 16px;
+      border-bottom: 1px solid var(--line);
+      & :is(h1, h2) { margin: 0; text-align: left; font-size: 18px; line-height: 1.45; font-weight: 600; }
+      & :is(button, .cash-create, .accounting-back) { min-height: 44px; }
+    }
+    & .record-main .office-record-heading { margin-top: 29px; padding-inline: 14px; }
+    & .record-main .write-title { padding-inline: 12px; }
+    & .workspace :is(.office-page-heading, #rd-top .office-page-heading) > button { margin: 0; }
+    & .workspace :is(.cash-page-heading, .accounting-section-head) > .accounting-back,
+    & .workspace .page-actions button, & .record-main .office-record-heading button {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      border-radius: 3px;
+      padding: 6px 10px;
+      color: var(--ink);
+    }
+    & .workspace :is(.page-actions .primary, .workshop-heading .cash-create, #rd-top .office-page-heading .rd-primary,
+        .workshop-directory .review-tabs button[aria-pressed=true]):not(:disabled) {
+      color: white !important;
+      background: var(--acct-primary) !important;
+      border-color: var(--acct-primary) !important;
+    }
+    & .workspace .office-page-heading > label { width: 100%; flex-basis: auto; min-height: 44px; }
+    & .workspace .page-actions { flex-direction: row; flex-wrap: wrap; gap: 6px; }
+    & .workspace :is(.review-tabs, .cash-segment, .office-tabs-row, #rd-top .rd-tabs) {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 0;
+      border: 0;
+      & button {
+        min-height: 44px;
+        margin: 0;
+        padding: 6px 10px;
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        font-size: 14px;
+      }
+    }
+    & .workspace :is(.accounting-filter-bar, #rd-top .rd-filter, #rd-top .rd-period, #rd-top .rd-cost-bar)
+        :is(input:not([type=checkbox],[type=radio]), select, button:not(.search-clear-button)) { min-height: 44px; }
+  }
+}
+@media screen {
+  html.large-text[data-theme] .office-frame :is(.workspace, .record-main)
+    :is(.page-head, .workshop-heading, .office-page-heading, .office-record-heading,
+        #rd-top .office-page-heading, .cash-page-heading, .accounting-section-head) {
+    & :is(h1, h2) { font-size: 26px; line-height: 1.5; margin: 0; }
+  }
+}
+@media screen and (min-width: 761px) {
+  html.large-text[data-theme] .office-frame {
+    & :is(.workspace, .record-main) :is(.page-head, .workshop-heading, #rd-top .office-page-heading,
+        .office-record-heading, .office-page-heading) { align-items: flex-start; }
+    & .workspace :is(.workshop-heading, .tax-page-heading) { padding-top: 0; }
+    & .record-main .office-record-heading { margin: 22px 24px 0; padding: 0 0 16px; }
+  }
+}
+@media print {
+  .office-frame .write-header.office-record-heading { display: block !important; height: auto; }
+  .office-record-heading button { display: none !important; }
 }

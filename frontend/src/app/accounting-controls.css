@@ -1,6 +1,6 @@
 /* Load after the individual workspaces. Each state owns the foreground and
    background together, including while a disabled button becomes enabled. */
-.office-frame[data-accounting] {
+.office-frame {
   --acct-primary:#205ab2; --acct-primary-hover:#1d52a3; --acct-primary-down:#184688;
   --acct-hover:#f3f6fa; --acct-down:#e6edf6; --acct-text:#263445;
   --acct-selected:#e8f0fb; --acct-selected-hover:#dfeafa; --acct-selected-down:#dae7f8;
@@ -8,7 +8,7 @@
   --acct-disabled:#edf1f5; --acct-disabled-text:#536275;
   --acct-warn:#922926; --acct-warn-hover:#ffedeb; --acct-warn-down:#ffd3ce;
 }
-html[data-theme=dark] .office-frame[data-accounting] {
+html[data-theme=dark] .office-frame {
   --acct-primary:#265fb7; --acct-primary-hover:#2b66bd; --acct-primary-down:#204f98;
   --acct-hover:#293746; --acct-down:#304257; --acct-text:#edf5ff;
   --acct-selected:#293f59; --acct-selected-hover:#2b435d; --acct-selected-down:#2e4761;

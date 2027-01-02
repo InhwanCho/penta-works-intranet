@@ -130,7 +130,7 @@ export default function MriTracking(){
   const forTab=(t:string,items=rows)=>t==="낙찰가"
     ?items.filter(d=>d.result==="낙찰"&&d.amount!=null).sort((a,b)=>(b.awardedOn??"").localeCompare(a.awardedOn??""))
     :items.filter(d=>(t==="진행 중")===(status(d,now)==="입찰 중"));
-  const tabs=<div className={s.bar} role="group" aria-label="공고 상태">
+  const tabs=<div className={`${s.bar} office-tabs-row`} role="group" aria-label="공고 상태">
     {["진행 중","종료","낙찰가"].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t} {forTab(t).length}</button>)}
   </div>;
   const searchBox=<label className={s.search}><Search/><input aria-label="장비 검색" type="search" placeholder="병원명, 모델명, 공고번호" value={search} onChange={e=>setSearch(e.target.value)}/></label>;
@@ -168,7 +168,6 @@ export default function MriTracking(){
   const history:Notice[]=current?JSON.parse(current.history):[];
   return <div className={s.page}>
     <div className={`${s.head} office-page-heading`}><h1>국내 영상장비 추적</h1>
-      {tabs}
       {searchBox}
       <button className={s.scope} aria-expanded={sourcesOpen} aria-controls="auction-sources" onClick={()=>setSourcesOpen(open=>!open)}>
         <span>공고 조사 범위<span className={s.scopeHint}> · 온비드, 나라장터, 대학병원</span></span>
@@ -183,8 +182,9 @@ export default function MriTracking(){
       <p><strong>추가 조사 대상</strong> 삼성서울병원 · 부산대병원 · 충남대병원 · 제주대병원 등</p>
       <small>사이트별 조회 결과와 접근 제한은 조사 상태의 상세보기에서 확인할 수 있습니다.</small>
     </div>
+    <div className={s.desktopTabs}>{tabs}</div>
     <ScanStatus now={now}/>
-    <div className={s.filters}>{controls(false)}{searchBox}</div>
+    <div className={`${s.filters} office-filter-row`}>{controls(false)}{searchBox}</div>
     <dialog ref={dialog} className={s.dialog} aria-label="상세 필터" onClick={event=>{
       if(event.target===event.currentTarget) dialog.current?.close();
     }}>

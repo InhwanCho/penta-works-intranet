@@ -75,7 +75,7 @@ export function PartyBalances(){
     setMessage("");
   }
   return <div className="cash-workspace accounting-office finance-review party-balances">
-    <header className="cash-page-heading"><h1>미수금 · 미지급금</h1><Link href="/accounting/ledger">거래처 원장 보기 →</Link></header>
+    <header className="cash-page-heading"><h1>미수금 · 미지급금</h1><Link className="accounting-back" href="/accounting/ledger">거래처 원장 보기 →</Link></header>
     <div className="party-totals">
       {["IN","OUT"].map(direction=>{
         const balances=groups.filter(g=>g.direction===direction && g.amount>0);

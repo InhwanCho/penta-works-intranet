@@ -1235,7 +1235,7 @@ export default function ResearchNotes({ me }: { me: Me }) {
                   : "연구노트 작성"}
             </button>
           </div>
-          <div className="rd-tabs">
+          <div className="rd-tabs office-tabs-row" role="group" aria-label="연구개발 보기">
             {[
               ["projects", "과제"],
               ["notes", "연구노트"],

@@ -120,7 +120,7 @@
 .compare b { color:var(--ink);white-space:nowrap; }
 .hero p { margin:6px 0 0;font-size:.88rem; }
 .head>.search,.page .mobileBar {display:none}
-.head .bar {padding-left:12px;margin-left:8px;border-left:1px solid var(--line)}
+.desktopTabs .bar {gap:8px}
 .page .bar {gap:0;flex-wrap:nowrap}
 .page .bar>button {white-space:nowrap;justify-content:center;font-size:inherit;border-radius:0;border-bottom:3px solid transparent;min-height:38px;padding:5px 12px}
 .page .bar>button[aria-pressed=true] {border-color:var(--accent)}
@@ -155,7 +155,7 @@
   .filters select {margin-right:5px}
 }
 @container (max-width: 60rem) {
-  .page .head .bar,.filters,.page .caption,.scopeHint {display:none}
+  .filters,.page .caption,.scopeHint {display:none}
   .page .head>.search {display:flex;margin-left:auto}
   .head .scope {margin-left:0}
   .page .mobileBar {display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;padding:5px 8px;background:var(--panel)}
@@ -198,4 +198,15 @@
   .scan summary span:first-of-type {flex-basis:100%}
   .scanBody>div {grid-template-columns:1fr auto}
   .scanBody>div span:last-child {grid-column:1/-1}
+}
+
+.desktopTabs { margin-top: 20px; }
+@container (max-width: 60rem) {
+  .desktopTabs { display: none; }
+}
+@container (min-width: 60.01rem) {
+  .filters, .filters .options { flex-wrap: wrap; gap: 8px; }
+  .filters .search { height: 32px; border-radius: 2px; }
+  .filters .search input { height: 100%; font-size: 13px; }
+  .page .empty button { min-height: 30px; padding: 5px 10px; font-size: 12px; border-radius: 3px; }
 }

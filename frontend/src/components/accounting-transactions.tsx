@@ -38,11 +38,10 @@ function defaultStartDate(date: string, bank: boolean) {
 function Mark({ code, bank = false }: { code: unknown; bank?: boolean }) { const name = String(code ?? ""); return <span className={`finance-mark ${name.toLowerCase()}`} aria-hidden>{bank ? <Landmark /> : <CreditCard />}<b>{({ IBK: "기업", HANA: "하나", BC: "BC" } as Record<string, string>)[name] ?? (bank ? "은행" : "카드")}</b></span>; }
 const formatResult = (r: Result) => `신규 ${r.inserted}건 · 갱신 ${r.updated}건 · 중복 ${r.unchanged}건${r.researchLinked == null ? "" : " · 연구비 자동 연결 " + r.researchLinked + "건"}`;
 
-export function AccountingTransactions({ compactHeader = false, oneOff = false, active = true }: { compactHeader?: boolean; oneOff?: boolean; active?: boolean }) {
+export function AccountingTransactions({ compactHeader = false, analysis = false, oneOff = false, active = true }: { compactHeader?: boolean; analysis?: boolean; oneOff?: boolean; active?: boolean }) {
   const path = useOfficePathname();
   const bank = !path.startsWith("/accounting/cards");
   const upload = path === "/accounting/cards/upload";
-  const [analysis, setAnalysis] = useAccountingStep(false,"tab");
   const fieldId = useId();
   const [defaultDates] = useState(() => {
     const date = seoulToday();
@@ -162,10 +161,6 @@ export function AccountingTransactions({ compactHeader = false, oneOff = false, 
       {status.data && !enabled && <p role="alert">회계 DB 업데이트가 필요합니다.</p>}
       {upload ? <CardUpload enabled={enabled} /> : <>
         {!compactHeader && <header className="accounting-section-head"><div><h2>{bank ? "은행거래" : "카드내역"}</h2></div>{bank && <Link className="accounting-back" href="/accounting/plans">입출금 확인 →</Link>}</header>}
-        {!bank && <nav className={sp.tabs} aria-label="카드 보기">
-          <button aria-pressed={!analysis} onClick={()=>setAnalysis(false)}>카드내역</button>
-          <button aria-pressed={analysis} onClick={()=>setAnalysis(true)}>지출 분석</button>
-        </nav>}
         {!bank && analysis ? <Spending cards={cards.data ?? []} enabled={active && enabled}/> : <>
         <div className="accounting-filter-bar accounting-filter-spaced">
           <div className={bank ? "accounting-source-field bank-source-field" : "accounting-source-field"}>
@@ -291,7 +286,7 @@ function CardUpload({ enabled }: { enabled: boolean }) {
   const newCards=preview?.newCards??[];
   const reset = () => { setRegister(false); setPreview(null); setSaved(null); setError(""); };
   async function process(commit: boolean) { setBusy(true); setError(""); try { if (!files.length) throw new Error("파일을 선택해주세요."); if (files.some(file => file.size > 5 * 1024 * 1024)) throw new Error("파일은 최대 5MB입니다."); const body = new FormData(); for (const file of files) body.append("file", file); body.append("issuer", issuer); if (commit) { if (!preview) throw new Error("파일을 먼저 확인해주세요."); body.append("fileHash", preview.fileHash); if(register) for(const number of newCards) body.append("newCards",number); const result = await api<Result>("/accounting/card-import/commit", { method: "POST", body }); setSaved({ ...result, bill: preview.bill }); setPreview(null); } else { setPreview(null); setPreview(await api<Preview>("/accounting/card-import/preview", { method: "POST", body })); } } catch (e) { setError(e instanceof Error ? e.message : "업로드에 실패했습니다."); } finally { setBusy(false); } }
-  return <><Link className="accounting-back" href="/accounting/cards"><ArrowLeft />카드내역으로</Link><header className="accounting-section-head"><div><h2><Upload />카드내역 업로드</h2></div></header>
+  return <><header className="accounting-section-head"><h2>카드내역 업로드</h2><Link className="accounting-back" href="/accounting/cards"><ArrowLeft />카드내역으로</Link></header>
     {saved ? <div className="finance-upload-success"><Check /><h3>저장했습니다.</h3><p>{formatResult(saved)}</p>
       {saved.bill && <p>출금 계획 1건 반영 · {saved.bill.plannedDate} · {issuer === "BC" ? "BC카드" : "하나카드"} <strong>{money(saved.bill.amount)}</strong> · <Link href="/accounting/plans">입출금 계획 보기</Link></p>}<Link className="accounting-primary-link" href="/accounting/cards">카드내역 보기</Link><button onClick={() => { reset(); setFiles([]); }}>다른 파일 올리기</button></div> : <>
       <div className="finance-upload-fields">
